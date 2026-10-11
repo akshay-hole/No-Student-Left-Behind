@@ -1,0 +1,104 @@
+import React from 'react';
+import { GraduationCap, Users, Activity, Archive } from 'lucide-react';
+
+interface AdminMetricCardsProps {
+  totalStudents: number;
+  activeFaculty: number;
+  systemHealthPercent: number;
+  deactivatedAccounts: number;
+  diagnosticCompletionRate: number;
+}
+
+export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
+  totalStudents,
+  activeFaculty,
+  systemHealthPercent,
+  deactivatedAccounts,
+  diagnosticCompletionRate
+}) => {
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Total Students Enrolled */}
+      <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-card hover:shadow-card-hover transition-all">
+        <div className="flex items-center justify-between text-xs text-[#737775] mb-2">
+          <span className="font-medium">Total Student Body</span>
+          <span className="p-1.5 rounded-lg bg-jit-red-light text-jit-red">
+            <GraduationCap className="w-3.5 h-3.5" />
+          </span>
+        </div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-2xl font-bold text-[#1E1F20] font-heading">
+            {totalStudents.toLocaleString()}
+          </span>
+          <span className="text-xs text-[#737775]">Enrolled (FE – BE)</span>
+        </div>
+        <div className="text-[11px] text-academic-green-dark flex items-center gap-1 font-medium">
+          <span className="w-1.5 h-1.5 rounded-full bg-academic-green" />
+          Active across 6 Engineering Branches
+        </div>
+      </div>
+
+      {/* Active Faculty Accounts */}
+      <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-card hover:shadow-card-hover transition-all">
+        <div className="flex items-center justify-between text-xs text-[#737775] mb-2">
+          <span className="font-medium">Faculty & Advisors</span>
+          <span className="p-1.5 rounded-lg bg-academic-green-light text-academic-green-dark">
+            <Users className="w-3.5 h-3.5" />
+          </span>
+        </div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-2xl font-bold text-[#1E1F20] font-heading">
+            {activeFaculty}
+          </span>
+          <span className="text-xs text-[#737775]">Certified Educators</span>
+        </div>
+        <div className="text-[11px] text-[#737775]">
+          100% Assigned Class & Course Scopes
+        </div>
+      </div>
+
+      {/* System Engagement / Diagnostic Health */}
+      <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-card hover:shadow-card-hover transition-all">
+        <div className="flex items-center justify-between text-xs text-[#737775] mb-2">
+          <span className="font-medium">Diagnostic Health Rate</span>
+          <span className="p-1.5 rounded-lg bg-[#E5E5E2]/60 text-[#454746]">
+            <Activity className="w-3.5 h-3.5" />
+          </span>
+        </div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-2xl font-bold text-[#1E1F20] font-heading">
+            {diagnosticCompletionRate}%
+          </span>
+          <span className="text-xs text-academic-green-dark font-semibold">
+            Health: {systemHealthPercent}%
+          </span>
+        </div>
+        <div className="w-full bg-[#E5E5E2] rounded-full h-1.5 overflow-hidden">
+          <div
+            className="bg-academic-green h-full rounded-full transition-all duration-500"
+            style={{ width: `${diagnosticCompletionRate}%` }}
+          />
+        </div>
+      </div>
+
+      {/* Archived / Soft-Deactivated Records */}
+      <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-card hover:shadow-card-hover transition-all">
+        <div className="flex items-center justify-between text-xs text-[#737775] mb-2">
+          <span className="font-medium">Preserved Inactive Accounts</span>
+          <span className="p-1.5 rounded-lg bg-[#E5E5E2]/60 text-[#454746]">
+            <Archive className="w-3.5 h-3.5" />
+          </span>
+        </div>
+        <div className="flex items-baseline gap-2 mb-2">
+          <span className="text-2xl font-bold text-[#454746] font-heading">
+            {deactivatedAccounts}
+          </span>
+          <span className="text-xs text-[#737775]">Soft-Deactivated</span>
+        </div>
+        <div className="text-[11px] text-[#737775]">
+          Zero hard deletions · Audit intact
+        </div>
+      </div>
+    </div>
+  );
+};
