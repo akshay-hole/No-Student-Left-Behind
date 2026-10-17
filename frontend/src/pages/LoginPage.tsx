@@ -12,7 +12,10 @@ import {
   TrendingUp, 
   Compass, 
   Eye, 
-  EyeOff 
+  EyeOff,
+  UserPlus,
+  Mail,
+  BadgeAlert
 } from 'lucide-react';
 import { useAuth, type UserRole } from '../context/AuthContext';
 
@@ -21,7 +24,8 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const { login, loginWithCredentials } = useAuth();
+  const { login, loginWithCredentials, registerStudent } = useAuth();
+  const [authMode, setAuthMode] = useState<'signin' | 'register'>('signin');
   const [selectedRole, setSelectedRole] = useState<UserRole>('STUDENT');
   const [identifier, setIdentifier] = useState('ananya');
   const [password, setPassword] = useState('password123');
@@ -29,6 +33,18 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
   const [rememberMe, setRememberMe] = useState(true);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+
+  // Register Form State
+  const [firstName, setFirstName] = useState('');
+  const [lastName, setLastName] = useState('');
+  const [regUsername, setRegUsername] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [rollNumber, setRollNumber] = useState('');
+  const [branch, setBranch] = useState('Computer Science & Engineering');
+  const [currentYearCode, setCurrentYearCode] = useState('TE');
+  const [currentSemester, setCurrentSemester] = useState(5);
 
   const handleRolePresetSelect = (role: UserRole) => {
     setSelectedRole(role);
@@ -79,6 +95,40 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       onLoginSuccess();
     } else {
       setErrorMessage(res.error || 'Invalid credentials. Please verify your username and password.');
+    }
+  };
+
+  const handleRegisterSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!firstName.trim() || !lastName.trim() || !regUsername.trim() || !regEmail.trim() || !regPassword.trim() || !rollNumber.trim()) {
+      setErrorMessage('Please fill in all mandatory fields.');
+      return;
+    }
+
+    setIsLoading(true);
+    setErrorMessage('');
+    setSuccessMessage('');
+
+    const res = await registerStudent({
+      firstName: firstName.trim(),
+      lastName: lastName.trim(),
+      username: regUsername.trim().toLowerCase(),
+      email: regEmail.trim().toLowerCase(),
+      password: regPassword,
+      rollNumber: rollNumber.trim().toUpperCase(),
+      branch,
+      currentYearCode,
+      currentSemester: Number(currentSemester)
+    });
+
+    setIsLoading(false);
+    if (res.success) {
+      setSuccessMessage('Enrollment successful! Loading your student portal...');
+      setTimeout(() => {
+        onLoginSuccess();
+      }, 700);
+    } else {
+      setErrorMessage(res.error || 'Registration failed. Username or email may already be registered.');
     }
   };
 
@@ -232,159 +282,396 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
           </div>
         </div>
 
-        {/* Right Column: Portal Login Form */}
+        {/* Right Column: Portal Login / Register Form */}
         <div className="w-full lg:w-1/2 max-w-md">
-          <div className="bg-white rounded-2xl border border-[#E2E2DE] p-6 sm:p-8 shadow-card space-y-6">
-            <div>
-              <h2 className="text-xl font-bold text-[#1E1F20] font-heading">
-                Sign In to Academic Portal
-              </h2>
-              <p className="text-xs text-[#737775] mt-1">
-                Enter your credentials or choose your assigned role
-              </p>
-            </div>
-
-            {/* Role Tab Selector */}
+          <div className="bg-white rounded-2xl border border-[#E2E2DE] p-6 sm:p-8 shadow-card space-y-5">
+            {/* Auth Mode Toggle */}
             <div className="flex bg-[#F7F7F4] p-1 rounded-xl border border-[#E2E2DE]">
               <button
                 type="button"
-                onClick={() => handleRolePresetSelect('STUDENT')}
+                onClick={() => {
+                  setAuthMode('signin');
+                  setErrorMessage('');
+                  setSuccessMessage('');
+                }}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  selectedRole === 'STUDENT'
+                  authMode === 'signin'
                     ? 'bg-white text-jit-red shadow-xs'
                     : 'text-[#737775] hover:text-[#1E1F20]'
                 }`}
               >
-                <GraduationCap className="w-3.5 h-3.5" />
-                Student
+                <ArrowRight className="w-3.5 h-3.5" />
+                Sign In
               </button>
 
               <button
                 type="button"
-                onClick={() => handleRolePresetSelect('FACULTY')}
+                onClick={() => {
+                  setAuthMode('register');
+                  setErrorMessage('');
+                  setSuccessMessage('');
+                }}
                 className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  selectedRole === 'FACULTY'
-                    ? 'bg-white text-academic-green-dark shadow-xs'
-                    : 'text-[#737775] hover:text-[#1E1F20]'
-                }`}
-              >
-                <Users className="w-3.5 h-3.5" />
-                Faculty
-              </button>
-
-              <button
-                type="button"
-                onClick={() => handleRolePresetSelect('ADMIN')}
-                className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
-                  selectedRole === 'ADMIN'
+                  authMode === 'register'
                     ? 'bg-white text-jit-red shadow-xs'
                     : 'text-[#737775] hover:text-[#1E1F20]'
                 }`}
               >
-                <ShieldCheck className="w-3.5 h-3.5" />
-                Admin
+                <UserPlus className="w-3.5 h-3.5" />
+                Register Student
               </button>
+            </div>
+
+            <div>
+              <h2 className="text-xl font-bold text-[#1E1F20] font-heading">
+                {authMode === 'signin' ? 'Sign In to Academic Portal' : 'New Student Registration'}
+              </h2>
+              <p className="text-xs text-[#737775] mt-1">
+                {authMode === 'signin' 
+                  ? 'Enter your credentials or choose your assigned role' 
+                  : 'Enroll in the longitudinal academic tracking system'}
+              </p>
             </div>
 
             {errorMessage && (
-              <div className="p-3 bg-jit-red-light border border-jit-red-subtle rounded-lg text-xs text-jit-red font-medium">
-                {errorMessage}
+              <div className="p-3 bg-jit-red-light border border-jit-red-subtle rounded-lg text-xs text-jit-red font-medium flex items-center gap-2">
+                <BadgeAlert className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
               </div>
             )}
 
-            {/* Standard Login Form */}
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-medium text-[#454746] mb-1.5">
-                  {selectedRole === 'STUDENT'
-                    ? 'Student Roll Number or Email'
-                    : selectedRole === 'FACULTY'
-                    ? 'Faculty Employee ID or Email'
-                    : 'Administrator Username or Email'}
-                </label>
-                <div className="relative">
-                  <User className="w-4 h-4 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type="text"
-                    value={identifier}
-                    onChange={(e) => setIdentifier(e.target.value)}
-                    placeholder={
-                      selectedRole === 'STUDENT'
-                        ? 'e.g. 2023-AIDS-042'
-                        : selectedRole === 'FACULTY'
-                        ? 'e.g. EMP-0812'
-                        : 'e.g. admin.affairs@jit.edu.in'
-                    }
-                    className="w-full bg-[#F7F7F4] hover:bg-[#E5E5E2]/50 focus:bg-white text-xs text-[#1E1F20] rounded-lg pl-9 pr-3 py-2.5 border border-[#E2E2DE] focus:border-jit-red focus:outline-none transition-all"
-                  />
-                </div>
+            {successMessage && (
+              <div className="p-3 bg-academic-green-light border border-academic-green-subtle rounded-lg text-xs text-academic-green-dark font-medium flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{successMessage}</span>
               </div>
+            )}
 
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label className="text-xs font-medium text-[#454746]">
-                    Security Password
-                  </label>
-                  <a href="#forgot" className="text-[11px] text-jit-red hover:underline font-medium">
-                    Forgot password?
-                  </a>
-                </div>
-                <div className="relative">
-                  <Lock className="w-4 h-4 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type={showPassword ? 'text' : 'password'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Enter account password"
-                    className="w-full bg-[#F7F7F4] hover:bg-[#E5E5E2]/50 focus:bg-white text-xs text-[#1E1F20] rounded-lg pl-9 pr-9 py-2.5 border border-[#E2E2DE] focus:border-jit-red focus:outline-none transition-all"
-                  />
+            {authMode === 'signin' ? (
+              <>
+                {/* Role Tab Selector */}
+                <div className="flex bg-[#F7F7F4] p-1 rounded-xl border border-[#E2E2DE]">
                   <button
                     type="button"
-                    onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737775] hover:text-[#1E1F20]"
-                    aria-label="Toggle password visibility"
+                    onClick={() => handleRolePresetSelect('STUDENT')}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                      selectedRole === 'STUDENT'
+                        ? 'bg-white text-jit-red shadow-xs'
+                        : 'text-[#737775] hover:text-[#1E1F20]'
+                    }`}
                   >
-                    {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    <GraduationCap className="w-3.5 h-3.5" />
+                    Student
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRolePresetSelect('FACULTY')}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                      selectedRole === 'FACULTY'
+                        ? 'bg-white text-academic-green-dark shadow-xs'
+                        : 'text-[#737775] hover:text-[#1E1F20]'
+                    }`}
+                  >
+                    <Users className="w-3.5 h-3.5" />
+                    Faculty
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleRolePresetSelect('ADMIN')}
+                    className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-lg text-xs font-semibold transition-all ${
+                      selectedRole === 'ADMIN'
+                        ? 'bg-white text-jit-red shadow-xs'
+                        : 'text-[#737775] hover:text-[#1E1F20]'
+                    }`}
+                  >
+                    <ShieldCheck className="w-3.5 h-3.5" />
+                    Admin
                   </button>
                 </div>
-              </div>
 
-              <div className="flex items-center justify-between text-xs text-[#737775]">
-                <label className="flex items-center gap-2 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={rememberMe}
-                    onChange={(e) => setRememberMe(e.target.checked)}
-                    className="rounded text-jit-red focus:ring-jit-red"
-                  />
-                  <span>Remember this terminal</span>
-                </label>
-                <span className="text-[11px] text-academic-green-dark flex items-center gap-1 font-medium">
-                  <CheckCircle2 className="w-3 h-3 text-academic-green" /> 256-bit TLS
-                </span>
-              </div>
+                {/* Standard Login Form */}
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  <div>
+                    <label className="block text-xs font-medium text-[#454746] mb-1.5">
+                      {selectedRole === 'STUDENT'
+                        ? 'Student Roll Number or Email'
+                        : selectedRole === 'FACULTY'
+                        ? 'Faculty Employee ID or Email'
+                        : 'Administrator Username or Email'}
+                    </label>
+                    <div className="relative">
+                      <User className="w-4 h-4 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type="text"
+                        value={identifier}
+                        onChange={(e) => setIdentifier(e.target.value)}
+                        placeholder={
+                          selectedRole === 'STUDENT'
+                            ? 'e.g. 2023-AIDS-042'
+                            : selectedRole === 'FACULTY'
+                            ? 'e.g. EMP-0812'
+                            : 'e.g. admin.affairs@jit.edu.in'
+                        }
+                        className="w-full bg-[#F7F7F4] hover:bg-[#E5E5E2]/50 focus:bg-white text-xs text-[#1E1F20] rounded-lg pl-9 pr-3 py-2.5 border border-[#E2E2DE] focus:border-jit-red focus:outline-none transition-all"
+                      />
+                    </div>
+                  </div>
 
-              <button
-                type="submit"
-                disabled={isLoading}
-                className="w-full bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold py-2.5 rounded-lg shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
-              >
-                {isLoading ? (
-                  <span>Authenticating...</span>
-                ) : (
-                  <>
-                    <span>Sign In to {selectedRole === 'STUDENT' ? 'Student' : selectedRole === 'FACULTY' ? 'Faculty' : 'Admin'} Portal</span>
-                    <ArrowRight className="w-3.5 h-3.5" />
-                  </>
-                )}
-              </button>
-            </form>
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="text-xs font-medium text-[#454746]">
+                        Security Password
+                      </label>
+                      <a href="#forgot" className="text-[11px] text-jit-red hover:underline font-medium">
+                        Forgot password?
+                      </a>
+                    </div>
+                    <div className="relative">
+                      <Lock className="w-4 h-4 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        type={showPassword ? 'text' : 'password'}
+                        value={password}
+                        onChange={(e) => setPassword(e.target.value)}
+                        placeholder="Enter account password"
+                        className="w-full bg-[#F7F7F4] hover:bg-[#E5E5E2]/50 focus:bg-white text-xs text-[#1E1F20] rounded-lg pl-9 pr-9 py-2.5 border border-[#E2E2DE] focus:border-jit-red focus:outline-none transition-all"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword(!showPassword)}
+                        className="absolute right-3 top-1/2 -translate-y-1/2 text-[#737775] hover:text-[#1E1F20]"
+                        aria-label="Toggle password visibility"
+                      >
+                        {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                      </button>
+                    </div>
+                  </div>
 
-            <div className="pt-2 border-t border-[#E2E2DE] text-center">
-              <p className="text-[11px] text-[#737775]">
-                Need enrollment assistance? Contact <span className="font-semibold text-[#1E1F20]">Office of Academic Affairs</span> (academics@jit.edu.in)
-              </p>
-            </div>
+                  <div className="flex items-center justify-between text-xs text-[#737775]">
+                    <label className="flex items-center gap-2 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={rememberMe}
+                        onChange={(e) => setRememberMe(e.target.checked)}
+                        className="rounded text-jit-red focus:ring-jit-red"
+                      />
+                      <span>Remember this terminal</span>
+                    </label>
+                    <span className="text-[11px] text-academic-green-dark flex items-center gap-1 font-medium">
+                      <CheckCircle2 className="w-3 h-3 text-academic-green" /> 256-bit TLS
+                    </span>
+                  </div>
+
+                  <button
+                    type="submit"
+                    disabled={isLoading}
+                    className="w-full bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold py-2.5 rounded-lg shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer"
+                  >
+                    {isLoading ? (
+                      <span>Authenticating...</span>
+                    ) : (
+                      <>
+                        <span>Sign In to {selectedRole === 'STUDENT' ? 'Student' : selectedRole === 'FACULTY' ? 'Faculty' : 'Admin'} Portal</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                </form>
+
+                <div className="pt-2 border-t border-[#E2E2DE] text-center">
+                  <p className="text-[11px] text-[#737775]">
+                    New student joining JIT?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode('register')}
+                      className="text-jit-red font-semibold hover:underline"
+                    >
+                      Register here →
+                    </button>
+                  </p>
+                </div>
+              </>
+            ) : (
+              /* Student Registration Form */
+              <form onSubmit={handleRegisterSubmit} className="space-y-3.5 text-xs">
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      First Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      placeholder="e.g. Rohit"
+                      className="w-full bg-[#F7F7F4] focus:bg-white text-xs text-[#1E1F20] rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      Last Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      placeholder="e.g. Verma"
+                      className="w-full bg-[#F7F7F4] focus:bg-white text-xs text-[#1E1F20] rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      Roll Number *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={rollNumber}
+                      onChange={(e) => setRollNumber(e.target.value)}
+                      placeholder="e.g. 2024-COMP-088"
+                      className="w-full bg-[#F7F7F4] focus:bg-white text-xs text-[#1E1F20] rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      Username *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={regUsername}
+                      onChange={(e) => setRegUsername(e.target.value)}
+                      placeholder="e.g. rohit.v"
+                      className="w-full bg-[#F7F7F4] focus:bg-white text-xs text-[#1E1F20] rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-medium text-[#454746] mb-1">
+                    College Email *
+                  </label>
+                  <div className="relative">
+                    <Mail className="w-3.5 h-3.5 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="email"
+                      required
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      placeholder="e.g. rohit.verma@jit.edu.in"
+                      className="w-full bg-[#F7F7F4] focus:bg-white text-xs text-[#1E1F20] rounded-lg pl-8 pr-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      Branch *
+                    </label>
+                    <select
+                      value={branch}
+                      onChange={(e) => setBranch(e.target.value)}
+                      className="w-full bg-[#F7F7F4] border border-[#E2E2DE] rounded-lg px-2 py-2 text-xs text-[#1E1F20]"
+                    >
+                      <option value="Computer Science & Engineering">Computer Science</option>
+                      <option value="Information Technology">Information Tech</option>
+                      <option value="AI & Data Science">AI & Data Science</option>
+                      <option value="Electronics & Telecommunication">Electronics (ENTC)</option>
+                      <option value="Mechanical Engineering">Mechanical</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      Year *
+                    </label>
+                    <select
+                      value={currentYearCode}
+                      onChange={(e) => setCurrentYearCode(e.target.value)}
+                      className="w-full bg-[#F7F7F4] border border-[#E2E2DE] rounded-lg px-2 py-2 text-xs text-[#1E1F20]"
+                    >
+                      <option value="FE">FE (1st)</option>
+                      <option value="SE">SE (2nd)</option>
+                      <option value="TE">TE (3rd)</option>
+                      <option value="BE">BE (4th)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-medium text-[#454746] mb-1">
+                      Semester *
+                    </label>
+                    <select
+                      value={currentSemester}
+                      onChange={(e) => setCurrentSemester(Number(e.target.value))}
+                      className="w-full bg-[#F7F7F4] border border-[#E2E2DE] rounded-lg px-2 py-2 text-xs text-[#1E1F20]"
+                    >
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((sem) => (
+                        <option key={sem} value={sem}>Sem {sem}</option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block font-medium text-[#454746] mb-1">
+                    Password *
+                  </label>
+                  <div className="relative">
+                    <Lock className="w-3.5 h-3.5 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      required
+                      value={regPassword}
+                      onChange={(e) => setRegPassword(e.target.value)}
+                      placeholder="Minimum 6 characters"
+                      className="w-full bg-[#F7F7F4] focus:bg-white text-xs text-[#1E1F20] rounded-lg pl-8 pr-8 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword(!showPassword)}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#737775] hover:text-[#1E1F20]"
+                      aria-label="Toggle password"
+                    >
+                      {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  type="submit"
+                  disabled={isLoading}
+                  className="w-full bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold py-2.5 rounded-lg shadow-xs transition-all flex items-center justify-center gap-2 disabled:opacity-70 cursor-pointer mt-2"
+                >
+                  {isLoading ? (
+                    <span>Registering Account...</span>
+                  ) : (
+                    <>
+                      <UserPlus className="w-3.5 h-3.5" />
+                      <span>Complete Registration & Launch Portal</span>
+                    </>
+                  )}
+                </button>
+
+                <div className="pt-2 border-t border-[#E2E2DE] text-center">
+                  <p className="text-[11px] text-[#737775]">
+                    Already have an account?{' '}
+                    <button
+                      type="button"
+                      onClick={() => setAuthMode('signin')}
+                      className="text-jit-red font-semibold hover:underline"
+                    >
+                      Sign In here →
+                    </button>
+                  </p>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </main>

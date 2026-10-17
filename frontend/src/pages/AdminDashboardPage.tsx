@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   GraduationCap, 
   Users, 
@@ -20,6 +20,53 @@ export const AdminDashboardPage: React.FC = () => {
   const [userToDeactivate, setUserToDeactivate] = useState<AdminUserRecord | null>(null);
   const [isAuditDrawerOpen, setIsAuditDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    let isMounted = true;
+    const fetchAdminLive = async () => {
+      try {
+        const [dashRes, usersRes] = await Promise.all([
+          fetch('/api/v1/admin/dashboard'),
+          fetch('/api/v1/admin/users')
+        ]);
+
+        if (!isMounted) return;
+
+        if (dashRes.ok && usersRes.ok) {
+          const dashStats = await dashRes.json();
+          const usersList: any[] = await usersRes.json();
+
+          const mappedUsers: AdminUserRecord[] = usersList.map((u) => ({
+            id: String(u.id),
+            name: u.name,
+            email: u.email,
+            role: (u.role === 'Admin' || u.role === 'Faculty' ? u.role : 'Student') as 'Student' | 'Faculty' | 'Admin',
+            department: u.department || 'Computer Engineering',
+            identifier: u.identifier || 'ADM-001',
+            status: (u.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
+            registeredDate: u.registeredDate || 'Today'
+          }));
+
+          setData((prev) => ({
+            ...prev,
+            institutionalStats: {
+              ...prev.institutionalStats,
+              totalStudents: dashStats.totalStudents,
+              activeFaculty: dashStats.activeFaculty,
+              systemHealthPercent: dashStats.systemHealthPercentage ?? 99.8,
+              deactivatedAccounts: dashStats.deactivatedAccounts
+            },
+            users: mappedUsers
+          }));
+        }
+      } catch (err) {
+        console.warn('Could not load live admin statistics, using fallback mock data:', err);
+      }
+    };
+
+    fetchAdminLive();
+    return () => { isMounted = false; };
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -76,7 +123,18 @@ export const AdminDashboardPage: React.FC = () => {
     showToast(`Student ${newStudent.name} (${newStudent.identifier}) enrolled successfully.`);
   };
 
-  const handleConfirmDeactivation = (user: AdminUserRecord, reason: string) => {
+  const handleConfirmDeactivation = async (user: AdminUserRecord, reason: string) => {
+    try {
+      const numericId = user.id.replace(/\D/g, '') || user.id;
+      await fetch(`/api/v1/admin/users/${numericId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: false, reason })
+      });
+    } catch (e) {
+      console.warn('Backend status update error:', e);
+    }
+
     setData((prev) => ({
       ...prev,
       users: prev.users.map((u) => {
@@ -111,7 +169,18 @@ export const AdminDashboardPage: React.FC = () => {
     showToast(`Account for ${user.name} soft-deactivated. Transcripts preserved.`);
   };
 
-  const handleRestoreUser = (user: AdminUserRecord) => {
+  const handleRestoreUser = async (user: AdminUserRecord) => {
+    try {
+      const numericId = user.id.replace(/\D/g, '') || user.id;
+      await fetch(`/api/v1/admin/users/${numericId}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ isActive: true, reason: 'Restored by Administrator' })
+      });
+    } catch (e) {
+      console.warn('Backend status restore error:', e);
+    }
+
     setData((prev) => ({
       ...prev,
       users: prev.users.map((u) => {

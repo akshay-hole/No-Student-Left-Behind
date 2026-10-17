@@ -53,11 +53,24 @@ export const DEMO_ADMIN: AuthUser = {
   avatarBg: '#A51E17'
 };
 
+export interface RegisterStudentData {
+  username: string;
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  rollNumber: string;
+  branch: string;
+  currentYearCode: string;
+  currentSemester: number;
+}
+
 interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
   login: (role: UserRole, customUser?: Partial<AuthUser>) => void;
   loginWithCredentials: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
+  registerStudent: (data: RegisterStudentData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   logout: () => void;
   switchRole: (role: UserRole) => void;
   isAuthenticated: boolean;
@@ -158,6 +171,56 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const registerStudent = async (
+    data: RegisterStudentData
+  ): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
+    try {
+      const response = await fetch('/api/v1/auth/register', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+      });
+
+      if (!response.ok) {
+        let errMessage = 'Registration failed';
+        try {
+          const errData = await response.json();
+          if (errData.message) errMessage = errData.message;
+        } catch {
+          // ignore parsing error
+        }
+        return { success: false, error: errMessage };
+      }
+
+      const resData = await response.json();
+      const jwtToken: string = resData.token;
+
+      const authUser: AuthUser = {
+        id: `usr_${resData.userId}`,
+        name: resData.fullName || resData.username,
+        initials: getInitials(resData.fullName || resData.username),
+        email: resData.email,
+        role: 'STUDENT',
+        department: resData.department || data.branch || 'Computer Science & Engineering',
+        titleOrYear: resData.currentYearCode ? `${resData.currentYearCode} (2025 - 26)` : `${data.currentYearCode} (2025 - 26)`,
+        rollOrEmpId: resData.rollNumber || data.rollNumber || '2024-STU-001',
+        avatarBg: '#353738',
+        token: jwtToken,
+        studentProfileId: resData.studentProfileId
+      };
+
+      setToken(jwtToken);
+      setUser(authUser);
+
+      return { success: true, user: authUser };
+    } catch (err: unknown) {
+      console.warn('Backend register request failed:', err);
+      return { success: false, error: 'Cannot connect to server. Please verify backend is running.' };
+    }
+  };
+
   const login = (role: UserRole, customUser?: Partial<AuthUser>) => {
     let base = DEMO_STUDENT;
     if (role === 'FACULTY') base = DEMO_FACULTY;
@@ -199,6 +262,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token,
         login,
         loginWithCredentials,
+        registerStudent,
         logout,
         switchRole,
         isAuthenticated: !!user,

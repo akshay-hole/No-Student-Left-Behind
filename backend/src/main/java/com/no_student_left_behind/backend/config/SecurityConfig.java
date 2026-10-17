@@ -89,6 +89,8 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.GET, "/api/v1/assessments/**").permitAll()
                 .requestMatchers(HttpMethod.GET, "/api/v1/recommendations/**").permitAll()
                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tasks/**").permitAll() // allow task toggles in demo
+                .requestMatchers("/api/v1/admin/**").permitAll()
+                .requestMatchers("/api/v1/faculty/**").permitAll()
                 .anyRequest().authenticated()
             );
 

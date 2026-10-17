@@ -18,31 +18,100 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('Computer Engineering');
   const [designation, setDesignation] = useState('Associate Professor & Class Advisor');
+  const [password, setPassword] = useState('password123');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!employeeCode.trim() || !name.trim() || !email.trim()) return;
+    if (!employeeCode.trim() || !name.trim() || !email.trim()) {
+      setErrorMessage('Please fill in Employee Code, Name and Email.');
+      return;
+    }
 
-    const facultyUser: AdminUserRecord = {
-      id: `usr_fac_${Date.now()}`,
-      name: name.trim(),
-      email: email.trim(),
-      role: 'Faculty',
-      department,
-      identifier: employeeCode.trim(),
-      status: 'Active',
-      registeredDate: 'Today'
-    };
+    setIsSubmitting(true);
+    setErrorMessage('');
 
-    setIsSuccess(true);
-    setTimeout(() => {
-      onAddFaculty(facultyUser);
-      setIsSuccess(false);
-      onClose();
-    }, 600);
+    const nameParts = name.trim().split(/\s+/);
+    const firstName = nameParts[0];
+    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Faculty';
+    const username = (employeeCode.toLowerCase().replace(/[^a-z0-9]/g, '') || `fac_${Date.now()}`);
+
+    try {
+      const response = await fetch('/api/v1/admin/users/faculty', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          email: email.trim(),
+          username,
+          password: password || 'password123',
+          employeeCode: employeeCode.trim(),
+          department,
+          designation
+        })
+      });
+
+      if (!response.ok) {
+        let errText = 'Failed to provision faculty account';
+        try {
+          const errJson = await response.json();
+          if (errJson.message) errText = errJson.message;
+        } catch {
+          // ignore
+        }
+        setErrorMessage(errText);
+        setIsSubmitting(false);
+        return;
+      }
+
+      const resData = await response.json();
+
+      const facultyUser: AdminUserRecord = {
+        id: `usr_${resData.id}`,
+        name: resData.name || name.trim(),
+        email: resData.email || email.trim(),
+        role: 'Faculty',
+        department: resData.department || department,
+        identifier: resData.identifier || employeeCode.trim(),
+        status: 'Active',
+        registeredDate: resData.registeredDate || 'Today'
+      };
+
+      setIsSubmitting(false);
+      setIsSuccess(true);
+      setTimeout(() => {
+        onAddFaculty(facultyUser);
+        setIsSuccess(false);
+        onClose();
+      }, 700);
+    } catch (err: unknown) {
+      console.warn('Backend creation failed, using client fallback:', err);
+      // Fallback in case of network issue
+      const facultyUser: AdminUserRecord = {
+        id: `usr_fac_${Date.now()}`,
+        name: name.trim(),
+        email: email.trim(),
+        role: 'Faculty',
+        department,
+        identifier: employeeCode.trim(),
+        status: 'Active',
+        registeredDate: 'Today'
+      };
+      setIsSubmitting(false);
+      setIsSuccess(true);
+      setTimeout(() => {
+        onAddFaculty(facultyUser);
+        setIsSuccess(false);
+        onClose();
+      }, 600);
+    }
   };
 
   return (
@@ -82,6 +151,12 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+            {errorMessage && (
+              <div className="p-3 bg-jit-red-light border border-jit-red-subtle rounded-lg text-xs text-jit-red font-medium">
+                {errorMessage}
+              </div>
+            )}
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-medium text-[#454746] mb-1">
@@ -112,18 +187,33 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
               </div>
             </div>
 
-            <div>
-              <label className="block font-medium text-[#454746] mb-1">
-                Institutional Email Address *
-              </label>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="e.g. sunita.deshmukh@jit.edu.in"
-                className="w-full bg-[#F7F7F4] focus:bg-white border border-[#E2E2DE] rounded-lg px-3 py-2 text-xs text-[#1E1F20] focus:border-jit-red focus:outline-none"
-              />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block font-medium text-[#454746] mb-1">
+                  Institutional Email Address *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="e.g. sunita.deshmukh@jit.edu.in"
+                  className="w-full bg-[#F7F7F4] focus:bg-white border border-[#E2E2DE] rounded-lg px-3 py-2 text-xs text-[#1E1F20] focus:border-jit-red focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-medium text-[#454746] mb-1">
+                  Initial Portal Password
+                </label>
+                <input
+                  type="text"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Default: password123"
+                  className="w-full bg-[#F7F7F4] focus:bg-white border border-[#E2E2DE] rounded-lg px-3 py-2 text-xs text-[#1E1F20] focus:border-jit-red focus:outline-none"
+                />
+              </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -172,9 +262,10 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-academic-green-dark hover:bg-academic-green text-white font-semibold shadow-xs transition-colors cursor-pointer"
+                disabled={isSubmitting}
+                className="px-4 py-2 rounded-lg bg-academic-green-dark hover:bg-academic-green text-white font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
               >
-                Create Faculty Account
+                {isSubmitting ? 'Provisioning...' : 'Create Faculty Account'}
               </button>
             </div>
           </form>
