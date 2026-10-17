@@ -22,7 +22,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
     // Fetch live dashboard metrics from Spring Boot backend if available
     const fetchDashboard = async () => {
       try {
-        const token = localStorage.getItem('token');
+        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
         const headers: Record<string, string> = {};
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
@@ -34,10 +34,8 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
             student: {
               ...prev.student,
               name: json.studentName || prev.student.name,
-              rollNumber: json.rollNumber || prev.student.rollNumber,
-              department: json.department || prev.student.department,
-              year: json.yearCode || prev.student.year,
-              academicYear: json.academicYearLabel || prev.student.academicYear,
+              branch: json.department || prev.student.branch,
+              year: json.academicYearLabel || (json.yearCode ? `${json.yearCode} (2025 - 26)` : prev.student.year),
               dateStr: json.currentDateBadge || prev.student.dateStr,
             },
             metrics: {

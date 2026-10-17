@@ -21,9 +21,9 @@ interface LoginPageProps {
 }
 
 export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
-  const { login } = useAuth();
+  const { login, loginWithCredentials } = useAuth();
   const [selectedRole, setSelectedRole] = useState<UserRole>('STUDENT');
-  const [identifier, setIdentifier] = useState('2023-AIDS-042');
+  const [identifier, setIdentifier] = useState('ananya');
   const [password, setPassword] = useState('password123');
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(true);
@@ -34,28 +34,36 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setSelectedRole(role);
     setErrorMessage('');
     if (role === 'STUDENT') {
-      setIdentifier('2023-AIDS-042');
-      setPassword('studentPass123');
+      setIdentifier('ananya');
+      setPassword('password123');
     } else if (role === 'FACULTY') {
-      setIdentifier('EMP-0812');
-      setPassword('facultyPass123');
+      setIdentifier('prof.kulkarni');
+      setPassword('password123');
     } else if (role === 'ADMIN') {
-      setIdentifier('admin.affairs@jit.edu.in');
-      setPassword('adminPass123');
+      setIdentifier('admin');
+      setPassword('password123');
     }
   };
 
-  const handleQuickLogin = (role: UserRole) => {
+  const handleQuickLogin = async (role: UserRole) => {
     setIsLoading(true);
     setErrorMessage('');
-    setTimeout(() => {
-      login(role);
-      setIsLoading(false);
+    let username = 'ananya';
+    if (role === 'FACULTY') username = 'prof.kulkarni';
+    if (role === 'ADMIN') username = 'admin';
+
+    const res = await loginWithCredentials(username, 'password123');
+    setIsLoading(false);
+    if (res.success) {
       onLoginSuccess();
-    }, 300);
+    } else {
+      // Fallback to demo mode if server unreachable
+      login(role);
+      onLoginSuccess();
+    }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!identifier.trim() || !password.trim()) {
       setErrorMessage('Please enter both your identifier and password.');
@@ -65,11 +73,13 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setIsLoading(true);
     setErrorMessage('');
 
-    setTimeout(() => {
-      login(selectedRole);
-      setIsLoading(false);
+    const res = await loginWithCredentials(identifier.trim(), password.trim());
+    setIsLoading(false);
+    if (res.success) {
       onLoginSuccess();
-    }, 400);
+    } else {
+      setErrorMessage(res.error || 'Invalid credentials. Please verify your username and password.');
+    }
   };
 
   return (
