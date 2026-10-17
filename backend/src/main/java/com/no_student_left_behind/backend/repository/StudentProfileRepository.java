@@ -1,0 +1,16 @@
+package com.no_student_left_behind.backend.repository;
+
+import com.no_student_left_behind.backend.entity.StudentProfile;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+import java.util.List;
+
+@Repository
+public interface StudentProfileRepository extends JpaRepository<StudentProfile, Long> {
+    Optional<StudentProfile> findByUserId(Long userId);
+    Optional<StudentProfile> findByUserUsername(String username);
+    Optional<StudentProfile> findByRollNumber(String rollNumber);
+    List<StudentProfile> findByCurrentYearCode(String currentYearCode);
+}

@@ -1,0 +1,136 @@
+package com.no_student_left_behind.backend.service.impl;
+
+import com.no_student_left_behind.backend.dto.AuthRequest;
+import com.no_student_left_behind.backend.dto.AuthResponse;
+import com.no_student_left_behind.backend.dto.RegisterRequest;
+import com.no_student_left_behind.backend.entity.Role;
+import com.no_student_left_behind.backend.entity.RoleName;
+import com.no_student_left_behind.backend.entity.StudentProfile;
+import com.no_student_left_behind.backend.entity.User;
+import com.no_student_left_behind.backend.repository.RoleRepository;
+import com.no_student_left_behind.backend.repository.StudentProfileRepository;
+import com.no_student_left_behind.backend.repository.UserRepository;
+import com.no_student_left_behind.backend.security.JwtTokenProvider;
+import com.no_student_left_behind.backend.security.UserPrincipal;
+import com.no_student_left_behind.backend.service.AuthService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+@Service
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService {
+
+    private final AuthenticationManager authenticationManager;
+    private final UserRepository userRepository;
+    private final RoleRepository roleRepository;
+    private final StudentProfileRepository studentProfileRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final JwtTokenProvider tokenProvider;
+
+    @Override
+    public AuthResponse authenticateUser(AuthRequest loginRequest) {
+        Authentication authentication = authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken(
+                        loginRequest.getUsername(),
+                        loginRequest.getPassword()
+                )
+        );
+
+        SecurityContextHolder.getContext().setAuthentication(authentication);
+        String jwt = tokenProvider.generateToken(authentication);
+
+        UserPrincipal userDetails = (UserPrincipal) authentication.getPrincipal();
+        List<String> roles = userDetails.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .collect(Collectors.toList());
+
+        Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(userDetails.getId());
+
+        return AuthResponse.builder()
+                .token(jwt)
+                .type("Bearer")
+                .userId(userDetails.getId())
+                .username(userDetails.getUsername())
+                .email(userDetails.getEmail())
+                .fullName(userDetails.getFullName())
+                .roles(roles)
+                .studentProfileId(studentOpt.map(StudentProfile::getId).orElse(null))
+                .rollNumber(studentOpt.map(StudentProfile::getRollNumber).orElse(null))
+                .department(studentOpt.map(StudentProfile::getBranch).orElse(null))
+                .currentYearCode(studentOpt.map(StudentProfile::getCurrentYearCode).orElse(null))
+                .build();
+    }
+
+    @Override
+    @Transactional
+    public AuthResponse registerStudent(RegisterRequest registerRequest) {
+        if (userRepository.existsByUsername(registerRequest.getUsername())) {
+            throw new IllegalArgumentException("Username is already taken!");
+        }
+
+        if (userRepository.existsByEmail(registerRequest.getEmail())) {
+            throw new IllegalArgumentException("Email is already in use!");
+        }
+
+        Role studentRole = roleRepository.findByName(RoleName.ROLE_STUDENT)
+                .orElseGet(() -> roleRepository.save(Role.builder().name(RoleName.ROLE_STUDENT).build()));
+
+        Set<Role> roles = new HashSet<>();
+        roles.add(studentRole);
+
+        User user = User.builder()
+                .username(registerRequest.getUsername())
+                .email(registerRequest.getEmail())
+                .passwordHash(passwordEncoder.encode(registerRequest.getPassword()))
+                .firstName(registerRequest.getFirstName())
+                .lastName(registerRequest.getLastName())
+                .isActive(true)
+                .roles(roles)
+                .build();
+
+        user = userRepository.save(user);
+
+        StudentProfile profile = StudentProfile.builder()
+                .user(user)
+                .rollNumber(registerRequest.getRollNumber() != null ? registerRequest.getRollNumber() : "23CS" + (1000 + user.getId()))
+                .branch(registerRequest.getBranch() != null ? registerRequest.getBranch() : "Computer Engineering")
+                .currentYearCode(registerRequest.getCurrentYearCode() != null ? registerRequest.getCurrentYearCode() : "TE")
+                .currentSemester(registerRequest.getCurrentSemester() != null ? registerRequest.getCurrentSemester() : 5)
+                .admissionYear(2023)
+                .graduationYearExpected(2027)
+                .totalAdvisoryPoints(680)
+                .currentCgpa(8.42)
+                .build();
+
+        profile = studentProfileRepository.save(profile);
+
+        String jwt = tokenProvider.generateTokenFromUsername(user.getUsername());
+
+        return AuthResponse.builder()
+                .token(jwt)
+                .type("Bearer")
+                .userId(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .fullName(user.getFirstName() + " " + user.getLastName())
+                .roles(List.of(RoleName.ROLE_STUDENT.name()))
+                .studentProfileId(profile.getId())
+                .rollNumber(profile.getRollNumber())
+                .department(profile.getBranch())
+                .currentYearCode(profile.getCurrentYearCode())
+                .build();
+    }
+}

@@ -1,0 +1,47 @@
+package com.no_student_left_behind.backend.entity;
+
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Table(name = "subjects")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class Subject {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "semester_id", nullable = false)
+    private Semester semester;
+
+    @Column(nullable = false, unique = true, length = 50)
+    private String code; // e.g. 'CS301', 'AIDS301'
+
+    @Column(nullable = false, length = 150)
+    private String name; // e.g. 'Operating Systems', 'Database Management Systems'
+
+    @Column(nullable = false, length = 100)
+    private String department;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer credits = 4;
+
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private Boolean isActive = true;
+
+    public String getSubjectName() {
+        return this.name;
+    }
+
+    public String getSubjectCode() {
+        return this.code;
+    }
+}

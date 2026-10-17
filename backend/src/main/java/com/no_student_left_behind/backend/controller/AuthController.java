@@ -1,0 +1,48 @@
+package com.no_student_left_behind.backend.controller;
+
+import com.no_student_left_behind.backend.dto.AuthRequest;
+import com.no_student_left_behind.backend.dto.AuthResponse;
+import com.no_student_left_behind.backend.dto.RegisterRequest;
+import com.no_student_left_behind.backend.service.AuthService;
+import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api/v1/auth")
+@RequiredArgsConstructor
+@CrossOrigin(origins = "*")
+public class AuthController {
+
+    private final AuthService authService;
+
+    @PostMapping("/login")
+    public ResponseEntity<AuthResponse> login(@Valid @RequestBody AuthRequest loginRequest) {
+        return ResponseEntity.ok(authService.authenticateUser(loginRequest));
+    }
+
+    @PostMapping("/register")
+    public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest registerRequest) {
+        return ResponseEntity.ok(authService.registerStudent(registerRequest));
+    }
+
+    @GetMapping("/me")
+    public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            return ResponseEntity.ok(Map.of(
+                    "authenticated", false,
+                    "defaultDemoUser", "ananya"
+            ));
+        }
+        return ResponseEntity.ok(Map.of(
+                "authenticated", true,
+                "username", userDetails.getUsername(),
+                "authorities", userDetails.getAuthorities()
+        ));
+    }
+}
