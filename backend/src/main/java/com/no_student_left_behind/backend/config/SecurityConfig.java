@@ -93,6 +93,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/v1/admin/**").permitAll()
                 .requestMatchers("/api/v1/faculty/**").permitAll()
                 .requestMatchers("/api/v1/departments/**").permitAll()
+                .requestMatchers("/api/v1/subjects/**").permitAll()
                 .anyRequest().authenticated()
             );
 

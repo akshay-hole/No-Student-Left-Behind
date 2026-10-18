@@ -8,6 +8,7 @@ import { FacultyDashboardPage } from '../pages/FacultyDashboardPage';
 import { AdminDashboardPage } from '../pages/AdminDashboardPage';
 import { LoginPage } from '../pages/LoginPage';
 import { DiagnosticsView } from '../components/views/DiagnosticsView';
+import { FacultyDiagnosticsView } from '../components/faculty/FacultyDiagnosticsView';
 import { TasksView } from '../components/views/TasksView';
 import { ProgressView } from '../components/views/ProgressView';
 import { ReassessmentView } from '../components/views/ReassessmentView';
@@ -70,7 +71,7 @@ export const DashboardLayout: React.FC = () => {
         return <FacultyDashboardPage searchQuery={searchQuery} />;
       }
       if (currentTab === 'diagnostics') {
-        return <DiagnosticsView />;
+        return <FacultyDiagnosticsView />;
       }
       return <FacultyDashboardPage searchQuery={searchQuery} />;
     }

@@ -13,4 +13,8 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
     Optional<StudentProfile> findByUserUsername(String username);
     Optional<StudentProfile> findByRollNumber(String rollNumber);
     List<StudentProfile> findByCurrentYearCode(String currentYearCode);
+    List<StudentProfile> findByBranch(String branch);
+    List<StudentProfile> findByCurrentSemester(Integer currentSemester);
+    List<StudentProfile> findByBranchAndCurrentSemester(String branch, Integer currentSemester);
+    List<StudentProfile> findByBranchAndCurrentYearCode(String branch, String currentYearCode);
 }

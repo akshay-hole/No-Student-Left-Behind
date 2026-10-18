@@ -20,6 +20,7 @@ import java.util.List;
 public class FacultyController {
 
     private final FacultyService facultyService;
+    private final com.no_student_left_behind.backend.service.TeachingAllocationService teachingAllocationService;
 
     @GetMapping("/cohort")
     public ResponseEntity<List<FacultyCohortStudentDto>> getCohortStudents(@AuthenticationPrincipal UserDetails userDetails) {
@@ -34,5 +35,38 @@ public class FacultyController {
     ) {
         String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
         return ResponseEntity.ok(facultyService.enrollStudent(request, username));
+    }
+
+    @GetMapping("/my-subjects")
+    public ResponseEntity<List<com.no_student_left_behind.backend.dto.FacultySubjectAssignmentDto>> getMyAssignedSubjects(
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        return ResponseEntity.ok(teachingAllocationService.getMyAssignedSubjects(username));
+    }
+
+    @GetMapping("/students-by-subject/{subjectId}")
+    public ResponseEntity<List<FacultyCohortStudentDto>> getStudentsBySubject(
+            @PathVariable Long subjectId,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        return ResponseEntity.ok(teachingAllocationService.getStudentsBySubject(subjectId, username));
+    }
+
+    @PostMapping("/assign-subject")
+    public ResponseEntity<com.no_student_left_behind.backend.dto.FacultySubjectAssignmentDto> assignSubject(
+            @Valid @RequestBody com.no_student_left_behind.backend.dto.AssignSubjectRequest request
+    ) {
+        return ResponseEntity.ok(teachingAllocationService.assignSubject(request));
+    }
+
+    @PostMapping("/marks")
+    public ResponseEntity<java.util.Map<String, Object>> recordExamMarks(
+            @Valid @RequestBody com.no_student_left_behind.backend.dto.RecordMarksRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        return ResponseEntity.ok(teachingAllocationService.recordExamMarks(request, username));
     }
 }

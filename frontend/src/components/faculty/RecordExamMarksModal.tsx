@@ -1,0 +1,470 @@
+import React, { useState, useEffect } from 'react';
+import { 
+  AlertCircle, 
+  CheckCircle2, 
+  PenTool, 
+  Sparkles, 
+  X, 
+  Zap 
+} from 'lucide-react';
+import type { AssignedSubjectItem } from './TeachingAssignmentsCard';
+
+interface RecordExamMarksModalProps {
+  isOpen: boolean;
+  onClose: () => void;
+  assignments: AssignedSubjectItem[];
+  initialSubjectId?: number | null;
+  onMarksSubmitted: (resultSummary: string) => void;
+}
+
+interface StudentScoreRow {
+  studentProfileId: number;
+  rollNumber: string;
+  name: string;
+  cgpa: number;
+  obtainedMarks: number | '';
+  remarks: string;
+}
+
+const EXAM_TYPES = [
+  { code: 'UNIT_TEST_1', label: 'Unit Test 1 (UT-1)', defaultMax: 25 },
+  { code: 'IN_SEM', label: 'In-Semester Examination (In-Sem)', defaultMax: 30 },
+  { code: 'UNIT_TEST_2', label: 'Unit Test 2 (UT-2)', defaultMax: 25 },
+  { code: 'TERM_WORK', label: 'Term Work / Practical Continuous Assessment', defaultMax: 25 },
+  { code: 'PRELIM', label: 'Prelim / Mock End-Semester Examination', defaultMax: 50 },
+];
+
+export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
+  isOpen,
+  onClose,
+  assignments,
+  initialSubjectId,
+  onMarksSubmitted
+}) => {
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number>(() => {
+    return initialSubjectId || (assignments[0]?.subjectId ?? 1);
+  });
+  const [examType, setExamType] = useState('IN_SEM');
+  const [maxMarks, setMaxMarks] = useState<number>(30);
+  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
+  const [students, setStudents] = useState<StudentScoreRow[]>([]);
+  const [isLoadingStudents, setIsLoadingStudents] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successInfo, setSuccessInfo] = useState<string | null>(null);
+
+  // Sync initialSubjectId when changed
+  useEffect(() => {
+    if (initialSubjectId && assignments.some(a => a.subjectId === initialSubjectId)) {
+      setSelectedSubjectId(initialSubjectId);
+    }
+  }, [initialSubjectId, assignments]);
+
+  const currentSubject = assignments.find(a => a.subjectId === selectedSubjectId) || assignments[0];
+
+  // Auto-select first topic when subject changes
+  useEffect(() => {
+    if (currentSubject && currentSubject.topics.length > 0) {
+      setSelectedTopicId(currentSubject.topics[0].id);
+    } else {
+      setSelectedTopicId(null);
+    }
+  }, [selectedSubjectId, currentSubject]);
+
+  // Fetch cohort students for this subject
+  useEffect(() => {
+    if (!isOpen || !selectedSubjectId) return;
+
+    const fetchCohort = async () => {
+      setIsLoadingStudents(true);
+      setErrorMessage('');
+      try {
+        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+        const res = await fetch(`/api/v1/faculty/students-by-subject/${selectedSubjectId}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+
+        if (res.ok) {
+          const data: any[] = await res.json();
+          const rows: StudentScoreRow[] = data.map((st) => ({
+            studentProfileId: Number(st.id),
+            rollNumber: st.rollNumber,
+            name: st.name,
+            cgpa: st.currentCgpa || 7.5,
+            obtainedMarks: '',
+            remarks: ''
+          }));
+          setStudents(rows);
+        } else {
+          setErrorMessage('Could not load enrolled students for this course.');
+        }
+      } catch (err) {
+        setErrorMessage('Failed to connect to university server.');
+      } finally {
+        setIsLoadingStudents(false);
+      }
+    };
+
+    fetchCohort();
+  }, [isOpen, selectedSubjectId]);
+
+  if (!isOpen) return null;
+
+  const handleScoreChange = (index: number, val: string) => {
+    const updated = [...students];
+    if (val === '') {
+      updated[index].obtainedMarks = '';
+    } else {
+      const num = parseFloat(val);
+      if (!isNaN(num)) {
+        updated[index].obtainedMarks = Math.min(Math.max(0, num), maxMarks);
+      }
+    }
+    setStudents(updated);
+  };
+
+  const handleRemarksChange = (index: number, val: string) => {
+    const updated = [...students];
+    updated[index].remarks = val;
+    setStudents(updated);
+  };
+
+  const handleSimulateClass = () => {
+    const updated = students.map((s, idx) => {
+      // Intentionally give student 0 or index 0 a low mark (< 50%) to demonstrate weak area detection
+      const score = idx === 0 
+        ? Math.round(maxMarks * 0.32 * 10) / 10 // 32% = weak
+        : Math.round((maxMarks * (0.65 + (idx % 4) * 0.08)) * 10) / 10;
+      
+      const remark = idx === 0 ? 'Struggled with unit calculations' : 'Solid conceptual clarity';
+      return {
+        ...s,
+        obtainedMarks: Math.min(score, maxMarks),
+        remarks: remark
+      };
+    });
+    setStudents(updated);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTopicId) {
+      setErrorMessage('Please select a syllabus topic/unit.');
+      return;
+    }
+
+    const filledEntries = students.filter(s => s.obtainedMarks !== '');
+    if (filledEntries.length === 0) {
+      setErrorMessage('Please enter marks for at least one student.');
+      return;
+    }
+
+    setIsSubmitting(true);
+    setErrorMessage('');
+    setSuccessInfo(null);
+
+    try {
+      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+      const payload = {
+        subjectId: selectedSubjectId,
+        topicId: selectedTopicId,
+        examType: examType,
+        maxMarks: maxMarks,
+        academicYear: currentSubject?.academicYear || 'AY 2025-2026',
+        entries: filledEntries.map(s => ({
+          studentProfileId: s.studentProfileId,
+          studentRollNumber: s.rollNumber,
+          studentName: s.name,
+          obtainedMarks: Number(s.obtainedMarks),
+          remarks: s.remarks || undefined
+        }))
+      };
+
+      const res = await fetch('/api/v1/faculty/marks', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify(payload)
+      });
+
+      const data = await res.json();
+      setIsSubmitting(false);
+
+      if (res.ok && data.success) {
+        setSuccessInfo(data.message);
+        setTimeout(() => {
+          onMarksSubmitted(data.message);
+          onClose();
+        }, 1200);
+      } else {
+        setErrorMessage(data.message || 'Failed to record marks.');
+      }
+    } catch (err) {
+      setIsSubmitting(false);
+      setErrorMessage('Network error occurred while submitting marks.');
+    }
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-4xl w-full border border-[#E2E2DE] shadow-2xl overflow-hidden my-8 flex flex-col max-h-[92vh]">
+        {/* Modal Header */}
+        <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/80">
+          <div className="flex items-center gap-3">
+            <div className="p-2.5 rounded-xl bg-jit-red text-white shadow-sm">
+              <PenTool className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-[#1E1F20] font-heading">
+                Record Continuous Internal Evaluation (CIE) Marks
+              </h2>
+              <p className="text-xs text-[#737775]">
+                Real degree college assessment scoring with automated academic risk detection (&lt; 50%)
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="p-6 overflow-y-auto space-y-5 flex-1">
+          {errorMessage && (
+            <div className="p-3.5 rounded-xl bg-jit-red/10 border border-jit-red/20 text-jit-red text-xs flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
+
+          {successInfo && (
+            <div className="p-3.5 rounded-xl bg-academic-green-light border border-academic-green/30 text-academic-green-dark text-xs flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0 text-academic-green-dark" />
+              <span className="font-semibold">{successInfo}</span>
+            </div>
+          )}
+
+          {/* Top Controls: Subject, Exam, Topic, Max Marks */}
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-4 rounded-xl bg-[#F7F7F4] border border-[#E2E2DE]">
+            {/* Subject Dropdown */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-[#454746] uppercase tracking-wider">
+                1. Select Course / Allocation
+              </label>
+              <select
+                value={selectedSubjectId}
+                onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
+                className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+              >
+                {assignments.map((a) => (
+                  <option key={a.subjectId} value={a.subjectId}>
+                    [{a.yearCode} Sem {a.semesterNumber}] {a.subjectCode}: {a.subjectName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Assessment Component */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-[#454746] uppercase tracking-wider">
+                2. Evaluation Component
+              </label>
+              <select
+                value={examType}
+                onChange={(e) => {
+                  setExamType(e.target.value);
+                  const found = EXAM_TYPES.find(t => t.code === e.target.value);
+                  if (found) setMaxMarks(found.defaultMax);
+                }}
+                className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+              >
+                {EXAM_TYPES.map((t) => (
+                  <option key={t.code} value={t.code}>
+                    {t.label} (Max {t.defaultMax})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Syllabus Topic / Unit */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-[#454746] uppercase tracking-wider">
+                3. Syllabus Topic / Unit
+              </label>
+              <select
+                value={selectedTopicId || ''}
+                onChange={(e) => setSelectedTopicId(Number(e.target.value))}
+                className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+              >
+                {currentSubject?.topics.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    Unit {t.unitNumber}: {t.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Max Marks */}
+            <div className="space-y-1.5">
+              <label className="block text-[11px] font-bold text-[#454746] uppercase tracking-wider">
+                4. Max Marks
+              </label>
+              <input
+                type="number"
+                min="10"
+                max="100"
+                value={maxMarks}
+                onChange={(e) => setMaxMarks(Math.max(1, parseFloat(e.target.value) || 30))}
+                className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Student Scores Table */}
+          <div className="space-y-2">
+            <div className="flex items-center justify-between">
+              <div>
+                <h4 className="text-xs font-bold text-[#1E1F20] uppercase tracking-wider">
+                  Enrolled Students ({students.length} Candidates in {currentSubject?.yearCode || 'Cohort'} Sem {currentSubject?.semesterNumber || 3})
+                </h4>
+                <p className="text-[11px] text-[#737775]">
+                  Scores below 50% automatically trigger the <strong>Weak Topic Diagnostic Engine</strong>.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={handleSimulateClass}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-jit-red/10 text-jit-red hover:bg-jit-red hover:text-white transition-all text-xs font-semibold cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Simulate Class Marks</span>
+              </button>
+            </div>
+
+            {isLoadingStudents ? (
+              <div className="py-12 text-center text-xs text-[#737775]">
+                <div className="w-5 h-5 border-2 border-jit-red border-t-transparent rounded-full animate-spin mx-auto mb-2" />
+                <span>Loading semester cohort from university database...</span>
+              </div>
+            ) : students.length === 0 ? (
+              <div className="py-8 text-center text-xs text-[#737775] bg-[#F7F7F4] rounded-xl border border-dashed border-[#E2E2DE]">
+                No students enrolled in this semester yet.
+              </div>
+            ) : (
+              <div className="border border-[#E2E2DE] rounded-xl overflow-hidden shadow-2xs">
+                <table className="w-full text-left border-collapse text-xs">
+                  <thead>
+                    <tr className="bg-[#F7F7F4] border-b border-[#E2E2DE] text-[#454746] font-bold">
+                      <th className="py-2.5 px-3 w-10 text-center">#</th>
+                      <th className="py-2.5 px-3">Roll No</th>
+                      <th className="py-2.5 px-3">Student Name</th>
+                      <th className="py-2.5 px-3 w-28">Marks (/{maxMarks})</th>
+                      <th className="py-2.5 px-3 w-28 text-center">Mastery %</th>
+                      <th className="py-2.5 px-3">Faculty Observation / Remarks</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E2E2DE]">
+                    {students.map((student, idx) => {
+                      const scoreNum = student.obtainedMarks !== '' ? Number(student.obtainedMarks) : null;
+                      const pct = scoreNum !== null ? Math.round((scoreNum / maxMarks) * 100) : null;
+                      const isWeak = pct !== null && pct < 50;
+                      const isBorderline = pct !== null && pct >= 50 && pct < 60;
+
+                      return (
+                        <tr key={student.studentProfileId} className="hover:bg-[#F7F7F4]/50 transition-colors">
+                          <td className="py-2 px-3 text-center text-[#737775]">{idx + 1}</td>
+                          <td className="py-2 px-3 font-mono font-semibold text-[#1E1F20]">{student.rollNumber}</td>
+                          <td className="py-2 px-3 font-semibold text-[#1E1F20]">{student.name}</td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="number"
+                              min="0"
+                              max={maxMarks}
+                              step="0.5"
+                              value={student.obtainedMarks}
+                              onChange={(e) => handleScoreChange(idx, e.target.value)}
+                              placeholder={`0 - ${maxMarks}`}
+                              className={`w-full text-xs font-bold rounded-md px-2.5 py-1.5 border focus:outline-none transition-colors ${
+                                isWeak
+                                  ? 'border-jit-red bg-jit-red/5 text-jit-red'
+                                  : 'border-[#E2E2DE] bg-white text-[#1E1F20] focus:border-jit-red'
+                              }`}
+                            />
+                          </td>
+                          <td className="py-2 px-3 text-center">
+                            {pct !== null ? (
+                              <span
+                                className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                  isWeak
+                                    ? 'bg-jit-red-light text-jit-red border border-jit-red/20'
+                                    : isBorderline
+                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    : 'bg-academic-green-light text-academic-green-dark border border-academic-green/30'
+                                }`}
+                              >
+                                {isWeak && <AlertCircle className="w-3 h-3 text-jit-red" />}
+                                <span>{pct}%</span>
+                              </span>
+                            ) : (
+                              <span className="text-[11px] text-[#A0A2A0]">-</span>
+                            )}
+                          </td>
+                          <td className="py-2 px-3">
+                            <input
+                              type="text"
+                              value={student.remarks}
+                              onChange={(e) => handleRemarksChange(idx, e.target.value)}
+                              placeholder="e.g. Weak in recursive calls"
+                              className="w-full text-xs rounded-md px-2 py-1 border border-[#E2E2DE] bg-white text-[#454746] focus:border-jit-red focus:outline-none"
+                            />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          {/* Action Footer */}
+          <div className="pt-4 border-t border-[#E2E2DE] flex items-center justify-between">
+            <div className="text-xs text-[#737775] flex items-center gap-1.5">
+              <Zap className="w-3.5 h-3.5 text-jit-red" />
+              <span>Auto-Remediation Active: Scores &lt; 50% automatically create targeted drills.</span>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-[#454746] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={isSubmitting || students.length === 0}
+                className="px-5 py-2 rounded-xl bg-jit-red hover:bg-jit-red-hover text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+              >
+                {isSubmitting ? (
+                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                ) : (
+                  <CheckCircle2 className="w-3.5 h-3.5" />
+                )}
+                <span>Save Marks & Detect Gaps</span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};

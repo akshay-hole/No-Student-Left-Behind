@@ -12,9 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 
 @Service
 @RequiredArgsConstructor
@@ -38,6 +36,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private final DiagnosticQuizRepository quizRepository;
     private final DiagnosticQuestionRepository questionRepository;
     private final DepartmentRepository departmentRepository;
+    private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -58,500 +57,16 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         Role adminRole = roleRepository.findByName(RoleName.ROLE_ADMIN)
                 .orElseGet(() -> roleRepository.save(Role.builder().name(RoleName.ROLE_ADMIN).build()));
 
-        // Guarantee requested 1 Admin, 5 Faculties, 10 Students, and 5 Departments are provisioned
+        // 2. Guarantee 1 Admin, 5 Faculties, 10 Students, and 5 Departments
         seedInstitutionStructure(studentRole, facultyRole, adminRole);
 
-        // Check if syllabus already seeded
-        if (subjectRepository.count() > 0) {
-            log.info("Academic syllabus already seeded. Core initialization complete.");
-            return;
-        }
+        // 3. Guarantee Comprehensive 4-Year College Curriculum & Multi-Semester Faculty Allocations
+        seedAllSemestersAndAllocations();
 
-        // 2. Academic Year & Semester
-        AcademicYear academicYear = academicYearRepository.save(
-                AcademicYear.builder()
-                        .code("TE")
-                        .name("Third Year B.Tech (2025-26)")
-                        .build()
-        );
+        // 4. Guarantee Diagnostic Baseline for Student Dashboard
+        seedAnanyaDashboardDiagnostics();
 
-        Semester sem5 = semesterRepository.save(
-                Semester.builder()
-                        .academicYear(academicYear)
-                        .semesterNumber(5)
-                        .termType("ODD")
-                        .build()
-        );
-
-        // 3. Faculty User & Profile
-        User facultyUser = userRepository.save(
-                User.builder()
-                        .username("prof.kulkarni")
-                        .email("dr.kulkarni@jit.edu.in")
-                        .passwordHash(passwordEncoder.encode("password123"))
-                        .firstName("Dr. Ramesh")
-                        .lastName("Kulkarni")
-                        .phoneNumber("+91 9823011223")
-                        .isActive(true)
-                        .roles(Set.of(facultyRole))
-                        .build()
-        );
-
-        FacultyProfile facultyProfile = facultyProfileRepository.save(
-                FacultyProfile.builder()
-                        .user(facultyUser)
-                        .employeeCode("JIT-FAC-042")
-                        .department("Computer Engineering")
-                        .designation("Associate Professor & Head of Systems")
-                        .build()
-        );
-
-        // 4. Student User & Profile (Ananya Sharma)
-        User ananyaUser = userRepository.save(
-                User.builder()
-                        .username("ananya")
-                        .email("ananya.sharma@jit.edu.in")
-                        .passwordHash(passwordEncoder.encode("password123"))
-                        .firstName("Ananya")
-                        .lastName("Sharma")
-                        .phoneNumber("+91 9876543210")
-                        .isActive(true)
-                        .roles(Set.of(studentRole))
-                        .build()
-        );
-
-        StudentProfile ananyaProfile = studentProfileRepository.save(
-                StudentProfile.builder()
-                        .user(ananyaUser)
-                        .rollNumber("23CS1042")
-                        .branch("Computer Science & Engineering")
-                        .currentYearCode("TE")
-                        .currentSemester(5)
-                        .division("A")
-                        .admissionYear(2023)
-                        .graduationYearExpected(2027)
-                        .totalAdvisoryPoints(680)
-                        .currentCgpa(8.42)
-                        .build()
-        );
-
-        // 5. Admin User
-        userRepository.save(
-                User.builder()
-                        .username("admin")
-                        .email("admin@jit.edu.in")
-                        .passwordHash(passwordEncoder.encode("password123"))
-                        .firstName("JIT")
-                        .lastName("Administrator")
-                        .isActive(true)
-                        .roles(Set.of(adminRole))
-                        .build()
-        );
-
-        // 6. Subjects for TE Sem 5
-        Subject osSubject = subjectRepository.save(
-                Subject.builder()
-                        .code("CS501")
-                        .name("Operating Systems")
-                        .semester(sem5)
-                        .department("Computer Science & Engineering")
-                        .credits(4)
-                        .build()
-        );
-
-        Subject dsaSubject = subjectRepository.save(
-                Subject.builder()
-                        .code("CS502")
-                        .name("Data Structures & Algorithms")
-                        .semester(sem5)
-                        .department("Computer Science & Engineering")
-                        .credits(4)
-                        .build()
-        );
-
-        Subject dbmsSubject = subjectRepository.save(
-                Subject.builder()
-                        .code("CS503")
-                        .name("Database Management Systems")
-                        .semester(sem5)
-                        .department("Computer Science & Engineering")
-                        .credits(4)
-                        .build()
-        );
-
-        Subject cnSubject = subjectRepository.save(
-                Subject.builder()
-                        .code("CS504")
-                        .name("Computer Networks")
-                        .semester(sem5)
-                        .department("Computer Science & Engineering")
-                        .credits(3)
-                        .build()
-        );
-
-        Subject mathSubject = subjectRepository.save(
-                Subject.builder()
-                        .code("CS505")
-                        .name("Discrete Mathematics")
-                        .semester(sem5)
-                        .department("Computer Science & Engineering")
-                        .credits(3)
-                        .build()
-        );
-
-        Subject psSubject = subjectRepository.save(
-                Subject.builder()
-                        .code("CS506")
-                        .name("Problem Solving & Competitive Programming")
-                        .semester(sem5)
-                        .department("Computer Science & Engineering")
-                        .credits(2)
-                        .build()
-        );
-
-        // 7. Topics and Prerequisite Linkage (SE -> TE thread!)
-        SyllabusTopic sePointersTopic = syllabusTopicRepository.save(
-                SyllabusTopic.builder()
-                        .subject(dsaSubject)
-                        .title("Pointers & Dynamic Memory Allocation")
-                        .unitNumber(2)
-                        .difficultyLevel("MEDIUM")
-                        .prerequisiteTopic(null)
-                        .build()
-        );
-
-        SyllabusTopic teVirtualMemory = syllabusTopicRepository.save(
-                SyllabusTopic.builder()
-                        .subject(osSubject)
-                        .title("Virtual Memory & Paging")
-                        .unitNumber(3)
-                        .difficultyLevel("HARD")
-                        .prerequisiteTopic(sePointersTopic) // Longitudinal linkage!
-                        .build()
-        );
-
-        SyllabusTopic teDeadlock = syllabusTopicRepository.save(
-                SyllabusTopic.builder()
-                        .subject(osSubject)
-                        .title("Deadlock Avoidance & Banker's Algorithm")
-                        .unitNumber(2)
-                        .difficultyLevel("MEDIUM")
-                        .build()
-        );
-
-        SyllabusTopic teCacheLocality = syllabusTopicRepository.save(
-                SyllabusTopic.builder()
-                        .subject(osSubject)
-                        .title("Cache Locality & Hierarchy")
-                        .unitNumber(4)
-                        .difficultyLevel("MEDIUM")
-                        .build()
-        );
-
-        // 8. Diagnosed Student Weak Topics for Ananya
-        weakTopicRepository.save(
-                StudentWeakTopic.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(osSubject)
-                        .topic(teVirtualMemory)
-                        .masteryScore(42.0)
-                        .severity("HIGH")
-                        .rootCauseSummary("Pointer offset calculation gaps from SE Data Structures")
-                        .isResolved(false)
-                        .identifiedDate(LocalDate.now().minusDays(3))
-                        .build()
-        );
-
-        weakTopicRepository.save(
-                StudentWeakTopic.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(dsaSubject)
-                        .topic(sePointersTopic)
-                        .masteryScore(48.0)
-                        .severity("HIGH")
-                        .rootCauseSummary("Heap fragmentation & realloc mechanics")
-                        .isResolved(false)
-                        .identifiedDate(LocalDate.now().minusDays(5))
-                        .build()
-        );
-
-        weakTopicRepository.save(
-                StudentWeakTopic.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(osSubject)
-                        .topic(teDeadlock)
-                        .masteryScore(52.0)
-                        .severity("MEDIUM")
-                        .rootCauseSummary("Resource-allocation matrix analysis")
-                        .isResolved(false)
-                        .identifiedDate(LocalDate.now().minusDays(7))
-                        .build()
-        );
-
-        weakTopicRepository.save(
-                StudentWeakTopic.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(osSubject)
-                        .topic(teCacheLocality)
-                        .masteryScore(58.0)
-                        .severity("MEDIUM")
-                        .rootCauseSummary("Matrix stride order cache miss effects")
-                        .isResolved(false)
-                        .identifiedDate(LocalDate.now().minusDays(10))
-                        .build()
-        );
-
-        // 9. Assigned Micro-Tasks
-        microTaskRepository.save(
-                AssignedMicroTask.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(osSubject)
-                        .topic(teVirtualMemory)
-                        .title("Complete Virtual Memory diagnostic quiz")
-                        .description("Test conceptual understanding of page table walks, TLBs, and multi-level paging.")
-                        .category("QUIZ")
-                        .priority("HIGH")
-                        .dueDate(LocalDate.now())
-                        .dueTimeStr("Today, 5:00 PM")
-                        .pointsReward(50)
-                        .status("PENDING")
-                        .build()
-        );
-
-        microTaskRepository.save(
-                AssignedMicroTask.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(dbmsSubject)
-                        .title("Review B-Tree indexing in DBMS Module 3")
-                        .description("Understand fan-out ratio, disk seek minimization, and range search mechanics.")
-                        .category("READING")
-                        .priority("MEDIUM")
-                        .dueDate(LocalDate.now().plusDays(1))
-                        .dueTimeStr("Tomorrow, 11:59 PM")
-                        .pointsReward(35)
-                        .status("PENDING")
-                        .build()
-        );
-
-        microTaskRepository.save(
-                AssignedMicroTask.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(psSubject)
-                        .title("Solve 3 LeetCode problems on Dynamic Programming")
-                        .description("Master tabulation and space-optimization for 1D and 2D grid DP problems.")
-                        .category("CODING")
-                        .priority("MEDIUM")
-                        .dueDate(LocalDate.now().plusDays(3))
-                        .dueTimeStr("15 Nov, 8:00 PM")
-                        .pointsReward(45)
-                        .status("PENDING")
-                        .build()
-        );
-
-        microTaskRepository.save(
-                AssignedMicroTask.builder()
-                        .studentProfile(ananyaProfile)
-                        .subject(cnSubject)
-                        .title("Submit Computer Networks TCP/IP handshake lab")
-                        .description("Wireshark capture analysis of 3-way handshake and packet retransmissions.")
-                        .category("LAB")
-                        .priority("LOW")
-                        .dueDate(LocalDate.now().plusDays(4))
-                        .dueTimeStr("16 Nov, 5:00 PM")
-                        .pointsReward(30)
-                        .status("PENDING")
-                        .build()
-        );
-
-        // 10. Learning Opportunities
-        LearningOpportunity nptelOp = opportunityRepository.save(
-                LearningOpportunity.builder()
-                        .title("NPTEL: Advanced Operating Systems & Kernel Design")
-                        .provider("NPTEL (IIT Madras)")
-                        .category("CERTIFICATION")
-                        .domain("Systems & Infrastructure")
-                        .description("Comprehensive 12-week government-certified course on modern Linux kernels, scheduling, and memory management.")
-                        .badgeText("FREE ENROLLMENT")
-                        .externalUrl("https://nptel.ac.in")
-                        .deadlineDate(LocalDate.now().plusDays(16))
-                        .deadlineStr("Closes Nov 28, 2025")
-                        .advisoryPointsReward(100)
-                        .isActive(true)
-                        .build()
-        );
-
-        LearningOpportunity msftOp = opportunityRepository.save(
-                LearningOpportunity.builder()
-                        .title("Microsoft Certified: Azure Fundamentals (AZ-900)")
-                        .provider("Microsoft")
-                        .category("CERTIFICATION")
-                        .domain("Cloud Architecture")
-                        .description("Industry-standard cloud certification covering IaaS, PaaS, SaaS, security, and global infrastructure.")
-                        .badgeText("50% STUDENT VOUCHER")
-                        .externalUrl("https://learn.microsoft.com")
-                        .deadlineDate(LocalDate.now().plusDays(28))
-                        .deadlineStr("Closes Dec 10, 2025")
-                        .advisoryPointsReward(120)
-                        .isActive(true)
-                        .build()
-        );
-
-        LearningOpportunity gcpOp = opportunityRepository.save(
-                LearningOpportunity.builder()
-                        .title("Google Cloud Career Practitioner Track 2025")
-                        .provider("Google Cloud")
-                        .category("CERTIFICATION")
-                        .domain("Distributed Systems")
-                        .description("Hands-on labs on Google Cloud compute engines, Kubernetes orchestration, and BigQuery data pipelines.")
-                        .badgeText("FACULTY SPONSORED")
-                        .externalUrl("https://cloud.google.com")
-                        .deadlineDate(LocalDate.now().plusDays(33))
-                        .deadlineStr("Closes Dec 15, 2025")
-                        .advisoryPointsReward(150)
-                        .isActive(true)
-                        .build()
-        );
-
-        // Recommendations
-        recommendationRepository.save(
-                StudentOpportunityRecommendation.builder()
-                        .studentProfile(ananyaProfile)
-                        .opportunity(nptelOp)
-                        .matchScore(96.0)
-                        .matchRationale("Directly strengthens your Operating Systems and Virtual Memory core concepts.")
-                        .status("RECOMMENDED")
-                        .build()
-        );
-
-        recommendationRepository.save(
-                StudentOpportunityRecommendation.builder()
-                        .studentProfile(ananyaProfile)
-                        .opportunity(msftOp)
-                        .matchScore(92.0)
-                        .matchRationale("Complements your high Problem Solving score with production cloud architecture skills.")
-                        .status("RECOMMENDED")
-                        .build()
-        );
-
-        recommendationRepository.save(
-                StudentOpportunityRecommendation.builder()
-                        .studentProfile(ananyaProfile)
-                        .opportunity(gcpOp)
-                        .matchScore(89.0)
-                        .matchRationale("Provides applied systems and containerization practice.")
-                        .status("RECOMMENDED")
-                        .build()
-        );
-
-        // 11. Advisory Points Ledger
-        pointsLedgerRepository.save(
-                AdvisoryPointsLedger.builder()
-                        .studentProfile(ananyaProfile)
-                        .pointsDelta(50)
-                        .runningBalance(505)
-                        .activityType("MICRO_TASK_COMPLETION")
-                        .referenceId("TASK-HIST-1")
-                        .description("Solved 'Page Replacement Algorithms Simulation' (+50 points)")
-                        .recordedAt(LocalDateTime.now().minusHours(2))
-                        .build()
-        );
-
-        pointsLedgerRepository.save(
-                AdvisoryPointsLedger.builder()
-                        .studentProfile(ananyaProfile)
-                        .pointsDelta(75)
-                        .runningBalance(580)
-                        .activityType("REASSESSMENT_IMPROVEMENT")
-                        .referenceId("REASSESS-HIST-1")
-                        .description("Retook Pointers & References diagnostic (+75 points)")
-                        .recordedAt(LocalDateTime.now().minusDays(1))
-                        .build()
-        );
-
-        pointsLedgerRepository.save(
-                AdvisoryPointsLedger.builder()
-                        .studentProfile(ananyaProfile)
-                        .pointsDelta(100)
-                        .runningBalance(680)
-                        .activityType("OPPORTUNITY_ENROLL")
-                        .referenceId("OPP-HIST-1")
-                        .description("Enrolled in NPTEL Advanced Operating Systems (+100 points)")
-                        .recordedAt(LocalDateTime.now().minusDays(3))
-                        .build()
-        );
-
-        // 12. Career Guidance
-        careerRepository.save(
-                CareerGuidanceRecord.builder()
-                        .studentProfile(ananyaProfile)
-                        .targetRole("Systems Software Engineer & Cloud Architect")
-                        .readinessScore(72.5)
-                        .primaryStrengths("Data Structures & Algorithms, Operating Systems Concepts, Problem Solving (82%)")
-                        .criticalGaps("Computer Networks Sockets, Advanced DBMS Indexing")
-                        .longitudinalSummary("Outstanding progression from FE Engineering through SE Data Structures. Ananya shows exceptional aptitude in systems architecture and algorithmic reasoning.")
-                        .recommendedNextMilestone("Target 800 advisory points by clearing the Virtual Memory reassessment and completing AZ-900 cloud practice labs.")
-                        .build()
-        );
-
-        // 13. Diagnostic Quiz & Questions for OS
-        DiagnosticQuiz osQuiz = quizRepository.save(
-                DiagnosticQuiz.builder()
-                        .title("Operating Systems: Virtual Memory & Paging Diagnostic")
-                        .subject(osSubject)
-                        .targetYearCode("TE")
-                        .description("Diagnostic assessment evaluating translation lookaside buffers, multi-level paging, and address calculation.")
-                        .durationMinutes(20)
-                        .totalQuestions(3)
-                        .isActive(true)
-                        .build()
-        );
-
-        questionRepository.save(
-                DiagnosticQuestion.builder()
-                        .quiz(osQuiz)
-                        .topic(teVirtualMemory)
-                        .questionText("In a 32-bit virtual address space with 4 KB page sizes, how many bits are used for the page offset?")
-                        .optionA("10 bits")
-                        .optionB("12 bits")
-                        .optionC("16 bits")
-                        .optionD("20 bits")
-                        .correctOption("B")
-                        .explanation("4 KB = 2^12 bytes, so exactly 12 bits are needed for the page offset. The remaining 20 bits determine the page number.")
-                        .difficultyLevel("MEDIUM")
-                        .build()
-        );
-
-        questionRepository.save(
-                DiagnosticQuestion.builder()
-                        .quiz(osQuiz)
-                        .topic(teVirtualMemory)
-                        .questionText("What problem occurs when the CPU spends more time paging than executing processes?")
-                        .optionA("Deadlock")
-                        .optionB("Starvation")
-                        .optionC("Thrashing")
-                        .optionD("Belady's Anomaly")
-                        .correctOption("C")
-                        .explanation("Thrashing happens when the total working sets of active processes exceed available physical frames, causing continuous page faults.")
-                        .difficultyLevel("EASY")
-                        .build()
-        );
-
-        questionRepository.save(
-                DiagnosticQuestion.builder()
-                        .quiz(osQuiz)
-                        .topic(sePointersTopic)
-                        .questionText("Which mechanism directly translates virtual page numbers to physical frame numbers in hardware?")
-                        .optionA("Translation Lookaside Buffer (TLB)")
-                        .optionB("Memory Management Unit (MMU) Register")
-                        .optionC("Disk Controller Buffer")
-                        .optionD("L3 CPU Cache")
-                        .correctOption("A")
-                        .explanation("The TLB is a high-speed associative hardware cache specifically designed to store recent virtual-to-physical address mappings.")
-                        .difficultyLevel("MEDIUM")
-                        .build()
-        );
-
-        log.info("JIT Academic System Data Initialization Complete! Ready for demo.");
+        log.info("JIT Academic System Initialization Complete! All 4 Academic Years, 8 Semesters, Subjects, and Faculty Teaching Allocations Ready.");
     }
 
     private void seedInstitutionStructure(Role studentRole, Role facultyRole, Role adminRole) {
@@ -584,7 +99,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         seedFaculty("prof.deshmukh", "dr.deshmukh@jit.edu.in", "Dr. Sunita", "Deshmukh", "Electronics & Telecommunication", "JIT-FAC-004", "Professor & Academic Dean", facultyRole);
         seedFaculty("prof.joshi", "dr.joshi@jit.edu.in", "Dr. Vivek", "Joshi", "Robotics and Automation", "JIT-FAC-005", "Associate Professor & Robotics Lab Lead", facultyRole);
 
-        // 4. Seed 10 Students across departments
+        // 4. Seed 10 Students across departments (FE to BE)
         seedStudent("ananya", "ananya.sharma@jit.edu.in", "Ananya", "Sharma", "23CS1042", "Computer Engineering", "TE", 5, 680, 8.42, studentRole);
         seedStudent("rohit_v", "rohit.verma@jit.edu.in", "Rohit", "Verma", "24CS1015", "Computer Engineering", "SE", 3, 280, 7.85, studentRole);
         seedStudent("aarav_p", "aarav.patel@jit.edu.in", "Aarav", "Patel", "25CS1001", "Computer Engineering", "FE", 1, 100, 8.10, studentRole);
@@ -595,6 +110,268 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         seedStudent("vikram_r", "vikram.rao@jit.edu.in", "Vikram", "Rao", "23ET1011", "Electronics & Telecommunication", "TE", 5, 610, 8.30, studentRole);
         seedStudent("tanmay_j", "tanmay.joshi@jit.edu.in", "Tanmay", "Joshi", "25RO1002", "Robotics and Automation", "FE", 1, 100, 8.00, studentRole);
         seedStudent("akshay_h", "akshay.hole@jit.edu.in", "Akshay", "Hole", "25RO1001", "Robotics and Automation", "FE", 1, 100, 8.60, studentRole);
+    }
+
+    private void seedAllSemestersAndAllocations() {
+        // 1. Seed Academic Years FE, SE, TE, BE
+        AcademicYear fe = getOrCreateAcademicYear("FE", "First Year B.Tech");
+        AcademicYear se = getOrCreateAcademicYear("SE", "Second Year B.Tech");
+        AcademicYear te = getOrCreateAcademicYear("TE", "Third Year B.Tech");
+        AcademicYear be = getOrCreateAcademicYear("BE", "Final Year B.Tech");
+
+        // 2. Seed 8 Semesters
+        Semester sem1 = getOrCreateSemester(fe, 1, "ODD");
+        Semester sem2 = getOrCreateSemester(fe, 2, "EVEN");
+        Semester sem3 = getOrCreateSemester(se, 3, "ODD");
+        Semester sem4 = getOrCreateSemester(se, 4, "EVEN");
+        Semester sem5 = getOrCreateSemester(te, 5, "ODD");
+        Semester sem6 = getOrCreateSemester(te, 6, "EVEN");
+        Semester sem7 = getOrCreateSemester(be, 7, "ODD");
+        Semester sem8 = getOrCreateSemester(be, 8, "EVEN");
+
+        // 3. Seed Realistic Degree Subjects across Semesters
+        // FE (Sem 1 & 2)
+        Subject pps = getOrCreateSubject("CS101", "Programming & Problem Solving (Python)", "Computer Engineering", sem1, 4);
+        Subject math1 = getOrCreateSubject("MA101", "Engineering Mathematics I", "Computer Engineering", sem1, 4);
+        Subject roboIntro = getOrCreateSubject("RO101", "Introduction to Robotics & Automation", "Robotics and Automation", sem1, 3);
+
+        // SE (Sem 3 & 4 - 2nd Year)
+        Subject dsa = getOrCreateSubject("CS301", "Data Structures & Algorithms", "Computer Engineering", sem3, 4);
+        Subject coa = getOrCreateSubject("CS302", "Computer Organization & Architecture", "Computer Engineering", sem3, 4);
+        Subject dbms = getOrCreateSubject("IT302", "Database Management Systems", "Information Technology", sem3, 4);
+        Subject oopJava = getOrCreateSubject("AI301", "Object-Oriented Programming with Java", "Artificial Intelligence & Data Science", sem3, 4);
+        Subject deld = getOrCreateSubject("ET301", "Digital Electronics & Logic Design", "Electronics & Telecommunication", sem3, 4);
+        Subject sensors = getOrCreateSubject("RO301", "Sensors, Actuators & Signal Conditioning", "Robotics and Automation", sem3, 4);
+
+        // TE (Sem 5 & 6 - 3rd Year)
+        Subject os = getOrCreateSubject("CS501", "Operating Systems", "Computer Engineering", sem5, 4);
+        Subject devops = getOrCreateSubject("CS502", "DevOps & Cloud Infrastructure", "Computer Engineering", sem5, 4);
+        Subject cn = getOrCreateSubject("IT503", "Computer Networks & Security", "Information Technology", sem5, 4);
+        Subject ml = getOrCreateSubject("AI501", "Machine Learning & Statistical Modeling", "Artificial Intelligence & Data Science", sem5, 4);
+        Subject iot = getOrCreateSubject("ET502", "Embedded Systems & IoT Architectures", "Electronics & Telecommunication", sem5, 4);
+        Subject kinematics = getOrCreateSubject("RO501", "Robot Kinematics & Dynamics", "Robotics and Automation", sem5, 4);
+
+        // BE (Sem 7 & 8 - 4th Year)
+        Subject distSys = getOrCreateSubject("CS701", "Distributed Systems & Cloud Computing", "Computer Engineering", sem7, 4);
+        Subject deepLearning = getOrCreateSubject("AI701", "Deep Learning & Natural Language Processing", "Artificial Intelligence & Data Science", sem7, 4);
+        Subject cyberSec = getOrCreateSubject("IT702", "Information & Cyber Security", "Information Technology", sem7, 4);
+        Subject autoRobots = getOrCreateSubject("RO701", "Autonomous Mobile Robotics & Computer Vision", "Robotics and Automation", sem7, 4);
+
+        // 4. Seed Detailed Syllabus Topics for Key Subjects
+        // For CS301 (DSA)
+        getOrCreateTopic(dsa, 1, "Arrays, Structures & Pointer Arithmetic", "MEDIUM");
+        getOrCreateTopic(dsa, 2, "Stacks, Queues & Circular Buffers", "MEDIUM");
+        getOrCreateTopic(dsa, 3, "Trees, Binary Search Trees & AVL Balancing", "HARD");
+        getOrCreateTopic(dsa, 4, "Graphs, BFS/DFS & Shortest Path Algorithms", "HARD");
+        getOrCreateTopic(dsa, 5, "Dynamic Programming & Greedy Strategies", "HARD");
+
+        // For CS502 (DevOps)
+        getOrCreateTopic(devops, 1, "Docker Containerization & Multi-Stage Builds", "MEDIUM");
+        getOrCreateTopic(devops, 2, "CI/CD Automation Pipelines with GitHub Actions", "MEDIUM");
+        getOrCreateTopic(devops, 3, "Kubernetes Architecture, Pods & Deployments", "HARD");
+        getOrCreateTopic(devops, 4, "Infrastructure as Code with Terraform", "HARD");
+        getOrCreateTopic(devops, 5, "Cloud Monitoring with Prometheus & Grafana", "MEDIUM");
+
+        // For IT302 (DBMS)
+        getOrCreateTopic(dbms, 1, "Relational Data Model & ER Diagrams", "EASY");
+        getOrCreateTopic(dbms, 2, "Complex SQL Queries, Subqueries & Joins", "MEDIUM");
+        getOrCreateTopic(dbms, 3, "Relational Normalization (1NF, 2NF, 3NF, BCNF)", "HARD");
+        getOrCreateTopic(dbms, 4, "Transaction ACID Properties & Concurrency Control", "HARD");
+        getOrCreateTopic(dbms, 5, "B-Trees & Hash Indexing Internals", "HARD");
+
+        // For CS501 (OS)
+        getOrCreateTopic(os, 1, "Process Synchronization, Mutex & Semaphores", "MEDIUM");
+        getOrCreateTopic(os, 2, "CPU Scheduling & Banker's Deadlock Avoidance", "MEDIUM");
+        SyllabusTopic teVirtualMemory = getOrCreateTopic(os, 3, "Virtual Memory, Paging & Page Replacement", "HARD");
+        getOrCreateTopic(os, 4, "File Systems & Disk I/O Architecture", "MEDIUM");
+
+        // 5. Seed Multi-Semester Teaching Allocations for the 5 Faculties
+        // prof.kulkarni (COMP): SE Sem 3 (DSA) + TE Sem 5 (DevOps) + BE Sem 7 (Distributed Systems)
+        assignFacultyToSubject("prof.kulkarni", dsa, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.kulkarni", devops, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.kulkarni", distSys, "Div A", "AY 2025-2026");
+
+        // prof.sharma (IT): SE Sem 3 (DBMS) + TE Sem 5 (Computer Networks) + BE Sem 7 (Cyber Security)
+        assignFacultyToSubject("prof.sharma", dbms, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.sharma", cn, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.sharma", cyberSec, "Div A", "AY 2025-2026");
+
+        // prof.patil (AIDS): SE Sem 3 (OOP Java) + TE Sem 5 (Machine Learning) + BE Sem 7 (Deep Learning)
+        assignFacultyToSubject("prof.patil", oopJava, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.patil", ml, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.patil", deepLearning, "Div A", "AY 2025-2026");
+
+        // prof.deshmukh (ENTC): SE Sem 3 (Digital Electronics) + TE Sem 5 (Embedded Systems IoT)
+        assignFacultyToSubject("prof.deshmukh", deld, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.deshmukh", iot, "Div A", "AY 2025-2026");
+
+        // prof.joshi (ROBO): FE Sem 1 (Robotics Intro) + SE Sem 3 (Sensors & Actuators) + TE Sem 5 (Kinematics) + BE Sem 7 (Autonomous Mobile Robotics)
+        assignFacultyToSubject("prof.joshi", roboIntro, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.joshi", sensors, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.joshi", kinematics, "Div A", "AY 2025-2026");
+        assignFacultyToSubject("prof.joshi", autoRobots, "Div A", "AY 2025-2026");
+
+        log.info("Seeded comprehensive college semester structure, subjects, topics, and multi-semester faculty teaching allocations.");
+    }
+
+    private void seedAnanyaDashboardDiagnostics() {
+        Optional<StudentProfile> ananyaOpt = studentProfileRepository.findByUserUsername("ananya");
+        Optional<Subject> osOpt = subjectRepository.findByCode("CS501");
+
+        if (ananyaOpt.isPresent() && osOpt.isPresent()) {
+            StudentProfile ananya = ananyaOpt.get();
+            Subject os = osOpt.get();
+
+            List<SyllabusTopic> osTopics = syllabusTopicRepository.findBySubjectId(os.getId());
+            SyllabusTopic vmTopic = osTopics.stream()
+                    .filter(t -> t.getTitle().contains("Virtual Memory"))
+                    .findFirst()
+                    .orElse(osTopics.isEmpty() ? null : osTopics.get(0));
+
+            if (vmTopic != null && weakTopicRepository.findByStudentProfileId(ananya.getId()).isEmpty()) {
+                weakTopicRepository.save(StudentWeakTopic.builder()
+                        .studentProfile(ananya)
+                        .subject(os)
+                        .topic(vmTopic)
+                        .masteryScore(42.0)
+                        .severity("HIGH")
+                        .rootCauseSummary("Scored 11/25 in In-Sem Exam on Virtual Memory & Paging calculation")
+                        .isResolved(false)
+                        .identifiedDate(LocalDate.now().minusDays(2))
+                        .build());
+
+                microTaskRepository.save(AssignedMicroTask.builder()
+                        .studentProfile(ananya)
+                        .subject(os)
+                        .topic(vmTopic)
+                        .title("Remedial Drill: Page Replacement & Virtual Memory")
+                        .description("Targeted interactive drill to strengthen page offset calculations and LRU algorithms.")
+                        .category("QUIZ")
+                        .priority("HIGH")
+                        .dueDate(LocalDate.now().plusDays(2))
+                        .dueTimeStr("Tomorrow, 5:00 PM")
+                        .pointsReward(50)
+                        .status("PENDING")
+                        .build());
+
+                if (quizRepository.findByTargetYearCode("TE").isEmpty()) {
+                    DiagnosticQuiz quiz = quizRepository.save(DiagnosticQuiz.builder()
+                            .title("Operating Systems: Virtual Memory & Paging Diagnostic")
+                            .subject(os)
+                            .targetYearCode("TE")
+                            .description("Evaluates TLB translation, page fault handling, and offset calculation.")
+                            .durationMinutes(20)
+                            .totalQuestions(3)
+                            .isActive(true)
+                            .build());
+
+                    questionRepository.save(DiagnosticQuestion.builder()
+                            .quiz(quiz)
+                            .topic(vmTopic)
+                            .questionText("In a 32-bit virtual address space with 4 KB page sizes, how many bits are used for the page offset?")
+                            .optionA("10 bits")
+                            .optionB("12 bits")
+                            .optionC("16 bits")
+                            .optionD("20 bits")
+                            .correctOption("B")
+                            .explanation("4 KB = 2^12 bytes, so exactly 12 bits are needed for the page offset. The remaining 20 bits determine the page number.")
+                            .difficultyLevel("MEDIUM")
+                            .build());
+
+                    questionRepository.save(DiagnosticQuestion.builder()
+                            .quiz(quiz)
+                            .topic(vmTopic)
+                            .questionText("What phenomenon occurs when the CPU spends significantly more time swapping pages than executing instructions?")
+                            .optionA("Deadlock")
+                            .optionB("Starvation")
+                            .optionC("Thrashing")
+                            .optionD("Belady's Anomaly")
+                            .correctOption("C")
+                            .explanation("Thrashing happens when the total working sets of active processes exceed available physical memory frames.")
+                            .difficultyLevel("EASY")
+                            .build());
+
+                    questionRepository.save(DiagnosticQuestion.builder()
+                            .quiz(quiz)
+                            .topic(vmTopic)
+                            .questionText("Which hardware mechanism provides high-speed caching for virtual-to-physical address mappings?")
+                            .optionA("Translation Lookaside Buffer (TLB)")
+                            .optionB("Disk Controller Cache")
+                            .optionC("Instruction Pipeline Register")
+                            .optionD("Bus Interface Unit")
+                            .correctOption("A")
+                            .explanation("The TLB is an associative hardware cache specifically designed to accelerate virtual-to-physical address translations.")
+                            .difficultyLevel("MEDIUM")
+                            .build());
+                }
+            }
+        }
+    }
+
+    private AcademicYear getOrCreateAcademicYear(String code, String name) {
+        return academicYearRepository.findByCode(code)
+                .orElseGet(() -> academicYearRepository.save(AcademicYear.builder().code(code).name(name).build()));
+    }
+
+    private Semester getOrCreateSemester(AcademicYear year, int semNumber, String termType) {
+        return semesterRepository.findBySemesterNumber(semNumber)
+                .orElseGet(() -> semesterRepository.save(Semester.builder()
+                        .academicYear(year)
+                        .semesterNumber(semNumber)
+                        .termType(termType)
+                        .build()));
+    }
+
+    private Subject getOrCreateSubject(String code, String name, String dept, Semester sem, int credits) {
+        return subjectRepository.findByCode(code)
+                .map(s -> {
+                    s.setName(name);
+                    s.setDepartment(dept);
+                    s.setCredits(credits);
+                    if (s.getSemester() == null) s.setSemester(sem);
+                    return subjectRepository.save(s);
+                })
+                .orElseGet(() -> subjectRepository.save(Subject.builder()
+                        .code(code)
+                        .name(name)
+                        .department(dept)
+                        .semester(sem)
+                        .credits(credits)
+                        .isActive(true)
+                        .build()));
+    }
+
+    private SyllabusTopic getOrCreateTopic(Subject subject, int unit, String title, String diff) {
+        return syllabusTopicRepository.findBySubjectId(subject.getId()).stream()
+                .filter(t -> t.getTitle().equalsIgnoreCase(title.trim()))
+                .findFirst()
+                .orElseGet(() -> syllabusTopicRepository.save(SyllabusTopic.builder()
+                        .subject(subject)
+                        .unitNumber(unit)
+                        .title(title.trim())
+                        .difficultyLevel(diff)
+                        .build()));
+    }
+
+    private void assignFacultyToSubject(String username, Subject subject, String div, String ay) {
+        Optional<FacultyProfile> facultyOpt = facultyProfileRepository.findByUserUsername(username);
+        if (facultyOpt.isPresent()) {
+            FacultyProfile faculty = facultyOpt.get();
+            Optional<FacultySubjectAssignment> existing = facultySubjectAssignmentRepository
+                    .findByFacultyProfileIdAndSubjectIdAndAcademicYearAndDivision(faculty.getId(), subject.getId(), ay, div);
+
+            if (existing.isEmpty()) {
+                facultySubjectAssignmentRepository.save(FacultySubjectAssignment.builder()
+                        .facultyProfile(faculty)
+                        .subject(subject)
+                        .division(div)
+                        .academicYear(ay)
+                        .isPrimaryInstructor(true)
+                        .isActive(true)
+                        .build());
+                log.info("Allocated {} ({}) to faculty {}", subject.getName(), subject.getCode(), username);
+            }
+        }
     }
 
     private void seedDepartment(String name, String code, String hodName, int intake) {

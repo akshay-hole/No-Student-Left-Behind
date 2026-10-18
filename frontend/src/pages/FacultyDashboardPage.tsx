@@ -2,7 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { 
   ChevronDown, 
   CheckCircle2, 
-  Plus 
+  Plus,
+  PenTool 
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { 
@@ -17,6 +18,9 @@ import { TopicClustersCard } from '../components/faculty/TopicClustersCard';
 import { StudentDirectoryTable } from '../components/faculty/StudentDirectoryTable';
 import { AddStudentModal } from '../components/faculty/AddStudentModal';
 import { StudentDetailDrawer } from '../components/faculty/StudentDetailDrawer';
+import { TeachingAssignmentsCard } from '../components/faculty/TeachingAssignmentsCard';
+import type { AssignedSubjectItem } from '../components/faculty/TeachingAssignmentsCard';
+import { RecordExamMarksModal } from '../components/faculty/RecordExamMarksModal';
 
 interface FacultyDashboardPageProps {
   searchQuery?: string;
@@ -47,6 +51,28 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = () => {
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [selectedStudentForDrawer, setSelectedStudentForDrawer] = useState<FacultyStudentItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [assignments, setAssignments] = useState<AssignedSubjectItem[]>([]);
+  const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
+  const [isMarksModalOpen, setIsMarksModalOpen] = useState(false);
+  const [marksModalInitialSubjectId, setMarksModalInitialSubjectId] = useState<number | null>(null);
+
+  const fetchMySubjects = async () => {
+    try {
+      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+      const res = await fetch('/api/v1/faculty/my-subjects', {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const list: AssignedSubjectItem[] = await res.json();
+        setAssignments(list);
+        if (list.length > 0) {
+          setSelectedSubjectId((prev) => prev || list[0].subjectId);
+        }
+      }
+    } catch (err) {
+      console.warn('Could not fetch teaching allocations:', err);
+    }
+  };
 
   const fetchLiveCohort = async () => {
     try {
@@ -141,11 +167,17 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = () => {
 
   useEffect(() => {
     fetchLiveCohort();
-  }, []);
+    fetchMySubjects();
+  }, [user]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const handleOpenMarksModal = (subjectId?: number) => {
+    setMarksModalInitialSubjectId(subjectId || selectedSubjectId);
+    setIsMarksModalOpen(true);
   };
 
   const handleAddStudent = (newStudent: FacultyStudentItem) => {
@@ -211,6 +243,15 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = () => {
 
           <button
             type="button"
+            onClick={() => handleOpenMarksModal()}
+            className="bg-[#1E1F20] hover:bg-black text-white text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+          >
+            <PenTool className="w-3.5 h-3.5 text-jit-red" />
+            <span>Record CIE Marks</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsAddStudentOpen(true)}
             className="bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
           >
@@ -219,6 +260,14 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = () => {
           </button>
         </div>
       </div>
+
+      {/* Real Degree College Course Allocations Card */}
+      <TeachingAssignmentsCard
+        assignments={assignments}
+        selectedSubjectId={selectedSubjectId}
+        onSelectSubject={(subId) => setSelectedSubjectId(subId)}
+        onOpenMarksModal={handleOpenMarksModal}
+      />
 
       {/* Metric Summary Cards */}
       <FacultyMetricCards
@@ -261,6 +310,18 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = () => {
         isOpen={isAddStudentOpen}
         onClose={() => setIsAddStudentOpen(false)}
         onAddStudent={handleAddStudent}
+      />
+
+      {/* Real Degree College Exam Marks Entry Modal */}
+      <RecordExamMarksModal
+        isOpen={isMarksModalOpen}
+        onClose={() => setIsMarksModalOpen(false)}
+        assignments={assignments}
+        initialSubjectId={marksModalInitialSubjectId}
+        onMarksSubmitted={(msg) => {
+          showToast(msg);
+          fetchLiveCohort();
+        }}
       />
 
       {/* 4-Year Longitudinal Student Trajectory Drawer */}
