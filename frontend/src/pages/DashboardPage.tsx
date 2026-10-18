@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
 import { type OptionBDashboardData, OPTION_B_DATA } from '../services/mockOptionBData';
 import { WelcomeHeader } from '../components/dashboard/WelcomeHeader';
 import { MetricCards } from '../components/dashboard/MetricCards';
@@ -14,7 +15,26 @@ interface DashboardPageProps {
 }
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => {
-  const [data, setData] = useState<OptionBDashboardData>(OPTION_B_DATA);
+  const { user } = useAuth();
+  const [data, setData] = useState<OptionBDashboardData>(() => ({
+    ...OPTION_B_DATA,
+    student: {
+      name: user?.name || OPTION_B_DATA.student.name,
+      initials: user?.initials || OPTION_B_DATA.student.initials,
+      branch: user?.department || OPTION_B_DATA.student.branch,
+      year: user?.titleOrYear || OPTION_B_DATA.student.year,
+      dateStr: 'TODAY, ACTIVE SESSION',
+    },
+    metrics: user ? {
+      subjectsCount: 6,
+      topicsMastered: 0,
+      totalTopics: 24,
+      pendingTasksCount: 3,
+      overallProgressPercent: 10,
+    } : OPTION_B_DATA.metrics,
+    improvementAreas: user ? [] : OPTION_B_DATA.improvementAreas,
+    recentActivity: user ? [] : OPTION_B_DATA.recentActivity,
+  }));
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null);
 
@@ -33,9 +53,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
             ...prev,
             student: {
               ...prev.student,
-              name: json.studentName || prev.student.name,
-              branch: json.department || prev.student.branch,
-              year: json.academicYearLabel || (json.yearCode ? `${json.yearCode} (2025 - 26)` : prev.student.year),
+              name: user?.name || json.studentName || prev.student.name,
+              branch: user?.department || json.department || prev.student.branch,
+              year: user?.titleOrYear || json.academicYearLabel || (json.yearCode ? `${json.yearCode} (2025 - 26)` : prev.student.year),
               dateStr: json.currentDateBadge || prev.student.dateStr,
             },
             metrics: {
@@ -43,38 +63,70 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
               topicsMastered: json.masteredTopics ?? prev.metrics.topicsMastered,
               totalTopics: json.totalTopics ?? prev.metrics.totalTopics,
               pendingTasksCount: json.pendingTasksCount ?? prev.metrics.pendingTasksCount,
-              overallProgressPercent: json.pointsProgressPercentage
+              overallProgressPercent: json.pointsProgressPercentage !== undefined
                 ? Math.round(json.pointsProgressPercentage)
                 : prev.metrics.overallProgressPercent,
             },
             skillProfile: json.radarSkills && json.radarSkills.length > 0
               ? json.radarSkills.map((s: any) => ({
-                  subject: s.subject,
-                  studentScore: s.studentScore,
-                  departmentAverage: s.departmentAverage,
+                  skill: s.subject || s.skill || 'Skill',
+                  studentScore: Math.round(s.studentScore ?? 0),
+                  deptAverage: Math.round(s.departmentAverage ?? s.deptAverage ?? 60),
                   fullMark: s.fullMark || 100,
                 }))
               : prev.skillProfile,
+            improvementAreas: Array.isArray(json.improvementAreas)
+              ? json.improvementAreas.map((item: any, idx: number) => ({
+                  id: item.id || idx + 1,
+                  name: item.title || item.name || `${item.subject || 'Core'} - Concept Gap`,
+                  percentage: Math.round(item.score ?? item.percentage ?? 0),
+                  rootCause: item.rootCause || undefined,
+                }))
+              : (user ? [] : prev.improvementAreas),
+            recentActivity: Array.isArray(json.recentActivities) && json.recentActivities.length > 0
+              ? json.recentActivities.map((act: any, idx: number) => ({
+                  id: act.id || idx + 1,
+                  title: act.title || act.description,
+                  timestamp: act.timeAgo || 'Recently',
+                  category: act.type ? act.type.replace(/_/g, ' ') : 'Academic Event',
+                  score: act.points ? `+${act.points} pts` : undefined,
+                }))
+              : (user ? [] : prev.recentActivity),
+            recommendations: Array.isArray(json.opportunities) && json.opportunities.length > 0
+              ? json.opportunities.slice(0, 3).map((op: any, idx: number) => ({
+                  id: op.id || idx + 1,
+                  title: op.title,
+                  type: op.provider || 'Certification',
+                  description: `Recommended for ${op.domain || 'academic growth'} based on your department curriculum.`,
+                }))
+              : (user ? [] : prev.recommendations),
+            learningOpportunities: Array.isArray(json.opportunities) && json.opportunities.length > 0
+              ? json.opportunities.map((op: any) => ({
+                  id: String(op.id),
+                  provider: op.provider || 'NPTEL',
+                  title: op.title,
+                  details: `${op.domain || 'Engineering'} • Match: ${Math.round(op.matchScore || 90)}% • ${op.badge || 'Verified'}`,
+                  url: op.externalUrl,
+                }))
+              : prev.learningOpportunities,
             upcomingTasks: json.upcomingTasks && json.upcomingTasks.length > 0
               ? json.upcomingTasks.map((t: any) => ({
                   id: String(t.id),
+                  date: 'Today',
                   task: t.title,
-                  type: t.subject,
-                  due: t.dueTime,
-                  priority: t.priority === 'HIGH' ? 'High' : t.priority === 'LOW' ? 'Low' : 'Medium',
+                  type: (t.subject || 'Diagnostic') as any,
                   status: t.status === 'COMPLETED' ? 'Completed' : 'Pending',
-                  points: t.points,
                 }))
               : prev.upcomingTasks,
           }));
         }
       } catch (err) {
-        // Backend not yet running or network error - graceful fallback to OPTION_B_DATA
+        // Backend not yet running or network error
       }
     };
 
     fetchDashboard();
-  }, []);
+  }, [user]);
 
   const handleToggleTask = async (taskId: string) => {
     let nextStatusForApi = 'COMPLETED';

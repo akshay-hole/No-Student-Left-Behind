@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend.controller;
 
 import com.no_student_left_behind.backend.dto.AuthRequest;
 import com.no_student_left_behind.backend.dto.AuthResponse;
+import com.no_student_left_behind.backend.dto.RegisterAdminRequest;
 import com.no_student_left_behind.backend.dto.RegisterRequest;
 import com.no_student_left_behind.backend.service.AuthService;
 import jakarta.validation.Valid;
@@ -29,6 +30,11 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest registerRequest) {
         return ResponseEntity.ok(authService.registerStudent(registerRequest));
+    }
+
+    @PostMapping("/register-admin")
+    public ResponseEntity<AuthResponse> registerAdmin(@Valid @RequestBody RegisterAdminRequest registerAdminRequest) {
+        return ResponseEntity.ok(authService.registerAdmin(registerAdminRequest));
     }
 
     @GetMapping("/me")

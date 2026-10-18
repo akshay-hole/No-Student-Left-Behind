@@ -22,7 +22,13 @@ export const DashboardLayout: React.FC = () => {
   const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedYear, setSelectedYear] = useState('TE (2025 - 26)');
+  const [selectedYear, setSelectedYear] = useState(() => user?.titleOrYear || 'FE (2025 - 26)');
+
+  React.useEffect(() => {
+    if (user?.titleOrYear) {
+      setSelectedYear(user.titleOrYear);
+    }
+  }, [user?.titleOrYear]);
 
   // If user is not authenticated, render Login Page
   if (!user) {

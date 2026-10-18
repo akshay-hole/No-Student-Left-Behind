@@ -65,12 +65,25 @@ export interface RegisterStudentData {
   currentSemester: number;
 }
 
+export interface RegisterAdminData {
+  username: string;
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  department?: string;
+  institutionName?: string;
+  designation?: string;
+  adminKey?: string;
+}
+
 interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
   login: (role: UserRole, customUser?: Partial<AuthUser>) => void;
   loginWithCredentials: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   registerStudent: (data: RegisterStudentData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
+  registerAdmin: (data: RegisterAdminData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   logout: () => void;
   switchRole: (role: UserRole) => void;
   isAuthenticated: boolean;
@@ -221,6 +234,55 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const registerAdmin = async (
+    data: RegisterAdminData
+  ): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
+    try {
+      const response = await fetch('/api/v1/auth/register-admin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(data)
+      });
+
+      if (!response.ok) {
+        let errMessage = 'Admin registration failed';
+        try {
+          const errData = await response.json();
+          if (errData.message) errMessage = errData.message;
+        } catch {
+          // ignore
+        }
+        return { success: false, error: errMessage };
+      }
+
+      const resData = await response.json();
+      const jwtToken: string = resData.token;
+
+      const authUser: AuthUser = {
+        id: `usr_${resData.userId}`,
+        name: resData.fullName || resData.username,
+        initials: getInitials(resData.fullName || resData.username),
+        email: resData.email,
+        role: 'ADMIN',
+        department: resData.department || 'Office of Academic Affairs',
+        titleOrYear: 'Academic Administrator',
+        rollOrEmpId: resData.rollNumber || 'ADM-0001',
+        avatarBg: '#A51E17',
+        token: jwtToken
+      };
+
+      setToken(jwtToken);
+      setUser(authUser);
+
+      return { success: true, user: authUser };
+    } catch (err: unknown) {
+      console.warn('Backend register-admin request failed:', err);
+      return { success: false, error: 'Cannot connect to server. Please verify backend is running.' };
+    }
+  };
+
   const login = (role: UserRole, customUser?: Partial<AuthUser>) => {
     let base = DEMO_STUDENT;
     if (role === 'FACULTY') base = DEMO_FACULTY;
@@ -263,6 +325,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         loginWithCredentials,
         registerStudent,
+        registerAdmin,
         logout,
         switchRole,
         isAuthenticated: !!user,

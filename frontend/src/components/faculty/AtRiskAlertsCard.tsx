@@ -36,9 +36,20 @@ export const AtRiskAlertsCard: React.FC<AtRiskAlertsCardProps> = ({
         </div>
 
         <div className="space-y-3">
-          {alerts.map((alert) => (
-            <div
-              key={alert.id}
+          {alerts.length === 0 ? (
+            <div className="py-8 px-4 text-center rounded-xl bg-[#F7F7F4] border border-dashed border-[#D2D2CC]">
+              <div className="w-8 h-8 mx-auto mb-2 rounded-full bg-academic-green-light flex items-center justify-center text-academic-green-dark">
+                <AlertCircle className="w-4 h-4 text-academic-green-dark" />
+              </div>
+              <h4 className="text-xs font-bold text-[#1E1F20]">No Mentees Currently At-Risk</h4>
+              <p className="text-[11px] text-[#737775] mt-1 max-w-xs mx-auto leading-relaxed">
+                All authorized students in this cohort meet attendance thresholds and diagnostic mastery benchmarks.
+              </p>
+            </div>
+          ) : (
+            alerts.map((alert) => (
+              <div
+                key={alert.id}
               className="p-3 rounded-lg border border-[#E2E2DE] hover:border-jit-red/40 bg-[#F7F7F4]/60 hover:bg-white transition-all space-y-2 group"
             >
               <div className="flex items-start justify-between gap-2">
@@ -93,7 +104,8 @@ export const AtRiskAlertsCard: React.FC<AtRiskAlertsCardProps> = ({
                 {alert.persistentGap}
               </div>
             </div>
-          ))}
+          ))
+        )}
         </div>
       </div>
 

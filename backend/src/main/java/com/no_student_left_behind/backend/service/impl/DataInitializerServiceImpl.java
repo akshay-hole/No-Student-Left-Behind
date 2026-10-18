@@ -37,6 +37,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private final CareerGuidanceRecordRepository careerRepository;
     private final DiagnosticQuizRepository quizRepository;
     private final DiagnosticQuestionRepository questionRepository;
+    private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Override
@@ -57,9 +58,12 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         Role adminRole = roleRepository.findByName(RoleName.ROLE_ADMIN)
                 .orElseGet(() -> roleRepository.save(Role.builder().name(RoleName.ROLE_ADMIN).build()));
 
-        // Check if Ananya already seeded
-        if (userRepository.findByUsername("ananya").isPresent()) {
-            log.info("Data already seeded. Skipping initialization.");
+        // Guarantee requested 1 Admin, 5 Faculties, 10 Students, and 5 Departments are provisioned
+        seedInstitutionStructure(studentRole, facultyRole, adminRole);
+
+        // Check if syllabus already seeded
+        if (subjectRepository.count() > 0) {
+            log.info("Academic syllabus already seeded. Core initialization complete.");
             return;
         }
 
@@ -548,5 +552,114 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         );
 
         log.info("JIT Academic System Data Initialization Complete! Ready for demo.");
+    }
+
+    private void seedInstitutionStructure(Role studentRole, Role facultyRole, Role adminRole) {
+        // 1. Seed 5 Departments
+        seedDepartment("Computer Engineering", "COMP", "Dr. Ramesh Kulkarni", 120);
+        seedDepartment("Information Technology", "IT", "Dr. Neha Sharma", 120);
+        seedDepartment("Artificial Intelligence & Data Science", "AIDS", "Prof. Rajesh Patil", 60);
+        seedDepartment("Electronics & Telecommunication", "ENTC", "Dr. Sunita Deshmukh", 120);
+        seedDepartment("Robotics and Automation", "ROBO", "Dr. Vivek Joshi", 60);
+
+        // 2. Seed 1 Super Admin
+        if (userRepository.findByUsername("admin").isEmpty()) {
+            userRepository.save(User.builder()
+                    .username("admin")
+                    .email("admin@jit.edu.in")
+                    .passwordHash(passwordEncoder.encode("password123"))
+                    .firstName("JIT")
+                    .lastName("Administrator")
+                    .phoneNumber("+91 9800000001")
+                    .isActive(true)
+                    .roles(Set.of(adminRole))
+                    .build());
+            log.info("Seeded Admin: admin / password123");
+        }
+
+        // 3. Seed 5 Faculties across departments
+        seedFaculty("prof.kulkarni", "dr.kulkarni@jit.edu.in", "Dr. Ramesh", "Kulkarni", "Computer Engineering", "JIT-FAC-001", "Professor & Head of Systems", facultyRole);
+        seedFaculty("prof.sharma", "dr.sharma@jit.edu.in", "Dr. Neha", "Sharma", "Information Technology", "JIT-FAC-002", "Associate Professor & HOD", facultyRole);
+        seedFaculty("prof.patil", "prof.patil@jit.edu.in", "Prof. Rajesh", "Patil", "Artificial Intelligence & Data Science", "JIT-FAC-003", "Assistant Professor & Mentorship Lead", facultyRole);
+        seedFaculty("prof.deshmukh", "dr.deshmukh@jit.edu.in", "Dr. Sunita", "Deshmukh", "Electronics & Telecommunication", "JIT-FAC-004", "Professor & Academic Dean", facultyRole);
+        seedFaculty("prof.joshi", "dr.joshi@jit.edu.in", "Dr. Vivek", "Joshi", "Robotics and Automation", "JIT-FAC-005", "Associate Professor & Robotics Lab Lead", facultyRole);
+
+        // 4. Seed 10 Students across departments
+        seedStudent("ananya", "ananya.sharma@jit.edu.in", "Ananya", "Sharma", "23CS1042", "Computer Engineering", "TE", 5, 680, 8.42, studentRole);
+        seedStudent("rohit_v", "rohit.verma@jit.edu.in", "Rohit", "Verma", "24CS1015", "Computer Engineering", "SE", 3, 280, 7.85, studentRole);
+        seedStudent("aarav_p", "aarav.patel@jit.edu.in", "Aarav", "Patel", "25CS1001", "Computer Engineering", "FE", 1, 100, 8.10, studentRole);
+        seedStudent("sneha_k", "sneha.kulkarni@jit.edu.in", "Sneha", "Kulkarni", "23IT1020", "Information Technology", "TE", 5, 590, 8.55, studentRole);
+        seedStudent("priya_s", "priya.singh@jit.edu.in", "Priya", "Singh", "24IT1008", "Information Technology", "SE", 3, 210, 6.40, studentRole);
+        seedStudent("aditya_m", "aditya.more@jit.edu.in", "Aditya", "More", "23AI1005", "Artificial Intelligence & Data Science", "TE", 5, 520, 7.90, studentRole);
+        seedStudent("isha_g", "isha.gupta@jit.edu.in", "Isha", "Gupta", "24AI1012", "Artificial Intelligence & Data Science", "SE", 3, 180, 6.20, studentRole);
+        seedStudent("vikram_r", "vikram.rao@jit.edu.in", "Vikram", "Rao", "23ET1011", "Electronics & Telecommunication", "TE", 5, 610, 8.30, studentRole);
+        seedStudent("tanmay_j", "tanmay.joshi@jit.edu.in", "Tanmay", "Joshi", "25RO1002", "Robotics and Automation", "FE", 1, 100, 8.00, studentRole);
+        seedStudent("akshay_h", "akshay.hole@jit.edu.in", "Akshay", "Hole", "25RO1001", "Robotics and Automation", "FE", 1, 100, 8.60, studentRole);
+    }
+
+    private void seedDepartment(String name, String code, String hodName, int intake) {
+        if (!departmentRepository.existsByCode(code) && !departmentRepository.existsByName(name)) {
+            departmentRepository.save(Department.builder()
+                    .name(name)
+                    .code(code)
+                    .hodName(hodName)
+                    .description("Department of " + name + " at Jawahar Institute of Technology")
+                    .intakeCapacity(intake)
+                    .isActive(true)
+                    .build());
+            log.info("Seeded Department: {} ({})", name, code);
+        }
+    }
+
+    private void seedFaculty(String username, String email, String first, String last, String dept, String empCode, String designation, Role facultyRole) {
+        if (userRepository.findByUsername(username).isEmpty()) {
+            User u = userRepository.save(User.builder()
+                    .username(username)
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode("password123"))
+                    .firstName(first)
+                    .lastName(last)
+                    .phoneNumber("+91 98200" + String.format("%05d", Math.abs(username.hashCode() % 100000)))
+                    .isActive(true)
+                    .roles(Set.of(facultyRole))
+                    .build());
+
+            facultyProfileRepository.save(FacultyProfile.builder()
+                    .user(u)
+                    .employeeCode(empCode)
+                    .department(dept)
+                    .designation(designation)
+                    .build());
+            log.info("Seeded Faculty: {} ({}) - {}", username, empCode, dept);
+        }
+    }
+
+    private void seedStudent(String username, String email, String first, String last, String rollNumber, String branch, String yearCode, int sem, int points, double cgpa, Role studentRole) {
+        if (userRepository.findByUsername(username).isEmpty()) {
+            User u = userRepository.save(User.builder()
+                    .username(username)
+                    .email(email)
+                    .passwordHash(passwordEncoder.encode("password123"))
+                    .firstName(first)
+                    .lastName(last)
+                    .phoneNumber("+91 97200" + String.format("%05d", Math.abs(username.hashCode() % 100000)))
+                    .isActive(true)
+                    .roles(Set.of(studentRole))
+                    .build());
+
+            studentProfileRepository.save(StudentProfile.builder()
+                    .user(u)
+                    .rollNumber(rollNumber)
+                    .branch(branch)
+                    .currentYearCode(yearCode)
+                    .currentSemester(sem)
+                    .division("A")
+                    .admissionYear(2025 - (sem / 2))
+                    .graduationYearExpected(2025 + (8 - sem) / 2)
+                    .totalAdvisoryPoints(points)
+                    .currentCgpa(cgpa)
+                    .build());
+            log.info("Seeded Student: {} ({}) - {}", username, rollNumber, branch);
+        }
     }
 }

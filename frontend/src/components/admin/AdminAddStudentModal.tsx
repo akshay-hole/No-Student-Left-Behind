@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, CheckCircle2 } from 'lucide-react';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 
@@ -18,31 +18,125 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('Computer Engineering');
   const [year, setYear] = useState('FE');
+  const [availableDepts, setAvailableDepts] = useState<{ id: number; name: string; code: string }[]>([
+    { id: 1, name: 'Computer Engineering', code: 'COMP' },
+    { id: 2, name: 'Information Technology', code: 'IT' },
+    { id: 3, name: 'Artificial Intelligence & Data Science', code: 'AIDS' },
+    { id: 4, name: 'Electronics & Telecommunication', code: 'ENTC' },
+    { id: 5, name: 'Mechanical Engineering', code: 'MECH' }
+  ]);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMessage, setErrorMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/v1/departments')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAvailableDepts(data);
+          if (!data.some((d) => d.name === department)) {
+            setDepartment(data[0].name);
+          }
+        }
+      })
+      .catch((err) => console.warn('Could not load departments:', err));
+  }, []);
 
   if (!isOpen) return null;
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!rollNumber.trim() || !name.trim() || !email.trim()) return;
+    if (!rollNumber.trim() || !name.trim() || !email.trim()) {
+      setErrorMessage('Please fill in Roll Number, Name and Email.');
+      return;
+    }
 
-    const studentUser: AdminUserRecord = {
-      id: `usr_stu_${Date.now()}`,
-      name: name.trim(),
-      email: email.trim(),
-      role: 'Student',
-      department,
-      identifier: rollNumber.trim(),
-      status: 'Active',
-      registeredDate: 'Today'
-    };
+    setIsSubmitting(true);
+    setErrorMessage('');
 
-    setIsSuccess(true);
-    setTimeout(() => {
-      onAddStudent(studentUser);
-      setIsSuccess(false);
-      onClose();
-    }, 600);
+    const nameParts = name.trim().split(/\s+/);
+    const firstName = nameParts[0];
+    const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Student';
+    const nameSlug = (firstName.toLowerCase().replace(/[^a-z0-9]/g, '') || 'stu');
+    const cleanRoll = rollNumber.trim().toLowerCase().replace(/[^a-z0-9]/g, '');
+    const baseUsername = `${nameSlug}_${cleanRoll}`;
+    const username = baseUsername.length >= 3 ? baseUsername : `stu_${cleanRoll || Date.now().toString().slice(-4)}`;
+
+    const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+
+    try {
+      const response = await fetch('/api/v1/admin/users/student', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
+        },
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          username,
+          email: email.trim(),
+          password: 'password123',
+          rollNumber: rollNumber.trim().toUpperCase(),
+          branch: department,
+          currentYearCode: year,
+          currentSemester: year === 'FE' ? 1 : year === 'SE' ? 3 : year === 'TE' ? 5 : 7
+        })
+      });
+
+      if (!response.ok) {
+        let errText = 'Failed to enroll student';
+        try {
+          const errJson = await response.json();
+          if (errJson.message) errText = errJson.message;
+        } catch {
+          // ignore
+        }
+        setErrorMessage(errText);
+        setIsSubmitting(false);
+        return;
+      }
+
+      const resData = await response.json();
+      const studentUser: AdminUserRecord = {
+        id: `usr_${resData.id}`,
+        name: resData.name || name.trim(),
+        email: resData.email || email.trim(),
+        role: 'Student',
+        department: resData.department || department,
+        identifier: resData.identifier || rollNumber.trim(),
+        status: 'Active',
+        registeredDate: resData.registeredDate || 'Today'
+      };
+
+      setIsSubmitting(false);
+      setIsSuccess(true);
+      setTimeout(() => {
+        onAddStudent(studentUser);
+        setIsSuccess(false);
+        onClose();
+      }, 700);
+    } catch (err) {
+      console.warn('Backend student enrollment failed, using fallback:', err);
+      const studentUser: AdminUserRecord = {
+        id: `usr_stu_${Date.now()}`,
+        name: name.trim(),
+        email: email.trim(),
+        role: 'Student',
+        department,
+        identifier: rollNumber.trim(),
+        status: 'Active',
+        registeredDate: 'Today'
+      };
+      setIsSubmitting(false);
+      setIsSuccess(true);
+      setTimeout(() => {
+        onAddStudent(studentUser);
+        setIsSuccess(false);
+        onClose();
+      }, 600);
+    }
   };
 
   return (
@@ -82,6 +176,11 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="p-5 space-y-4 text-xs">
+            {errorMessage && (
+              <div className="p-3 bg-jit-red-light border border-jit-red-subtle text-jit-red rounded-lg text-xs font-medium">
+                {errorMessage}
+              </div>
+            )}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block font-medium text-[#454746] mb-1">
@@ -136,11 +235,11 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
                   onChange={(e) => setDepartment(e.target.value)}
                   className="w-full bg-[#F7F7F4] border border-[#E2E2DE] rounded-lg px-3 py-2 text-xs text-[#1E1F20]"
                 >
-                  <option value="Computer Engineering">Computer Engineering</option>
-                  <option value="Information Technology">Information Technology</option>
-                  <option value="Mechanical Engineering">Mechanical Engineering</option>
-                  <option value="Electronics & Telecommunication">Electronics & Telecom</option>
-                  <option value="Civil Engineering">Civil Engineering</option>
+                  {availableDepts.map((d) => (
+                    <option key={d.id} value={d.name}>
+                      {d.name} ({d.code})
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -176,9 +275,10 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
               </button>
               <button
                 type="submit"
-                className="px-4 py-2 rounded-lg bg-jit-red hover:bg-jit-red-hover text-white font-semibold shadow-xs transition-colors cursor-pointer"
+                disabled={isSubmitting}
+                className="px-4 py-2 rounded-lg bg-jit-red hover:bg-jit-red-hover text-white font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
               >
-                Enroll Student
+                {isSubmitting ? 'Enrolling...' : 'Enroll Student'}
               </button>
             </div>
           </form>

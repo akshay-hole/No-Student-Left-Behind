@@ -1,10 +1,8 @@
 package com.no_student_left_behind.backend.controller;
 
-import com.no_student_left_behind.backend.dto.AdminDashboardDto;
-import com.no_student_left_behind.backend.dto.AdminUserResponse;
-import com.no_student_left_behind.backend.dto.CreateFacultyRequest;
-import com.no_student_left_behind.backend.dto.RegisterRequest;
+import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.service.AdminService;
+import com.no_student_left_behind.backend.service.DepartmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -20,6 +18,17 @@ import java.util.Map;
 public class AdminController {
 
     private final AdminService adminService;
+    private final DepartmentService departmentService;
+
+    @GetMapping("/departments")
+    public ResponseEntity<List<DepartmentResponse>> getDepartments() {
+        return ResponseEntity.ok(departmentService.getAllDepartments());
+    }
+
+    @PostMapping("/departments")
+    public ResponseEntity<DepartmentResponse> createDepartment(@Valid @RequestBody CreateDepartmentRequest request) {
+        return ResponseEntity.ok(departmentService.createDepartment(request));
+    }
 
     @GetMapping("/dashboard")
     public ResponseEntity<AdminDashboardDto> getAdminDashboard() {

@@ -133,4 +133,48 @@ public class AuthServiceImpl implements AuthService {
                 .currentYearCode(profile.getCurrentYearCode())
                 .build();
     }
+
+    @Override
+    @Transactional
+    public AuthResponse registerAdmin(com.no_student_left_behind.backend.dto.RegisterAdminRequest request) {
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new IllegalArgumentException("Username is already taken!");
+        }
+
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new IllegalArgumentException("Email is already in use!");
+        }
+
+        Role adminRole = roleRepository.findByName(RoleName.ROLE_ADMIN)
+                .orElseGet(() -> roleRepository.save(Role.builder().name(RoleName.ROLE_ADMIN).build()));
+
+        Set<Role> roles = new HashSet<>();
+        roles.add(adminRole);
+
+        User user = User.builder()
+                .username(request.getUsername())
+                .email(request.getEmail())
+                .passwordHash(passwordEncoder.encode(request.getPassword()))
+                .firstName(request.getFirstName())
+                .lastName(request.getLastName())
+                .isActive(true)
+                .roles(roles)
+                .build();
+
+        user = userRepository.save(user);
+
+        String jwt = tokenProvider.generateTokenFromUsername(user.getUsername());
+
+        return AuthResponse.builder()
+                .token(jwt)
+                .type("Bearer")
+                .userId(user.getId())
+                .username(user.getUsername())
+                .email(user.getEmail())
+                .fullName(user.getFirstName() + " " + user.getLastName())
+                .roles(List.of(RoleName.ROLE_ADMIN.name()))
+                .department(request.getDepartment() != null ? request.getDepartment() : "Office of Academic Affairs")
+                .rollNumber("ADM-" + String.format("%04d", user.getId()))
+                .build();
+    }
 }

@@ -39,8 +39,15 @@ export const UpcomingTasksCard: React.FC<UpcomingTasksCardProps> = ({
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F4F4F0]">
-              {tasks.map((t) => {
-                const isCompleted = t.status === 'Completed';
+              {(!tasks || tasks.length === 0) ? (
+                <tr>
+                  <td colSpan={4} className="py-6 text-center text-xs text-[#737775]">
+                    No upcoming tasks pending. Check back later or start a diagnostic assessment.
+                  </td>
+                </tr>
+              ) : (
+                tasks.map((t) => {
+                  const isCompleted = t.status === 'Completed';
 
                 return (
                   <tr
@@ -87,8 +94,9 @@ export const UpcomingTasksCard: React.FC<UpcomingTasksCardProps> = ({
                     </td>
                   </tr>
                 );
-              })}
-            </tbody>
+              })
+            )}
+          </tbody>
           </table>
         </div>
       </div>

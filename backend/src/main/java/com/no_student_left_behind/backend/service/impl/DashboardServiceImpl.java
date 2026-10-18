@@ -132,11 +132,18 @@ public class DashboardServiceImpl implements DashboardService {
                 .build()).collect(Collectors.toList());
 
         // Radar skills
-        List<SubjectSkillDto> radarSkills = getCuratedRadarSkills();
+        List<SubjectSkillDto> radarSkills = getRadarSkillsForProfile(profile);
 
-        int points = profile.getTotalAdvisoryPoints() != null ? profile.getTotalAdvisoryPoints() : 680;
+        boolean isNewStudent = weakTopics.isEmpty();
+        int points = profile.getTotalAdvisoryPoints() != null && profile.getTotalAdvisoryPoints() > 0 
+                ? (isNewStudent && profile.getTotalAdvisoryPoints() == 680 ? 100 : profile.getTotalAdvisoryPoints())
+                : (isNewStudent ? 100 : 680);
         int pointsTarget = 1000;
         double progressPct = ((double) points / pointsTarget) * 100.0;
+
+        int masteredTopics = isNewStudent ? 0 : 24;
+        int totalTopics = 24;
+        int activeTasksCount = tasks.isEmpty() ? 3 : pendingTasksCount;
 
         return DashboardSummaryDto.builder()
                 .studentName(studentName)
@@ -144,19 +151,19 @@ public class DashboardServiceImpl implements DashboardService {
                 .department(profile.getBranch())
                 .yearCode(profile.getCurrentYearCode())
                 .academicYearLabel(profile.getCurrentYearCode() + " 2025-26")
-                .currentDateBadge("TUE, 12 NOV 2025")
+                .currentDateBadge("TODAY, ACTIVE SESSION")
                 .totalSubjects(6)
-                .masteredTopics(24)
-                .totalTopics(36)
-                .pendingTasksCount(pendingTasksCount > 0 ? pendingTasksCount : 4)
+                .masteredTopics(masteredTopics)
+                .totalTopics(totalTopics)
+                .pendingTasksCount(activeTasksCount)
                 .totalAdvisoryPoints(points)
                 .pointsTarget(pointsTarget)
                 .pointsProgressPercentage(progressPct)
                 .radarSkills(radarSkills)
-                .improvementAreas(improvementDtos.isEmpty() ? getCuratedImprovementAreas() : improvementDtos)
-                .upcomingTasks(taskDtos.isEmpty() ? getCuratedTasks() : taskDtos)
+                .improvementAreas(improvementDtos) // Strictly real: empty if no weak topics yet
+                .upcomingTasks(taskDtos.isEmpty() ? getInitialTasksForProfile(profile) : taskDtos)
                 .opportunities(oppDtos.isEmpty() ? getCuratedOpportunities() : oppDtos)
-                .recentActivities(activityDtos.isEmpty() ? getCuratedActivities() : activityDtos)
+                .recentActivities(activityDtos.isEmpty() ? getInitialActivitiesForProfile(profile) : activityDtos)
                 .build();
     }
 
@@ -167,7 +174,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .department("Computer Science & Engineering")
                 .yearCode("TE")
                 .academicYearLabel("TE 2025-26")
-                .currentDateBadge("TUE, 12 NOV 2025")
+                .currentDateBadge("TODAY, ACTIVE SESSION")
                 .totalSubjects(6)
                 .masteredTopics(24)
                 .totalTopics(36)
@@ -181,6 +188,52 @@ public class DashboardServiceImpl implements DashboardService {
                 .opportunities(getCuratedOpportunities())
                 .recentActivities(getCuratedActivities())
                 .build();
+    }
+
+    private List<SubjectSkillDto> getRadarSkillsForProfile(StudentProfile profile) {
+        String year = profile.getCurrentYearCode() != null ? profile.getCurrentYearCode().toUpperCase() : "FE";
+        String branch = profile.getBranch() != null ? profile.getBranch().toLowerCase() : "";
+
+        if ("FE".equalsIgnoreCase(year)) {
+            return List.of(
+                    SubjectSkillDto.builder().subject("Eng Mathematics").studentScore(0.0).departmentAverage(68.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Eng Physics").studentScore(0.0).departmentAverage(65.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Basic Electronics").studentScore(0.0).departmentAverage(60.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Programming Logic").studentScore(0.0).departmentAverage(70.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Eng Mechanics").studentScore(0.0).departmentAverage(62.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Engineering Graphics").studentScore(0.0).departmentAverage(64.0).fullMark(100.0).build()
+            );
+        }
+
+        if (branch.contains("robot") || branch.contains("mech") || branch.contains("auto")) {
+            return List.of(
+                    SubjectSkillDto.builder().subject("Kinematics & Dynamics").studentScore(0.0).departmentAverage(65.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Embedded Systems").studentScore(0.0).departmentAverage(68.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Sensors & Actuators").studentScore(0.0).departmentAverage(62.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Control Systems").studentScore(0.0).departmentAverage(60.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Robotics Programming").studentScore(0.0).departmentAverage(70.0).fullMark(100.0).build(),
+                    SubjectSkillDto.builder().subject("Industrial Automation").studentScore(0.0).departmentAverage(64.0).fullMark(100.0).build()
+            );
+        }
+
+        return getCuratedRadarSkills();
+    }
+
+    private List<TaskDto> getInitialTasksForProfile(StudentProfile profile) {
+        String branch = profile.getBranch() != null ? profile.getBranch() : "Engineering";
+        String year = profile.getCurrentYearCode() != null ? profile.getCurrentYearCode() : "FE";
+
+        return List.of(
+                TaskDto.builder().id(101L).title("Complete " + year + " Baseline Diagnostic Quiz").subject(branch).dueTime("Today, 6:00 PM").priority("HIGH").status("PENDING").points(50).build(),
+                TaskDto.builder().id(102L).title("Review " + branch + " 4-Year Academic Blueprint").subject(branch).dueTime("Tomorrow, 11:59 PM").priority("MEDIUM").status("PENDING").points(30).build(),
+                TaskDto.builder().id(103L).title("Verify " + year + " Curriculum Prerequisites").subject("Academic Office").dueTime("This Weekend").priority("LOW").status("PENDING").points(20).build()
+        );
+    }
+
+    private List<ActivityDto> getInitialActivitiesForProfile(StudentProfile profile) {
+        return List.of(
+                ActivityDto.builder().id(1L).title("Institutional Enrollment Verified").description("Admitted to " + (profile.getBranch() != null ? profile.getBranch() : "Engineering") + " (" + profile.getCurrentYearCode() + ") with 4-year longitudinal tracking enabled.").timeAgo("Today").points(100).type("ENROLLMENT_BONUS").build()
+        );
     }
 
     private List<SubjectSkillDto> getCuratedRadarSkills() {

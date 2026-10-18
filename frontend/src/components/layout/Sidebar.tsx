@@ -96,12 +96,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
       ? facultyNavItems
       : adminNavItems;
 
-  const yearOptions = [
-    'FE (2023 - 24)',
-    'SE (2024 - 25)',
+  const standardYears = [
+    'FE (2025 - 26)',
+    'SE (2025 - 26)',
     'TE (2025 - 26)',
-    'BE (2026 - 27)'
+    'BE (2025 - 26)'
   ];
+  const yearOptions = standardYears.includes(selectedYear)
+    ? standardYears
+    : [selectedYear, ...standardYears];
 
   const facultyCohortOptions = [
     'TE Comp - Div B',

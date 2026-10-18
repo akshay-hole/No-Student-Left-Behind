@@ -42,8 +42,8 @@ public class AdminServiceImpl implements AdminService {
         long deactivatedCount = userRepository.findAll().stream().filter(u -> !Boolean.TRUE.equals(u.getIsActive())).count();
 
         return AdminDashboardDto.builder()
-                .totalStudents(totalStudents > 0 ? totalStudents : 1420)
-                .activeFaculty(activeFaculty > 0 ? activeFaculty : 78)
+                .totalStudents(totalStudents)
+                .activeFaculty(activeFaculty)
                 .systemHealthPercentage(99.8)
                 .totalUsers(totalUsers)
                 .deactivatedAccounts(deactivatedCount)
@@ -195,14 +195,14 @@ public class AdminServiceImpl implements AdminService {
 
         StudentProfile profile = StudentProfile.builder()
                 .user(user)
-                .rollNumber(request.getRollNumber() != null ? request.getRollNumber() : "23CS" + (1000 + user.getId()))
+                .rollNumber(request.getRollNumber() != null ? request.getRollNumber() : "24CS" + (1000 + user.getId()))
                 .branch(request.getBranch() != null ? request.getBranch() : "Computer Engineering")
-                .currentYearCode(request.getCurrentYearCode() != null ? request.getCurrentYearCode() : "TE")
-                .currentSemester(request.getCurrentSemester() != null ? request.getCurrentSemester() : 5)
-                .admissionYear(2023)
-                .graduationYearExpected(2027)
-                .totalAdvisoryPoints(680)
-                .currentCgpa(8.20)
+                .currentYearCode(request.getCurrentYearCode() != null ? request.getCurrentYearCode() : "FE")
+                .currentSemester(request.getCurrentSemester() != null ? request.getCurrentSemester() : 1)
+                .admissionYear(2025)
+                .graduationYearExpected(2029)
+                .totalAdvisoryPoints(100)
+                .currentCgpa(null)
                 .build();
 
         profile = studentProfileRepository.save(profile);

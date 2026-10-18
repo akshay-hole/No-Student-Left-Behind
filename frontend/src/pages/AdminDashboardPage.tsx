@@ -3,69 +3,114 @@ import {
   GraduationCap, 
   Users, 
   Terminal, 
-  CheckCircle2 
+  CheckCircle2,
+  Building2,
+  UserCheck
 } from 'lucide-react';
-import { ADMIN_DATA, type AdminUserRecord } from '../services/mockAdminData';
+import { useAuth } from '../context/AuthContext';
+import { type AdminDashboardData, type AdminUserRecord } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
 import { UserManagementTable } from '../components/admin/UserManagementTable';
 import { AddFacultyModal } from '../components/admin/AddFacultyModal';
 import { AdminAddStudentModal } from '../components/admin/AdminAddStudentModal';
 import { DeactivateAccountModal } from '../components/admin/DeactivateAccountModal';
 import { AuditLogDrawer } from '../components/admin/AuditLogDrawer';
+import { CreateDepartmentModal, type DepartmentRecord } from '../components/admin/CreateDepartmentModal';
+import { DepartmentManagementTable } from '../components/admin/DepartmentManagementTable';
 
 export const AdminDashboardPage: React.FC = () => {
-  const [data, setData] = useState(ADMIN_DATA);
+  const { user } = useAuth();
+  const [data, setData] = useState<AdminDashboardData>(() => ({
+    institutionalStats: {
+      totalStudents: 0,
+      activeFaculty: 0,
+      systemHealthPercent: 99.8,
+      deactivatedAccounts: 0,
+      totalDepartments: 0,
+      totalCourses: 24,
+      diagnosticCompletionRate: 94.6
+    },
+    users: [],
+    auditLogs: []
+  }));
+  const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
+  const [adminViewTab, setAdminViewTab] = useState<'users' | 'departments'>('users');
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
+  const [isCreateDeptOpen, setIsCreateDeptOpen] = useState(false);
   const [userToDeactivate, setUserToDeactivate] = useState<AdminUserRecord | null>(null);
   const [isAuditDrawerOpen, setIsAuditDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    let isMounted = true;
-    const fetchAdminLive = async () => {
-      try {
-        const [dashRes, usersRes] = await Promise.all([
-          fetch('/api/v1/admin/dashboard'),
-          fetch('/api/v1/admin/users')
-        ]);
+  const fetchAdminLive = async () => {
+    try {
+      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+      const authHeaders: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
-        if (!isMounted) return;
+      const [dashRes, usersRes, deptsRes] = await Promise.all([
+        fetch('/api/v1/admin/dashboard', { headers: authHeaders }),
+        fetch('/api/v1/admin/users', { headers: authHeaders }),
+        fetch('/api/v1/departments', { headers: authHeaders })
+      ]);
 
-        if (dashRes.ok && usersRes.ok) {
-          const dashStats = await dashRes.json();
-          const usersList: any[] = await usersRes.json();
+      if (dashRes.ok && usersRes.ok) {
+        const dashStats = await dashRes.json();
+        const usersList: any[] = await usersRes.json();
 
-          const mappedUsers: AdminUserRecord[] = usersList.map((u) => ({
-            id: String(u.id),
-            name: u.name,
-            email: u.email,
-            role: (u.role === 'Admin' || u.role === 'Faculty' ? u.role : 'Student') as 'Student' | 'Faculty' | 'Admin',
-            department: u.department || 'Computer Engineering',
-            identifier: u.identifier || 'ADM-001',
-            status: (u.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
-            registeredDate: u.registeredDate || 'Today'
-          }));
+        const mappedUsers: AdminUserRecord[] = usersList.map((u) => ({
+          id: String(u.id),
+          name: u.name,
+          email: u.email,
+          role: (u.role === 'Admin' || u.role === 'Faculty' ? u.role : 'Student') as 'Student' | 'Faculty' | 'Admin',
+          department: u.department || 'Computer Engineering',
+          identifier: u.identifier || 'ADM-001',
+          status: (u.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
+          registeredDate: u.registeredDate || 'Today'
+        }));
 
-          setData((prev) => ({
-            ...prev,
-            institutionalStats: {
-              ...prev.institutionalStats,
-              totalStudents: dashStats.totalStudents,
-              activeFaculty: dashStats.activeFaculty,
-              systemHealthPercent: dashStats.systemHealthPercentage ?? 99.8,
-              deactivatedAccounts: dashStats.deactivatedAccounts
-            },
-            users: mappedUsers
-          }));
-        }
-      } catch (err) {
-        console.warn('Could not load live admin statistics, using fallback mock data:', err);
+        const liveAuditLogs = usersList.slice(0, 10).map((u) => ({
+          id: `audit_${u.id}`,
+          timestamp: u.registeredDate || 'Today',
+          action: 'USER_CREATED' as const,
+          performedBy: 'admin',
+          targetResource: `${u.role}: ${u.name} (${u.identifier})`,
+          ipAddress: '192.168.1.1',
+          details: `Account provisioned with ${u.department} institutional privileges.`,
+          severity: 'Info' as const
+        }));
+
+        setData((prev) => ({
+          ...prev,
+          institutionalStats: {
+            ...prev.institutionalStats,
+            totalStudents: dashStats.totalStudents,
+            activeFaculty: dashStats.activeFaculty,
+            systemHealthPercent: dashStats.systemHealthPercentage ?? 99.8,
+            deactivatedAccounts: dashStats.deactivatedAccounts
+          },
+          users: mappedUsers,
+          auditLogs: liveAuditLogs
+        }));
       }
-    };
 
+      if (deptsRes.ok) {
+        const deptsList: DepartmentRecord[] = await deptsRes.json();
+        setDepartments(deptsList);
+        setData((prev) => ({
+          ...prev,
+          institutionalStats: {
+            ...prev.institutionalStats,
+            totalDepartments: deptsList.length
+          }
+        }));
+      }
+    } catch (err) {
+      console.warn('Could not load live admin statistics:', err);
+    }
+  };
+
+  useEffect(() => {
     fetchAdminLive();
-    return () => { isMounted = false; };
   }, []);
 
   const showToast = (msg: string) => {
@@ -95,6 +140,7 @@ export const AdminDashboardPage: React.FC = () => {
         ...prev.auditLogs
       ]
     }));
+    fetchAdminLive();
     showToast(`Faculty member ${newFaculty.name} registered successfully.`);
   };
 
@@ -111,7 +157,7 @@ export const AdminDashboardPage: React.FC = () => {
           id: `aud_${Date.now()}`,
           timestamp: 'Just now',
           action: 'USER_CREATED',
-          performedBy: 'Dr. Sunita Rao (ADM-0001)',
+          performedBy: user?.name ? `${user.name} (${user.rollOrEmpId || 'ADMIN'})` : 'Dr. Sunita Rao (ADM-0001)',
           targetResource: `Student: ${newStudent.name} (${newStudent.identifier})`,
           ipAddress: '192.168.1.10',
           details: `Enrolled new student into ${newStudent.department}.`,
@@ -120,6 +166,7 @@ export const AdminDashboardPage: React.FC = () => {
         ...prev.auditLogs
       ]
     }));
+    fetchAdminLive();
     showToast(`Student ${newStudent.name} (${newStudent.identifier}) enrolled successfully.`);
   };
 
@@ -214,6 +261,32 @@ export const AdminDashboardPage: React.FC = () => {
     showToast(`Account for ${user.name} has been restored to Active.`);
   };
 
+  const handleDepartmentCreated = (newDept: DepartmentRecord) => {
+    setDepartments((prev) => [newDept, ...prev]);
+    setData((prev) => ({
+      ...prev,
+      institutionalStats: {
+        ...prev.institutionalStats,
+        totalDepartments: prev.institutionalStats.totalDepartments + 1
+      },
+      auditLogs: [
+        {
+          id: `aud_${Date.now()}`,
+          timestamp: 'Just now',
+          action: 'DEPARTMENT_CREATED' as any,
+          performedBy: 'Dr. Sunita Rao (ADM-0001)',
+          targetResource: `Department: ${newDept.name} (${newDept.code})`,
+          ipAddress: '192.168.1.10',
+          details: `Provisioned new engineering department with intake capacity ${newDept.intakeCapacity || 120}.`,
+          severity: 'Info'
+        },
+        ...prev.auditLogs
+      ]
+    }));
+    fetchAdminLive();
+    showToast(`Department ${newDept.name} (${newDept.code}) created successfully.`);
+  };
+
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8 font-sans">
       {/* Toast Notification */}
@@ -232,10 +305,10 @@ export const AdminDashboardPage: React.FC = () => {
             Institutional Administration & Oversight Console
           </div>
           <h1 className="text-xl md:text-2xl font-bold text-[#1E1F20] font-heading tracking-tight">
-            Office of Academic Affairs Console
+            {user?.name ? `${user.name} · Institutional Administration` : 'Office of Academic Affairs Console'}
           </h1>
           <p className="text-xs text-[#737775] mt-0.5">
-            Governing 1,420 Students and 78 Faculty Accounts across 6 Departments
+            Governing {data.institutionalStats.totalStudents} Students and {data.institutionalStats.activeFaculty} Faculty Accounts across {departments.length} Departments
           </p>
         </div>
 
@@ -248,6 +321,15 @@ export const AdminDashboardPage: React.FC = () => {
           >
             <Terminal className="w-3.5 h-3.5 text-jit-red" />
             <span>Audit Trail</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setIsCreateDeptOpen(true)}
+            className="bg-white hover:bg-[#F7F7F4] text-[#1E1F20] border border-[#E2E2DE] text-xs font-semibold px-3.5 py-2 rounded-xl flex items-center gap-1.5 shadow-2xs transition-colors cursor-pointer"
+          >
+            <Building2 className="w-3.5 h-3.5 text-jit-red" />
+            <span>+ Add Department</span>
           </button>
 
           <button
@@ -279,17 +361,67 @@ export const AdminDashboardPage: React.FC = () => {
         diagnosticCompletionRate={data.institutionalStats.diagnosticCompletionRate}
       />
 
-      {/* Master User Lifecycle Table */}
-      <div>
-        <UserManagementTable
-          users={data.users}
-          onInitiateDeactivation={(user) => setUserToDeactivate(user)}
-          onRestoreUser={handleRestoreUser}
-          onEditUser={(user) => showToast(`Opening edit modal for ${user.name}`)}
-        />
+      {/* Admin View Navigation Tabs */}
+      <div className="flex items-center gap-2 border-b border-[#E2E2DE] pb-2">
+        <button
+          type="button"
+          onClick={() => setAdminViewTab('users')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            adminViewTab === 'users'
+              ? 'bg-[#1E1F20] text-white shadow-xs'
+              : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+          }`}
+        >
+          <UserCheck className="w-3.5 h-3.5" />
+          <span>User Registry</span>
+          <span className={`text-[10px] px-2 py-0.5 rounded-full ${adminViewTab === 'users' ? 'bg-white/20 text-white' : 'bg-[#E5E5E2] text-[#454746]'}`}>
+            {data.users.length}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setAdminViewTab('departments')}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            adminViewTab === 'departments'
+              ? 'bg-[#1E1F20] text-white shadow-xs'
+              : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+          }`}
+        >
+          <Building2 className="w-3.5 h-3.5" />
+          <span>Academic Departments</span>
+          <span className={`text-[10px] px-2 py-0.5 rounded-full ${adminViewTab === 'departments' ? 'bg-white/20 text-white' : 'bg-[#E5E5E2] text-[#454746]'}`}>
+            {departments.length}
+          </span>
+        </button>
       </div>
 
+      {/* Main Content View */}
+      {adminViewTab === 'users' ? (
+        <div>
+          <UserManagementTable
+            users={data.users}
+            onInitiateDeactivation={(user) => setUserToDeactivate(user)}
+            onRestoreUser={handleRestoreUser}
+            onEditUser={(user) => showToast(`Opening edit modal for ${user.name}`)}
+          />
+        </div>
+      ) : (
+        <div>
+          <DepartmentManagementTable
+            departments={departments}
+            onCreateDepartmentClick={() => setIsCreateDeptOpen(true)}
+          />
+        </div>
+      )}
+
       {/* Modals & Drawers */}
+      <CreateDepartmentModal
+        isOpen={isCreateDeptOpen}
+        onClose={() => setIsCreateDeptOpen(false)}
+        onDepartmentCreated={handleDepartmentCreated}
+      />
+
       <AddFacultyModal
         isOpen={isAddFacultyOpen}
         onClose={() => setIsAddFacultyOpen(false)}

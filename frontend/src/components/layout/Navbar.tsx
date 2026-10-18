@@ -6,11 +6,7 @@ import {
   Menu, 
   X, 
   CheckCircle2, 
-  LogOut, 
-  GraduationCap, 
-  Users, 
-  ShieldCheck, 
-  ArrowLeftRight 
+  LogOut 
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { OptionBDashboardData } from '../../services/mockOptionBData';
@@ -32,10 +28,9 @@ export const Navbar: React.FC<NavbarProps> = ({
   onSearchChange,
   onNavigateLogin
 }) => {
-  const { user, logout, switchRole } = useAuth();
+  const { user, logout } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [showRoleSwitcher, setShowRoleSwitcher] = useState(false);
 
   const currentRole = user?.role || 'STUDENT';
 
@@ -87,85 +82,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           </div>
         </div>
 
-        {/* Right: Quick Role Switcher, Alerts & Profile */}
+        {/* Right: Alerts & Profile */}
         <div className="flex items-center gap-2 md:gap-3 relative">
-          
-          {/* Quick Demo Role Switcher Badge / Button */}
-          <div className="relative hidden sm:block">
-            <button
-              onClick={() => setShowRoleSwitcher(!showRoleSwitcher)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white border border-[#E2E2DE] hover:border-jit-red text-xs font-semibold text-[#1E1F20] shadow-xs transition-all cursor-pointer"
-              title="Quickly switch role to test dashboards"
-            >
-              <ArrowLeftRight className="w-3.5 h-3.5 text-jit-red" />
-              <span className="text-[11px] text-[#737775]">Role:</span>
-              <span className="text-jit-red">{currentRole}</span>
-              <ChevronDown className="w-3 h-3 text-[#737775]" />
-            </button>
-
-            {/* Role Switcher Dropdown */}
-            {showRoleSwitcher && (
-              <div className="absolute right-0 mt-2 w-56 bg-white rounded-xl shadow-lg border border-[#E2E2DE] p-2 z-50 animate-in fade-in slide-in-from-top-2">
-                <div className="text-[10px] font-bold text-[#737775] uppercase px-2 py-1 tracking-wider border-b border-[#E2E2DE] mb-1">
-                  Switch Active Role:
-                </div>
-                
-                <button
-                  onClick={() => {
-                    switchRole('STUDENT');
-                    setShowRoleSwitcher(false);
-                  }}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer ${
-                    currentRole === 'STUDENT'
-                      ? 'bg-jit-red-light text-jit-red font-semibold'
-                      : 'hover:bg-[#F7F7F4] text-[#454746]'
-                  }`}
-                >
-                  <GraduationCap className="w-4 h-4 text-jit-red" />
-                  <div>
-                    <div>Student Dashboard</div>
-                    <div className="text-[10px] text-[#737775]">Ananya (TE Comp)</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    switchRole('FACULTY');
-                    setShowRoleSwitcher(false);
-                  }}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer ${
-                    currentRole === 'FACULTY'
-                      ? 'bg-academic-green-light text-academic-green-dark font-semibold'
-                      : 'hover:bg-[#F7F7F4] text-[#454746]'
-                  }`}
-                >
-                  <Users className="w-4 h-4 text-academic-green-dark" />
-                  <div>
-                    <div>Faculty Dashboard</div>
-                    <div className="text-[10px] text-[#737775]">Prof. Rajiv Mehta</div>
-                  </div>
-                </button>
-
-                <button
-                  onClick={() => {
-                    switchRole('ADMIN');
-                    setShowRoleSwitcher(false);
-                  }}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs font-medium flex items-center gap-2 transition-colors cursor-pointer ${
-                    currentRole === 'ADMIN'
-                      ? 'bg-[#E5E5E2] text-[#1E1F20] font-semibold'
-                      : 'hover:bg-[#F7F7F4] text-[#454746]'
-                  }`}
-                >
-                  <ShieldCheck className="w-4 h-4 text-[#1E1F20]" />
-                  <div>
-                    <div>Admin Dashboard</div>
-                    <div className="text-[10px] text-[#737775]">Dr. Sunita Rao</div>
-                  </div>
-                </button>
-              </div>
-            )}
-          </div>
 
           {/* Notification Button */}
           <div className="relative">
@@ -275,36 +193,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     <span className="font-semibold text-[#1E1F20]">{user?.titleOrYear || data.student.year}</span>
                   </div>
                   
-                  {/* Switch Role items for mobile */}
-                  <div className="sm:hidden border-t border-[#E2E2DE] pt-1">
-                    <button
-                      onClick={() => {
-                        switchRole('STUDENT');
-                        setShowUserMenu(false);
-                      }}
-                      className="w-full text-left px-2 py-1 text-xs text-jit-red"
-                    >
-                      Switch to Student View
-                    </button>
-                    <button
-                      onClick={() => {
-                        switchRole('FACULTY');
-                        setShowUserMenu(false);
-                      }}
-                      className="w-full text-left px-2 py-1 text-xs text-academic-green-dark"
-                    >
-                      Switch to Faculty View
-                    </button>
-                    <button
-                      onClick={() => {
-                        switchRole('ADMIN');
-                        setShowUserMenu(false);
-                      }}
-                      className="w-full text-left px-2 py-1 text-xs text-[#1E1F20]"
-                    >
-                      Switch to Admin View
-                    </button>
-                  </div>
+
 
                   <div className="border-t border-[#E2E2DE] pt-1.5">
                     <button

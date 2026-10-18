@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { X, Users, CheckCircle2 } from 'lucide-react';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 
@@ -17,11 +17,32 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [department, setDepartment] = useState('Computer Engineering');
+  const [availableDepts, setAvailableDepts] = useState<{ id: number; name: string; code: string }[]>([
+    { id: 1, name: 'Computer Engineering', code: 'COMP' },
+    { id: 2, name: 'Information Technology', code: 'IT' },
+    { id: 3, name: 'Artificial Intelligence & Data Science', code: 'AIDS' },
+    { id: 4, name: 'Electronics & Telecommunication', code: 'ENTC' },
+    { id: 5, name: 'Mechanical Engineering', code: 'MECH' }
+  ]);
   const [designation, setDesignation] = useState('Associate Professor & Class Advisor');
   const [password, setPassword] = useState('password123');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [isSuccess, setIsSuccess] = useState(false);
+
+  useEffect(() => {
+    fetch('/api/v1/departments')
+      .then((r) => r.json())
+      .then((data) => {
+        if (Array.isArray(data) && data.length > 0) {
+          setAvailableDepts(data);
+          if (!data.some((d) => d.name === department)) {
+            setDepartment(data[0].name);
+          }
+        }
+      })
+      .catch((err) => console.warn('Could not fetch live departments:', err));
+  }, []);
 
   if (!isOpen) return null;
 
@@ -226,11 +247,11 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
                   onChange={(e) => setDepartment(e.target.value)}
                   className="w-full bg-[#F7F7F4] border border-[#E2E2DE] rounded-lg px-3 py-2 text-xs text-[#1E1F20]"
                 >
-                  <option value="Computer Engineering">Computer Engineering</option>
-                  <option value="Information Technology">Information Technology</option>
-                  <option value="Mechanical Engineering">Mechanical Engineering</option>
-                  <option value="Electronics & Telecommunication">Electronics & Telecom</option>
-                  <option value="Civil Engineering">Civil Engineering</option>
+                  {availableDepts.map((d) => (
+                    <option key={d.id} value={d.name}>
+                      {d.name} ({d.code})
+                    </option>
+                  ))}
                 </select>
               </div>
 

@@ -81,6 +81,7 @@ public class SecurityConfig {
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers("/api/v1/public/**").permitAll()
+                .requestMatchers("/error").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers("/actuator/**").permitAll()
                 // Allow read-only exploration and demo endpoints to run smoothly for frontend demo
@@ -91,6 +92,7 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.PATCH, "/api/v1/tasks/**").permitAll() // allow task toggles in demo
                 .requestMatchers("/api/v1/admin/**").permitAll()
                 .requestMatchers("/api/v1/faculty/**").permitAll()
+                .requestMatchers("/api/v1/departments/**").permitAll()
                 .anyRequest().authenticated()
             );
 
