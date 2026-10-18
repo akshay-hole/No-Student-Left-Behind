@@ -9,6 +9,9 @@ import { AdminDashboardPage } from '../pages/AdminDashboardPage';
 import { LoginPage } from '../pages/LoginPage';
 import { DiagnosticsView } from '../components/views/DiagnosticsView';
 import { FacultyDiagnosticsView } from '../components/faculty/FacultyDiagnosticsView';
+import { FacultyInterventionsView } from '../components/faculty/FacultyInterventionsView';
+import { FacultyGradesView } from '../components/faculty/FacultyGradesView';
+import { FacultyLongitudinalView } from '../components/faculty/FacultyLongitudinalView';
 import { TasksView } from '../components/views/TasksView';
 import { ProgressView } from '../components/views/ProgressView';
 import { ReassessmentView } from '../components/views/ReassessmentView';
@@ -67,13 +70,21 @@ export const DashboardLayout: React.FC = () => {
   const renderActiveView = () => {
     // 1. If active role is FACULTY
     if (user.role === 'FACULTY') {
-      if (currentTab === 'faculty-students') {
-        return <FacultyDashboardPage searchQuery={searchQuery} />;
+      switch (currentTab) {
+        case 'faculty-overview':
+        case 'faculty-students':
+          return <FacultyDashboardPage searchQuery={searchQuery} />;
+        case 'diagnostics':
+          return <FacultyDiagnosticsView />;
+        case 'faculty-interventions':
+          return <FacultyInterventionsView />;
+        case 'faculty-grades':
+          return <FacultyGradesView />;
+        case 'academic-history':
+          return <FacultyLongitudinalView />;
+        default:
+          return <FacultyDashboardPage searchQuery={searchQuery} />;
       }
-      if (currentTab === 'diagnostics') {
-        return <FacultyDiagnosticsView />;
-      }
-      return <FacultyDashboardPage searchQuery={searchQuery} />;
     }
 
     // 2. If active role is ADMIN
