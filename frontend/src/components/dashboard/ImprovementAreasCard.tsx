@@ -5,11 +5,13 @@ import type { OptionBDashboardData } from '../../services/mockOptionBData';
 interface ImprovementAreasCardProps {
   data: OptionBDashboardData;
   onOpenAnalysisModal?: () => void;
+  onLaunchDrill?: (item: any) => void;
 }
 
 export const ImprovementAreasCard: React.FC<ImprovementAreasCardProps> = ({
   data,
-  onOpenAnalysisModal
+  onOpenAnalysisModal,
+  onLaunchDrill
 }) => {
   const [activeTab, setActiveTab] = useState<'improvement' | 'recent' | 'recommendations'>('improvement');
 
@@ -97,6 +99,19 @@ export const ImprovementAreasCard: React.FC<ImprovementAreasCardProps> = ({
                       style={{ width: `${item.percentage}%` }}
                     />
                   </div>
+
+                  <div className="ml-7.5 flex items-center justify-between text-[11px] text-[#737775] mt-1 max-w-[calc(100%-30px)]">
+                    <span className="truncate max-w-[65%]">
+                      {item.rootCause || 'Diagnostic weakness flagged from evaluation'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onLaunchDrill && onLaunchDrill(item)}
+                      className="text-jit-red font-bold hover:underline shrink-0 cursor-pointer"
+                    >
+                      Take Remedial Drill →
+                    </button>
+                  </div>
                 </div>
               ))
             )}
@@ -148,7 +163,13 @@ export const ImprovementAreasCard: React.FC<ImprovementAreasCardProps> = ({
                   <p className="text-[11px] text-[#454746]">{rec.description}</p>
                   <div className="mt-1 flex items-center justify-between text-[10px] text-[#737775]">
                     <span className="bg-[#E5E5E2] px-1.5 py-0.5 rounded">{rec.type}</span>
-                    <span className="text-jit-red font-medium hover:underline cursor-pointer">Launch drill</span>
+                    <button 
+                      type="button" 
+                      onClick={() => onLaunchDrill && onLaunchDrill({ name: rec.title, percentage: 40 })} 
+                      className="text-jit-red font-medium hover:underline cursor-pointer"
+                    >
+                      Launch drill
+                    </button>
                   </div>
                 </div>
               ))

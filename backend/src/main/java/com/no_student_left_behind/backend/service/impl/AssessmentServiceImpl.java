@@ -26,6 +26,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final AssignedMicroTaskRepository taskRepository;
     private final ReassessmentRecordRepository reassessmentRepository;
     private final AdvisoryPointsLedgerRepository pointsLedgerRepository;
+    private final SyllabusTopicRepository syllabusTopicRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -125,8 +126,18 @@ public class AssessmentServiceImpl implements AssessmentService {
         double delta = postScore - preScore;
         int pointsEarned = delta > 0 ? (int) Math.round(delta * 1.5) : 10;
 
+        SyllabusTopic topic = null;
+        if (topicId != null) {
+            topic = syllabusTopicRepository.findById(topicId).orElse(null);
+        }
+        if (topic == null) {
+            topic = syllabusTopicRepository.findAll().stream().findFirst().orElse(null);
+        }
+
         ReassessmentRecord record = ReassessmentRecord.builder()
                 .studentProfile(profile)
+                .topic(topic)
+                .subject(topic != null ? topic.getSubject() : null)
                 .preScore(preScore)
                 .postScore(postScore)
                 .deltaImprovement(delta)
@@ -155,6 +166,33 @@ public class AssessmentServiceImpl implements AssessmentService {
                 .build();
         pointsLedgerRepository.save(ledger);
 
+        // Resolve weak topic and mark assigned task completed if postScore >= 65%
+        boolean isMastered = postScore >= 65.0;
+        if (topicId != null) {
+            weakTopicRepository.findByStudentProfileId(profile.getId()).stream()
+                    .filter(wt -> wt.getTopic() != null && wt.getTopic().getId().equals(topicId))
+                    .findFirst()
+                    .ifPresent(wt -> {
+                        wt.setMasteryScore(postScore);
+                        if (isMastered) {
+                            wt.setIsResolved(true);
+                        }
+                        weakTopicRepository.save(wt);
+                        log.info("Updated StudentWeakTopic ID {} for student {} to mastery {}% (resolved: {})",
+                                wt.getId(), profile.getRollNumber(), postScore, isMastered);
+                    });
+
+            if (isMastered) {
+                taskRepository.findByStudentProfileIdOrderByDueDateAsc(profile.getId()).stream()
+                        .filter(t -> t.getTopic() != null && t.getTopic().getId().equals(topicId))
+                        .forEach(t -> {
+                            t.setStatus("COMPLETED");
+                            taskRepository.save(t);
+                            log.info("Marked micro task '{}' as COMPLETED for student {}", t.getTitle(), profile.getRollNumber());
+                        });
+            }
+        }
+
         Map<String, Object> res = new HashMap<>();
         res.put("preScore", preScore);
         res.put("postScore", postScore);
@@ -162,6 +200,106 @@ public class AssessmentServiceImpl implements AssessmentService {
         res.put("pointsEarned", pointsEarned);
         res.put("newTotalPoints", newBalance);
         res.put("outcome", record.getOutcome());
+        res.put("isMastered", isMastered);
         return res;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getRemedialQuestionsForTopic(Long topicId, String topicTitle) {
+        List<DiagnosticQuestion> questions = topicId != null ? questionRepository.findByTopicId(topicId) : List.of();
+        if (!questions.isEmpty()) {
+            return questions.stream().map(q -> {
+                Map<String, Object> m = new HashMap<>();
+                m.put("id", q.getId());
+                m.put("question", q.getQuestionText());
+                m.put("options", List.of(q.getOptionA(), q.getOptionB(), q.getOptionC(), q.getOptionD()));
+                int correctIdx = 0;
+                if ("B".equalsIgnoreCase(q.getCorrectOption())) correctIdx = 1;
+                else if ("C".equalsIgnoreCase(q.getCorrectOption())) correctIdx = 2;
+                else if ("D".equalsIgnoreCase(q.getCorrectOption())) correctIdx = 3;
+                m.put("correctIndex", correctIdx);
+                m.put("explanation", q.getExplanation());
+                m.put("difficulty", q.getDifficultyLevel());
+                return m;
+            }).collect(java.util.stream.Collectors.toList());
+        }
+
+        // Dynamic domain diagnostic questions for real engineering units
+        String title = topicTitle != null ? topicTitle.toLowerCase() : "";
+        if (title.contains("virtual memory") || title.contains("paging")) {
+            return List.of(
+                Map.of(
+                    "id", 101,
+                    "question", "What causes thrashing in virtual memory systems?",
+                    "options", List.of("Frequent context switches", "A process spending more time paging than executing instructions", "Excessive deadlocks", "Unused swap space"),
+                    "correctIndex", 1,
+                    "explanation", "Thrashing happens when the working set of pages cannot fit into physical memory, causing a flood of page faults."
+                ),
+                Map.of(
+                    "id", 102,
+                    "question", "Which page replacement algorithm is immune to Belady's Anomaly?",
+                    "options", List.of("FIFO", "Second Chance Clock", "LRU (Least Recently Used)", "Random Replacement"),
+                    "correctIndex", 2,
+                    "explanation", "Stack algorithms like LRU and Optimal never increase page faults when physical page frames are added."
+                ),
+                Map.of(
+                    "id", 103,
+                    "question", "If a logical address uses a 12-bit offset, what is the page size?",
+                    "options", List.of("1 KB", "2 KB", "4 KB (2^12 bytes)", "8 KB"),
+                    "correctIndex", 2,
+                    "explanation", "An offset of 12 bits addresses 2^12 = 4096 bytes (4 KB) per page."
+                )
+            );
+        } else if (title.contains("normalization") || title.contains("bcnf") || title.contains("dependency")) {
+            return List.of(
+                Map.of(
+                    "id", 201,
+                    "question", "Which normal form strictly eliminates transitive functional dependencies?",
+                    "options", List.of("1NF", "2NF", "3NF", "BCNF"),
+                    "correctIndex", 2,
+                    "explanation", "3NF requires a relation to be in 2NF and no non-prime attribute to be transitively dependent on any candidate key."
+                ),
+                Map.of(
+                    "id", 202,
+                    "question", "In BCNF, for any non-trivial functional dependency X -> Y, what must X strictly be?",
+                    "options", List.of("A prime attribute", "A superkey", "A candidate key attribute", "Foreign key"),
+                    "correctIndex", 1,
+                    "explanation", "BCNF is stronger than 3NF: the determinant X must strictly be a superkey of the relation."
+                ),
+                Map.of(
+                    "id", 203,
+                    "question", "What is the primary trade-off when decomposing a table into BCNF instead of 3NF?",
+                    "options", List.of("Loss of atomicity", "Loss of dependency preservation", "Loss of lossless join property", "Increased disk space"),
+                    "correctIndex", 1,
+                    "explanation", "BCNF guarantees no redundancy from FDs, but does not guarantee preservation of all functional dependencies."
+                )
+            );
+        } else {
+            // General Algorithm / Topic default questions
+            return List.of(
+                Map.of(
+                    "id", 301,
+                    "question", "What is the primary condition for applying Dynamic Programming?",
+                    "options", List.of("Greedy choice and linear time", "Optimal substructure and overlapping subproblems", "Divide and conquer with independent subproblems", "Constant auxiliary memory"),
+                    "correctIndex", 1,
+                    "explanation", "Dynamic programming solves problems by caching solutions to overlapping subproblems exhibiting optimal substructure."
+                ),
+                Map.of(
+                    "id", 302,
+                    "question", "What is the worst-case lookup time in an unbalanced Binary Search Tree?",
+                    "options", List.of("O(1)", "O(log n)", "O(n)", "O(n log n)"),
+                    "correctIndex", 2,
+                    "explanation", "When a BST degenerates into a linked list, worst-case search complexity degrades to O(n)."
+                ),
+                Map.of(
+                    "id", 303,
+                    "question", "Which tree rotation balances an AVL node with Left-Right imbalance?",
+                    "options", List.of("Single Left Rotation", "Single Right Rotation", "Left Rotation on child followed by Right Rotation on node", "Double Left Rotation"),
+                    "correctIndex", 2,
+                    "explanation", "LR imbalance requires a left rotation on the left child, followed by a right rotation on the parent."
+                )
+            );
+        }
     }
 }

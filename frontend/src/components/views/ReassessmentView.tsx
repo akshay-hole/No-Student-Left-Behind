@@ -1,8 +1,16 @@
 import React, { useState } from 'react';
 import { RotateCw, Award, CheckCircle2, Play } from 'lucide-react';
+import { RemedialQuizModal } from '../student/RemedialQuizModal';
 
 export const ReassessmentView: React.FC = () => {
   const [retestTaken, setRetestTaken] = useState(false);
+  const [isQuizModalOpen, setIsQuizModalOpen] = useState(false);
+  const [pointsTotal, setPointsTotal] = useState(485);
+
+  const handleMasteryResolved = (_newScore: number, pointsAwarded: number) => {
+    setRetestTaken(true);
+    setPointsTotal(prev => prev + pointsAwarded);
+  };
 
   return (
     <div className="space-y-5 animate-in fade-in">
@@ -53,7 +61,7 @@ export const ReassessmentView: React.FC = () => {
           <div className="pt-2 border-t border-[#F0F0EC] flex justify-end">
             {!retestTaken ? (
               <button
-                onClick={() => setRetestTaken(true)}
+                onClick={() => setIsQuizModalOpen(true)}
                 className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-jit-red hover:bg-jit-red-hover rounded-lg transition-colors cursor-pointer"
               >
                 <Play className="w-3.5 h-3.5" />
@@ -79,7 +87,7 @@ export const ReassessmentView: React.FC = () => {
 
           <div className="text-center py-3 bg-[#F7F7F4] rounded-xl border border-[#EAEAE6]">
             <div className="text-3xl font-black text-[#1E1F20] font-heading">
-              {retestTaken ? 535 : 485} <span className="text-sm font-medium text-[#737775]">/ 600</span>
+              {pointsTotal} <span className="text-sm font-medium text-[#737775]">/ 600</span>
             </div>
             <p className="text-xs text-academic-green-dark font-semibold mt-1">
               Tier: Advanced Academic Progress
@@ -91,6 +99,18 @@ export const ReassessmentView: React.FC = () => {
           </p>
         </div>
       </div>
+
+      {isQuizModalOpen && (
+        <RemedialQuizModal
+          isOpen={isQuizModalOpen}
+          onClose={() => setIsQuizModalOpen(false)}
+          topicId={1}
+          topicTitle="OSI Model & Transport Layer Flow Control"
+          subjectName="Computer Networks"
+          currentMasteryPercent={42}
+          onMasteryResolved={handleMasteryResolved}
+        />
+      )}
     </div>
   );
 };

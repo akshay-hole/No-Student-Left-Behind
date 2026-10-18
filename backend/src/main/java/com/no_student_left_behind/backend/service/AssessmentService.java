@@ -11,4 +11,5 @@ public interface AssessmentService {
     List<DiagnosticQuestion> getQuizQuestions(Long quizId);
     Map<String, Object> submitDiagnosticQuiz(Long quizId, Long studentProfileId, Map<Long, String> answers);
     Map<String, Object> submitReassessment(Long studentProfileId, Long topicId, Double preScore, Double postScore);
+    List<Map<String, Object>> getRemedialQuestionsForTopic(Long topicId, String topicTitle);
 }

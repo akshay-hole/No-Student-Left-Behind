@@ -9,4 +9,5 @@ import java.util.List;
 @Repository
 public interface DiagnosticQuestionRepository extends JpaRepository<DiagnosticQuestion, Long> {
     List<DiagnosticQuestion> findByQuizId(Long quizId);
+    List<DiagnosticQuestion> findByTopicId(Long topicId);
 }

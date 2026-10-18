@@ -9,6 +9,8 @@ import { UpcomingTasksCard } from '../components/dashboard/UpcomingTasksCard';
 import { LearningOpportunitiesCard } from '../components/dashboard/LearningOpportunitiesCard';
 import { DetailedAnalysisModal } from '../components/dashboard/DetailedAnalysisModal';
 import { OpportunityModal } from '../components/dashboard/OpportunityModal';
+import { RemedialQuizModal } from '../components/student/RemedialQuizModal';
+import { AlertTriangle, Sparkles, CheckCircle2 } from 'lucide-react';
 
 interface DashboardPageProps {
   searchQuery: string;
@@ -37,6 +39,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
   }));
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null);
+  const [activeRemedialQuiz, setActiveRemedialQuiz] = useState<{
+    topicId?: number;
+    topicTitle: string;
+    subjectName: string;
+    currentMasteryPercent: number;
+  } | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   useEffect(() => {
     // Fetch live dashboard metrics from Spring Boot backend if available
@@ -186,12 +195,82 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
       )
     : data.learningOpportunities;
 
+  const urgentWeakTopic = data.improvementAreas.find((item) => item.percentage < 65);
+
+  const handleMasteryResolved = (newScore: number, pointsAwarded: number) => {
+    setToastMessage(`🎉 Concept Gap Resolved! Evaluated at ${newScore}% (+${pointsAwarded} Advisory Points credited).`);
+    setData((prev) => ({
+      ...prev,
+      metrics: {
+        ...prev.metrics,
+        topicsMastered: prev.metrics.topicsMastered + 1,
+        pendingTasksCount: Math.max(0, prev.metrics.pendingTasksCount - 1),
+        overallProgressPercent: Math.min(100, prev.metrics.overallProgressPercent + 10),
+      },
+      improvementAreas: prev.improvementAreas.map((item) =>
+        activeRemedialQuiz && item.name.toLowerCase().includes(activeRemedialQuiz.topicTitle.toLowerCase())
+          ? { ...item, percentage: newScore, rootCause: 'Concept gap resolved via diagnostic re-assessment drill.' }
+          : item
+      ),
+      upcomingTasks: prev.upcomingTasks.map((t) =>
+        activeRemedialQuiz && t.task.toLowerCase().includes(activeRemedialQuiz.topicTitle.toLowerCase())
+          ? { ...t, status: 'Completed' }
+          : t
+      )
+    }));
+    setTimeout(() => setToastMessage(null), 4500);
+  };
+
   return (
-    <div className="space-y-4 max-w-7xl mx-auto pb-8">
+    <div className="space-y-4 max-w-7xl mx-auto pb-8 font-sans">
+      {/* Toast Notification */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
+          <CheckCircle2 className="w-4 h-4 text-academic-green" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+
       <WelcomeHeader
         name={data.student.name.split(' ')[0]}
         dateStr={data.student.dateStr}
       />
+
+      {/* Prominent Remedial Action Alert Banner */}
+      {urgentWeakTopic && (
+        <div className="bg-gradient-to-r from-jit-red/10 via-amber-50/50 to-white border-2 border-jit-red/30 rounded-2xl p-4 md:p-5 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-2xs animate-in fade-in">
+          <div className="flex items-start gap-3.5">
+            <div className="w-10 h-10 rounded-xl bg-jit-red text-white flex items-center justify-center shrink-0 mt-0.5 shadow-xs">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div>
+              <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-jit-red text-white text-[10px] font-bold uppercase tracking-wider mb-1">
+                Faculty Evaluation Alert · Action Required
+              </div>
+              <h3 className="text-sm md:text-base font-bold text-[#1E1F20]">
+                Prerequisite Weakness Detected in {urgentWeakTopic.name} ({urgentWeakTopic.percentage}% Mastery)
+              </h3>
+              <p className="text-xs text-[#454746] mt-0.5 max-w-2xl leading-relaxed">
+                Your faculty instructor entered continuous evaluation marks. An automated 3-question remedial drill is assigned to help you resolve this conceptual bottleneck and earn +50 advisory points.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveRemedialQuiz({
+              topicId: typeof urgentWeakTopic.id === 'number' ? urgentWeakTopic.id : 1,
+              topicTitle: urgentWeakTopic.name,
+              subjectName: urgentWeakTopic.name.includes('-') ? urgentWeakTopic.name.split('-')[0].trim() : 'Core Engineering',
+              currentMasteryPercent: urgentWeakTopic.percentage
+            })}
+            className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-hover text-white text-xs font-bold transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer shrink-0"
+          >
+            <Sparkles className="w-4 h-4 text-jit-gold" />
+            <span>Take Remedial Drill Now</span>
+          </button>
+        </div>
+      )}
 
       <MetricCards
         subjectsCount={data.metrics.subjectsCount}
@@ -210,6 +289,12 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
           <ImprovementAreasCard
             data={data}
             onOpenAnalysisModal={() => setIsAnalysisModalOpen(true)}
+            onLaunchDrill={(item) => setActiveRemedialQuiz({
+              topicId: typeof item.id === 'number' ? item.id : 1,
+              topicTitle: item.name,
+              subjectName: item.name.includes('-') ? item.name.split('-')[0].trim() : 'Core Engineering',
+              currentMasteryPercent: item.percentage
+            })}
           />
         </div>
       </div>
@@ -243,6 +328,19 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
         onClose={() => setSelectedOpportunityId(null)}
         opportunities={data.learningOpportunities}
       />
+
+      {/* Remedial Quiz Modal */}
+      {activeRemedialQuiz && (
+        <RemedialQuizModal
+          isOpen={activeRemedialQuiz !== null}
+          onClose={() => setActiveRemedialQuiz(null)}
+          topicId={activeRemedialQuiz.topicId}
+          topicTitle={activeRemedialQuiz.topicTitle}
+          subjectName={activeRemedialQuiz.subjectName}
+          currentMasteryPercent={activeRemedialQuiz.currentMasteryPercent}
+          onMasteryResolved={handleMasteryResolved}
+        />
+      )}
     </div>
   );
 };

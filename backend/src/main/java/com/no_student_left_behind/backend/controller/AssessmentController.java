@@ -17,6 +17,7 @@ import java.util.Map;
 public class AssessmentController {
 
     private final AssessmentService assessmentService;
+    private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
 
     @GetMapping("/quizzes")
     public ResponseEntity<List<DiagnosticQuiz>> getQuizzes(@RequestParam(required = false) String yearCode) {
@@ -36,12 +37,28 @@ public class AssessmentController {
         return ResponseEntity.ok(assessmentService.submitDiagnosticQuiz(quizId, studentProfileId, answers));
     }
 
+    @GetMapping("/remedial-questions")
+    public ResponseEntity<List<Map<String, Object>>> getRemedialQuestions(
+            @RequestParam(required = false) Long topicId,
+            @RequestParam(required = false) String topicTitle) {
+        return ResponseEntity.ok(assessmentService.getRemedialQuestionsForTopic(topicId, topicTitle));
+    }
+
     @PostMapping("/reassess")
     public ResponseEntity<Map<String, Object>> submitReassessment(
-            @RequestParam(defaultValue = "1") Long studentProfileId,
+            @RequestParam(required = false) Long studentProfileId,
             @RequestParam(defaultValue = "1") Long topicId,
             @RequestParam Double preScore,
-            @RequestParam Double postScore) {
-        return ResponseEntity.ok(assessmentService.submitReassessment(studentProfileId, topicId, preScore, postScore));
+            @RequestParam Double postScore,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails) {
+        Long targetId = studentProfileId;
+        if (targetId == null && userDetails != null) {
+            targetId = studentProfileRepository.findByUserUsername(userDetails.getUsername())
+                    .map(com.no_student_left_behind.backend.entity.StudentProfile::getId)
+                    .orElse(1L);
+        } else if (targetId == null) {
+            targetId = 1L;
+        }
+        return ResponseEntity.ok(assessmentService.submitReassessment(targetId, topicId, preScore, postScore));
     }
 }
