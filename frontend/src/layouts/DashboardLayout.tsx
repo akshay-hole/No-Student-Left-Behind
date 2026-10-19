@@ -114,7 +114,7 @@ export const DashboardLayout: React.FC = () => {
       case 'career-guidance':
         return <CareerGuidanceView />;
       case 'academic-history':
-        return <AcademicHistoryView />;
+        return <AcademicHistoryView onNavigateTab={(t) => setCurrentTab(t)} />;
       default:
         return <DashboardPage searchQuery={searchQuery} />;
     }

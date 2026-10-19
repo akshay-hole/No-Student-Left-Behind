@@ -27,12 +27,16 @@ interface GradeRow {
   percent: number;
   grade: string;
   isAtRisk: boolean;
+  weakTopicAlert?: string | null;
 }
 
 export const FacultyGradesView: React.FC = () => {
   const [subjects, setSubjects] = useState<AssignedSubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [gradeRows, setGradeRows] = useState<GradeRow[]>([]);
+  const [classAverage, setClassAverage] = useState<number>(74.4);
+  const [atRiskCount, setAtRiskCount] = useState<number>(1);
+  const [isLoadingGrades, setIsLoadingGrades] = useState<boolean>(false);
   const [isMarksModalOpen, setIsMarksModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
@@ -40,6 +44,46 @@ export const FacultyGradesView: React.FC = () => {
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
+  };
+
+  const fetchGradeSheet = async (subjectId: number) => {
+    setIsLoadingGrades(true);
+    try {
+      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+      const res = await fetch(`/api/v1/faculty/grade-sheet/${subjectId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {}
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.rows && data.rows.length > 0) {
+          const mapped: GradeRow[] = data.rows.map((r: any) => ({
+            studentId: r.studentProfileId,
+            rollNumber: r.rollNumber,
+            name: r.name,
+            division: r.division || 'Div A',
+            unitTest1: r.unitTest1 ?? 0,
+            inSem: r.inSem ?? 0,
+            unitTest2: r.unitTest2 ?? 0,
+            termWork: r.termWork ?? 0,
+            prelim: r.prelim ?? 0,
+            totalScore: r.totalScore ?? 0,
+            maxTotal: r.maxTotal ?? 185,
+            percent: r.percentage ?? 0,
+            grade: r.grade || 'F',
+            isAtRisk: !!r.isAtRisk,
+            weakTopicAlert: r.weakTopicAlert
+          }));
+          setGradeRows(mapped);
+          if (data.classAverage != null) setClassAverage(data.classAverage);
+          if (data.atRiskCount != null) setAtRiskCount(data.atRiskCount);
+          setIsLoadingGrades(false);
+          return;
+        }
+      }
+    } catch (err) {
+      console.warn('Could not load live grade sheet:', err);
+    }
+    setIsLoadingGrades(false);
   };
 
   const fetchSubjects = async () => {
@@ -53,6 +97,7 @@ export const FacultyGradesView: React.FC = () => {
         setSubjects(list);
         if (list.length > 0) {
           setSelectedSubjectId(list[0].subjectId);
+          fetchGradeSheet(list[0].subjectId);
         }
       }
     } catch (err) {
@@ -64,61 +109,10 @@ export const FacultyGradesView: React.FC = () => {
     fetchSubjects();
   }, []);
 
-  // Compute or load grade sheet for selected subject
   useEffect(() => {
-    // Generate realistic default/loaded grade rows
-    const defaultData: GradeRow[] = [
-      {
-        studentId: 1,
-        rollNumber: '2023-COMP-001',
-        name: 'Rohit Sharma',
-        division: 'Div A',
-        unitTest1: 14,
-        inSem: 15,
-        unitTest2: 12,
-        termWork: 18,
-        prelim: 38,
-        totalScore: 97,
-        maxTotal: 185,
-        percent: 52.4,
-        grade: 'C',
-        isAtRisk: true
-      },
-      {
-        studentId: 2,
-        rollNumber: '2023-COMP-002',
-        name: 'Ananya Joshi',
-        division: 'Div A',
-        unitTest1: 28,
-        inSem: 29,
-        unitTest2: 27,
-        termWork: 24,
-        prelim: 66,
-        totalScore: 174,
-        maxTotal: 185,
-        percent: 94.0,
-        grade: 'O',
-        isAtRisk: false
-      },
-      {
-        studentId: 3,
-        rollNumber: '2023-COMP-005',
-        name: 'Vikram Malhotra',
-        division: 'Div A',
-        unitTest1: 22,
-        inSem: 24,
-        unitTest2: 21,
-        termWork: 21,
-        prelim: 54,
-        totalScore: 142,
-        maxTotal: 185,
-        percent: 76.8,
-        grade: 'A',
-        isAtRisk: false
-      }
-    ];
-
-    setGradeRows(defaultData);
+    if (selectedSubjectId) {
+      fetchGradeSheet(selectedSubjectId);
+    }
   }, [selectedSubjectId]);
 
   const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || {
@@ -256,7 +250,7 @@ export const FacultyGradesView: React.FC = () => {
             Class Average CIE
           </span>
           <div className="text-2xl font-bold text-academic-green-dark font-heading mt-1">
-            74.4%
+            {classAverage}%
           </div>
           <span className="text-[11px] text-[#737775]">Above university qualifying mark</span>
         </div>
@@ -266,7 +260,7 @@ export const FacultyGradesView: React.FC = () => {
             Internal Backlog Risk
           </span>
           <div className="text-2xl font-bold text-jit-red font-heading mt-1">
-            1 Student
+            {atRiskCount} {atRiskCount === 1 ? 'Student' : 'Students'}
           </div>
           <span className="text-[11px] text-jit-red font-semibold">&lt; 50% continuous marks</span>
         </div>
@@ -282,6 +276,11 @@ export const FacultyGradesView: React.FC = () => {
             <span className="text-xs bg-[#E5E5E2] text-[#454746] font-medium px-2 py-0.5 rounded">
               {filteredRows.length} Students
             </span>
+            {isLoadingGrades && (
+              <span className="text-[11px] text-[#737775] animate-pulse">
+                Syncing ledger...
+              </span>
+            )}
           </div>
 
           <div className="relative w-full sm:w-64">
@@ -320,7 +319,17 @@ export const FacultyGradesView: React.FC = () => {
                     {row.rollNumber}
                   </td>
                   <td className="p-3.5 font-semibold text-[#1E1F20]">
-                    {row.name}
+                    <div className="flex items-center gap-1.5">
+                      <span>{row.name}</span>
+                      {row.weakTopicAlert && (
+                        <span 
+                          title={row.weakTopicAlert} 
+                          className="px-1.5 py-0.5 rounded text-[10px] bg-amber-50 text-amber-700 border border-amber-200 shrink-0 font-medium cursor-help"
+                        >
+                          Gap Flagged
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className={`p-3.5 text-center font-bold ${row.unitTest1 < 15 ? 'text-jit-red bg-jit-red-light/30' : 'text-[#1E1F20]'}`}>
                     {row.unitTest1} / 30
@@ -387,6 +396,9 @@ export const FacultyGradesView: React.FC = () => {
           onClose={() => setIsMarksModalOpen(false)}
           onMarksSubmitted={(msg) => {
             showToast(msg);
+            if (selectedSubjectId) {
+              fetchGradeSheet(selectedSubjectId);
+            }
             fetchSubjects();
           }}
         />

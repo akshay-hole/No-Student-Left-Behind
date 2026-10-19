@@ -69,4 +69,11 @@ public class FacultyController {
         String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
         return ResponseEntity.ok(teachingAllocationService.recordExamMarks(request, username));
     }
+
+    @GetMapping("/grade-sheet/{subjectId}")
+    public ResponseEntity<com.no_student_left_behind.backend.dto.CourseGradeSheetDto> getGradeSheet(
+            @PathVariable Long subjectId
+    ) {
+        return ResponseEntity.ok(teachingAllocationService.getCourseGradeSheet(subjectId));
+    }
 }
