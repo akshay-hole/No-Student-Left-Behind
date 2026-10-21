@@ -19,6 +19,16 @@ public class AdminController {
 
     private final AdminService adminService;
     private final DepartmentService departmentService;
+    private final com.no_student_left_behind.backend.service.DataInitializerService dataInitializerService;
+
+    @PostMapping("/reset-and-seed")
+    public ResponseEntity<Map<String, Object>> resetAndSeedAllData() {
+        dataInitializerService.resetAndSeedAllData();
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Database successfully wiped and reseeded with 100 users (1 Admin, 10 Faculties, 89 Students) across 5 departments."
+        ));
+    }
 
     @GetMapping("/departments")
     public ResponseEntity<List<DepartmentResponse>> getDepartments() {
