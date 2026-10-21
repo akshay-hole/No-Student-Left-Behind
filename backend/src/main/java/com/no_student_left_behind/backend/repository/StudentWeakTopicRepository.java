@@ -13,5 +13,5 @@ public interface StudentWeakTopicRepository extends JpaRepository<StudentWeakTop
     List<StudentWeakTopic> findByStudentProfileIdAndIsResolvedFalse(Long studentProfileId);
     long countByStudentProfileIdAndIsResolvedFalse(Long studentProfileId);
     List<StudentWeakTopic> findByStudentProfileIdAndSeverity(Long studentProfileId, String severity);
-    Optional<StudentWeakTopic> findByStudentProfileIdAndTopicId(Long studentProfileId, Long topicId);
+    List<StudentWeakTopic> findByStudentProfileIdAndTopicId(Long studentProfileId, Long topicId);
 }

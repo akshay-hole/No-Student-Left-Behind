@@ -157,13 +157,23 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             double obtained = Math.min(Math.max(0.0, entry.getObtainedMarks()), max);
             double percentage = Math.round(((obtained / max) * 100.0) * 10.0) / 10.0;
 
-            ExamAssessmentScore score = examAssessmentScoreRepository
-                    .findByStudentProfileIdAndSubjectIdAndExamType(student.getId(), subject.getId(), request.getExamType())
-                    .orElse(ExamAssessmentScore.builder()
-                            .studentProfile(student)
-                            .subject(subject)
-                            .examType(request.getExamType())
-                            .build());
+            List<ExamAssessmentScore> existingScores = examAssessmentScoreRepository
+                    .findByStudentProfileIdAndSubjectIdAndExamType(student.getId(), subject.getId(), request.getExamType());
+
+            ExamAssessmentScore score;
+            if (existingScores.isEmpty()) {
+                score = ExamAssessmentScore.builder()
+                        .studentProfile(student)
+                        .subject(subject)
+                        .examType(request.getExamType())
+                        .build();
+            } else {
+                score = existingScores.get(0);
+                // Clean up any duplicate records from past runs
+                for (int i = 1; i < existingScores.size(); i++) {
+                    examAssessmentScoreRepository.delete(existingScores.get(i));
+                }
+            }
 
             score.setTopic(topic);
             score.setEvaluator(evaluator);
@@ -185,13 +195,22 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 String rootCause = String.format("Scored %.1f%% (%s) in %s on unit '%s'",
                         percentage, obtained + "/" + max, request.getExamType(), topic.getTitle());
 
-                StudentWeakTopic weakTopic = studentWeakTopicRepository
-                        .findByStudentProfileIdAndTopicId(student.getId(), topic.getId())
-                        .orElse(StudentWeakTopic.builder()
-                                .studentProfile(student)
-                                .subject(subject)
-                                .topic(topic)
-                                .build());
+                List<StudentWeakTopic> existingWeak = studentWeakTopicRepository
+                        .findByStudentProfileIdAndTopicId(student.getId(), topic.getId());
+
+                StudentWeakTopic weakTopic;
+                if (existingWeak.isEmpty()) {
+                    weakTopic = StudentWeakTopic.builder()
+                            .studentProfile(student)
+                            .subject(subject)
+                            .topic(topic)
+                            .build();
+                } else {
+                    weakTopic = existingWeak.get(0);
+                    for (int i = 1; i < existingWeak.size(); i++) {
+                        studentWeakTopicRepository.delete(existingWeak.get(i));
+                    }
+                }
 
                 weakTopic.setMasteryScore(percentage);
                 weakTopic.setSeverity(severity);
@@ -220,12 +239,13 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                         student.getRollNumber(), topic.getTitle(), percentage);
             } else if (percentage >= 60.0) {
                 // If previously weak on this topic and now scored >= 60%, mark resolved!
-                studentWeakTopicRepository.findByStudentProfileIdAndTopicId(student.getId(), topic.getId())
-                        .ifPresent(wt -> {
-                            wt.setIsResolved(true);
-                            wt.setMasteryScore(percentage);
-                            studentWeakTopicRepository.save(wt);
-                        });
+                List<StudentWeakTopic> existingWeak = studentWeakTopicRepository
+                        .findByStudentProfileIdAndTopicId(student.getId(), topic.getId());
+                for (StudentWeakTopic wt : existingWeak) {
+                    wt.setIsResolved(true);
+                    wt.setMasteryScore(percentage);
+                    studentWeakTopicRepository.save(wt);
+                }
             }
         }
 

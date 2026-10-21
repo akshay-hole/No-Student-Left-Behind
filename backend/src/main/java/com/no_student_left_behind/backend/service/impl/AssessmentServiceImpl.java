@@ -69,9 +69,10 @@ public class AssessmentServiceImpl implements AssessmentService {
                             ? "Diagnosed root gap: " + prereq.getTopicName() + " (prerequisite)"
                             : "Identified conceptual gap in " + topic.getTopicName();
 
-                    StudentWeakTopic weakTopic = weakTopicRepository
-                            .findByStudentProfileIdAndTopicId(profile.getId(), topic.getId())
-                            .orElse(StudentWeakTopic.builder()
+                    List<StudentWeakTopic> existingWeak = weakTopicRepository
+                            .findByStudentProfileIdAndTopicId(profile.getId(), topic.getId());
+                    StudentWeakTopic weakTopic = existingWeak.isEmpty()
+                            ? StudentWeakTopic.builder()
                                     .studentProfile(profile)
                                     .topic(topic)
                                     .subject(quiz.getSubject())
@@ -80,7 +81,8 @@ public class AssessmentServiceImpl implements AssessmentService {
                                     .rootCauseSummary(rootCause)
                                     .isResolved(false)
                                     .identifiedDate(LocalDate.now())
-                                    .build());
+                                    .build()
+                            : existingWeak.get(0);
 
                     weakTopicRepository.save(weakTopic);
 
