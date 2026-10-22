@@ -322,7 +322,7 @@ CREATE TABLE career_guidance_records (
     four_year_strengths_summary TEXT NOT NULL,
     persistent_gaps_summary TEXT NOT NULL,
     skill_gap_analysis_json JSONB NOT NULL,     -- JSON structure detailing required vs current competencies
-    model_version VARCHAR(50) NOT NULL          -- e.g. 'GEMINI-2.0-FLASH-V1' or 'DETERMINISTIC-V1'
+    model_version VARCHAR(50) NOT NULL          -- e.g. 'LLM-SERVICE-V1' or 'DETERMINISTIC-V1'
 );
 ```
 

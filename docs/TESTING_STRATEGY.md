@@ -58,10 +58,10 @@
 
 ### 2.4 AI Resilience, PII Sanitization & Deterministic Fallback Tests
 * **TC-AI-01 (PII Leakage Prevention):**
-  - *Action:* Trigger diagnostic AI micro-task generation. Capture outbound HTTP payload sent by `GeminiAIService`.
+  - *Action:* Trigger diagnostic AI micro-task generation. Capture outbound HTTP payload sent by backend AI client service.
   - *Expected Outcome:* Payload contains zero student names, email addresses, phone numbers, or institutional roll numbers. Only anonymized course code and topic mastery percentages are present.
-* **TC-AI-02 (Gemini Outage Fallback):**
-  - *Action:* Simulate external Gemini API returning HTTP 500 or timing out after 5 seconds.
+* **TC-AI-02 (External AI Outage Fallback):**
+  - *Action:* Simulate external AI / LLM API returning HTTP 500 or timing out after 5 seconds.
   - *Expected Outcome:* Backend circuit breaker trips; system immediately serves verified deterministic curriculum micro-task from PostgreSQL template without throwing a 500 error to the frontend.
 
 ### 2.5 Frontend Dashboard & Responsive UX Tests

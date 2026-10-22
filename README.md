@@ -6,7 +6,7 @@
 [![Tailwind CSS](https://img.shields.io/badge/Styling-Tailwind%20CSS%20(Option%20B)-38B2AC?logo=tailwindcss&logoColor=white)](#design-system)
 [![Java 21](https://img.shields.io/badge/Backend-Java%2021%20%7C%20Spring%20Boot%203.x-007396?logo=openjdk&logoColor=white)](#backend-stack)
 [![PostgreSQL](https://img.shields.io/badge/Database-PostgreSQL%2016%20%7C%20Flyway-336791?logo=postgresql&logoColor=white)](#database--infrastructure)
-[![Google Gemini](https://img.shields.io/badge/AI%20Engine-Google%20Gemini%20API-4285F4?logo=google&logoColor=white)](#ai-integration--safety)
+[![AI Engine](https://img.shields.io/badge/AI%20Engine-Pluggable%20LLM%20API-4285F4)](#ai-integration--safety)
 
 ---
 
@@ -100,16 +100,16 @@ The application implements a decoupled 5-layer enterprise architecture:
 +---------------------------------+-----------------------------------------------------+
 |  Layer 3: Backend Core Services │ Java 21 · Spring Boot 3.x · Spring Security · JPA   |
 +---------------------------------+-----------------------------------------------------+
-|  Layer 4: AI Services           │ Google Gemini API · PII Sanitizer · Fail-Safe Engine |
+|  Layer 4: AI Services           │ Pluggable LLM API · PII Sanitizer · Fail-Safe Engine|
 +---------------------------------+-----------------------------------------------------+
 |  Layer 5: Database Persistence  │ PostgreSQL 16 · Flyway Migrations · Soft Deactivation|
 +---------------------------------------------------------------------------------------+
 ```
 
 ### AI Safety & Privacy Guardrails:
-1. **Backend Secret Management:** Google Gemini API keys are hosted strictly on the backend and are never sent to client bundles.
+1. **Backend Secret Management:** AI / LLM API keys are hosted strictly on the backend and are never sent to client bundles.
 2. **PII Sanitization:** All student names, emails, and roll numbers are stripped before dispatching prompts to LLMs; prompts contain only curriculum codes and numeric mastery scores.
-3. **Deterministic Fallbacks:** If the Gemini API experiences network timeouts or rate limits, the system serves curriculum-approved templates from PostgreSQL.
+3. **Deterministic Fallbacks:** If the external AI API experiences network timeouts or rate limits, the system serves curriculum-approved templates from PostgreSQL.
 
 ---
 

@@ -4,12 +4,14 @@ import type { FacultyStudentItem } from '../../services/mockFacultyData';
 
 interface StudentDirectoryTableProps {
   students: FacultyStudentItem[];
+  selectedBatch?: string;
   onSelectStudent: (student: FacultyStudentItem) => void;
   onOpenAddStudent: () => void;
 }
 
 export const StudentDirectoryTable: React.FC<StudentDirectoryTableProps> = ({
   students,
+  selectedBatch,
   onSelectStudent,
   onOpenAddStudent
 }) => {
@@ -36,7 +38,7 @@ export const StudentDirectoryTable: React.FC<StudentDirectoryTableProps> = ({
             Authorized Student Directory
           </h3>
           <p className="text-[11px] text-[#737775]">
-            Class section roster: Division B ({students.length} Total Enrolled Mentees)
+            Class section roster: {selectedBatch || 'Current Cohort'} ({students.length} Total Enrolled Mentees)
           </p>
         </div>
 

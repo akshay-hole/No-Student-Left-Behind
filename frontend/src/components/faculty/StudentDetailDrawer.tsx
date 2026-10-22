@@ -5,12 +5,9 @@ import {
   History, 
   BookOpen, 
   CheckCircle2, 
-  Layers, 
-  GraduationCap, 
   FileSpreadsheet, 
   Zap, 
-  AlertCircle,
-  ExternalLink
+  AlertCircle
 } from 'lucide-react';
 import type { FacultyStudentItem } from '../../services/mockFacultyData';
 

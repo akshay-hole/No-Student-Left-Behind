@@ -7,23 +7,39 @@ interface UserManagementTableProps {
   onInitiateDeactivation: (user: AdminUserRecord) => void;
   onRestoreUser: (user: AdminUserRecord) => void;
   onEditUser: (user: AdminUserRecord) => void;
+  activeTab?: 'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE';
+  onTabChange?: (tab: 'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE') => void;
+  searchQuery?: string;
 }
 
 export const UserManagementTable: React.FC<UserManagementTableProps> = ({
   users,
   onInitiateDeactivation,
   onRestoreUser,
-  onEditUser
+  onEditUser,
+  activeTab: controlledActiveTab,
+  onTabChange,
+  searchQuery: externalSearchQuery
 }) => {
-  const [activeTab, setActiveTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE'>('ALL');
-  const [searchQuery, setSearchQuery] = useState('');
+  const [internalActiveTab, setInternalActiveTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE'>('ALL');
+  const [localSearchQuery, setLocalSearchQuery] = useState('');
   const [departmentFilter, setDepartmentFilter] = useState('ALL');
+
+  const activeTab = controlledActiveTab !== undefined ? controlledActiveTab : internalActiveTab;
+  const currentSearch = externalSearchQuery || localSearchQuery;
+
+  const handleTabClick = (tab: 'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE') => {
+    setInternalActiveTab(tab);
+    if (onTabChange) {
+      onTabChange(tab);
+    }
+  };
 
   const filtered = users.filter((u) => {
     const matchesSearch =
-      u.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.email.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      u.identifier.toLowerCase().includes(searchQuery.toLowerCase());
+      u.name.toLowerCase().includes(currentSearch.toLowerCase()) ||
+      u.email.toLowerCase().includes(currentSearch.toLowerCase()) ||
+      u.identifier.toLowerCase().includes(currentSearch.toLowerCase());
 
     const matchesDept = departmentFilter === 'ALL' || u.department.toLowerCase().includes(departmentFilter.toLowerCase());
 
@@ -58,8 +74,8 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
               <Search className="w-3.5 h-3.5 text-[#737775] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                value={localSearchQuery}
+                onChange={(e) => setLocalSearchQuery(e.target.value)}
                 placeholder="Search name, email, ID..."
                 className="w-full bg-white text-xs text-[#1E1F20] pl-8 pr-3 py-1.5 rounded-lg border border-[#E2E2DE] focus:border-jit-red focus:outline-none transition-all"
               />
@@ -84,7 +100,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
         <div className="flex items-center gap-2 border-t border-[#E2E2DE] pt-3 overflow-x-auto">
           <button
             type="button"
-            onClick={() => setActiveTab('ALL')}
+            onClick={() => handleTabClick('ALL')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
               activeTab === 'ALL'
                 ? 'bg-jit-red text-white shadow-xs'
@@ -96,7 +112,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
 
           <button
             type="button"
-            onClick={() => setActiveTab('STUDENT')}
+            onClick={() => handleTabClick('STUDENT')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
               activeTab === 'STUDENT'
                 ? 'bg-jit-red text-white shadow-xs'
@@ -109,7 +125,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
 
           <button
             type="button"
-            onClick={() => setActiveTab('FACULTY')}
+            onClick={() => handleTabClick('FACULTY')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
               activeTab === 'FACULTY'
                 ? 'bg-jit-red text-white shadow-xs'
@@ -122,7 +138,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
 
           <button
             type="button"
-            onClick={() => setActiveTab('INACTIVE')}
+            onClick={() => handleTabClick('INACTIVE')}
             className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
               activeTab === 'INACTIVE'
                 ? 'bg-jit-red text-white shadow-xs'

@@ -27,7 +27,7 @@ Per client mandate, the primary deliverable before deep backend business logic a
 | **Phase 3** | Backend Foundation & Authentication | Weeks 5 – 6 | Setup Spring Boot 3.x, Flyway, PostgreSQL, Spring Security, JWT, and RBAC infrastructure. | Secure authentication system, role-gated API endpoints, DB migrations baseline. |
 | **Phase 4** | User & Academic Management | Weeks 7 – 8 | Admin & Faculty CRUD for users, faculty student assignments, academic cohort tracking. | Full account management, student registration, soft deactivation, audit logging. |
 | **Phase 5** | Academic Progress & Diagnostic Engine | Weeks 9 – 10 | Topic-level diagnostic quiz engine, micro-task tracking, reassessment, advisory performance points. | End-to-end 6-step academic cycle working with deterministic business logic. |
-| **Phase 6** | AI Integration & Safety Services | Week 11 | Backend Google Gemini API integration for adaptive micro-tasks, diagnostic explanations, and career pathing. | Structured, validated AI recommendations with fail-safe deterministic fallbacks. |
+| **Phase 6** | AI Integration & Safety Services | Week 11 | Backend pluggable AI / LLM API integration for adaptive micro-tasks, diagnostic explanations, and career pathing. | Structured, validated AI recommendations with fail-safe deterministic fallbacks. |
 | **Phase 7** | System Testing, Hardening & Deployment | Week 12 | End-to-end role security testing, responsive polishing, load testing, Docker compose containerization. | Production-ready Docker bundle, comprehensive test suite pass, client sign-off. |
 
 ---
@@ -56,7 +56,7 @@ gantt
     Diagnostic & Microtask Engine :p5a, after p4b, 8d
     Advisory Points & Reassess    :p5b, after p5a, 6d
     section Phase 6: AI Engine
-    Gemini Backend Client & PII   :p6a, after p5b, 4d
+    AI Backend Client & PII       :p6a, after p5b, 4d
     Structured Prompts & Fallback :p6b, after p6a, 3d
     section Phase 7: Hardening
     E2E Testing & Security Audit  :p7a, after p6b, 4d
@@ -72,7 +72,7 @@ gantt
   * Role and permission matrix definition across Student, Faculty, and Admin.
   * Relational database ER modeling with PostgreSQL indexing and constraint definitions.
   * RESTful API contract specifications with role authorization and JSON payload schemas.
-  * Architectural decisions regarding Gemini AI integration, data sanitization, and deterministic fallbacks.
+  * Architectural decisions regarding pluggable AI integration, data sanitization, and deterministic fallbacks.
 * **Dependencies:** Source documents (`AI_Academic_Progress_Tracker.pdf` markdown extraction).
 * **Expected Deliverables:** 11 core `/docs` architectural documents, Mermaid workflow diagrams, and Flyway migration scripts outline.
 * **Estimated Duration:** 2 Weeks (80 Engineering Hours).
@@ -170,15 +170,15 @@ gantt
 ---
 
 ### Phase 6 — AI Integration & Safety Services (Week 11)
-* **Objective:** Integrate Google Gemini API securely through the Spring Boot backend to power adaptive learning tasks, explainable diagnostic insights, and career pathing.
+* **Objective:** Integrate pluggable Generative AI / LLM APIs securely through the Spring Boot backend to power adaptive learning tasks, explainable diagnostic insights, and career pathing.
 * **Features Included:**
-  * Gemini API client encapsulated inside `GeminiAIService` with backend-only secret management.
+  * AI API client encapsulated inside backend AI services with provider-agnostic interface and backend-only secret management.
   * PII Sanitization Layer: Student names, roll numbers, and contact details stripped; only anonymized performance vectors passed to LLM.
-  * Structured JSON output prompts utilizing Gemini JSON schema mode for:
+  * Structured JSON output prompts utilizing strict JSON schema mode for:
     1. Weak topic root-cause explanation.
     2. Adaptive micro-task generation matched to syllabus units.
     3. Final-year (BE) career trajectory suggestions based on 4-year longitudinal trends.
-  * Resilient Fallback Engine: Deterministic rule-based task templates if Gemini API encounters rate limits, timeouts, or network interruptions.
+  * Resilient Fallback Engine: Deterministic rule-based task templates if external AI API encounters rate limits, timeouts, or network interruptions.
 * **Dependencies:** Phase 5 Diagnostic & Academic Data.
 * **Expected Deliverables:** AI Service layer with circuit breaker, prompt templates, validation pipeline, and frontend AI guidance widgets.
 * **Estimated Duration:** 1 Week (40 Engineering Hours).
@@ -210,7 +210,7 @@ gantt
 | :--- | :--- | :--- |
 | **Lead Architect & PM** | Architecture, API contracts, security review, sprint planning, client alignment | 50% |
 | **Senior Frontend Engineer** | React, TypeScript, Tailwind, Recharts, design system fidelity, state management | 100% |
-| **Senior Backend Engineer** | Java 21, Spring Boot, Security, JPA, Flyway, PostgreSQL performance, Gemini integration | 100% |
+| **Senior Backend Engineer** | Java 21, Spring Boot, Security, JPA, Flyway, PostgreSQL performance, pluggable AI service integration | 100% |
 | **QA & DevOps Specialist** | Automated testing, Testcontainers, Docker Compose, CI verification, responsive validation | 50% |
 
 ---
@@ -221,5 +221,5 @@ Before proceeding between major development blocks, explicit approval gates must
 1. **Gate 1 (End of Week 2):** Architectural & Specification Approval (Plan, Schema, API, Design System).
 2. **Gate 2 (End of Week 4):** Milestone 1 Demo Approval (All 3 Dashboards demonstrated to Client).
 3. **Gate 3 (End of Week 8):** Core Platform Approval (Auth, Security, User & Academic Management).
-4. **Gate 4 (End of Week 11):** Learning Loop & AI Safety Approval (Diagnostics, Points, Gemini LLM).
+4. **Gate 4 (End of Week 11):** Learning Loop & AI Safety Approval (Diagnostics, Points, Pluggable AI / LLM Engine).
 5. **Gate 5 (End of Week 12):** Final Acceptance & Production Readiness Sign-off.

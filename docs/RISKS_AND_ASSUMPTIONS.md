@@ -44,11 +44,11 @@ Before Phase 3 backend implementation begins, the engineering team requests form
 
 ## 3. Engineering & Technical Assumptions
 
-1. **Hosting Environment:** Target deployment is Linux/Docker on institutional servers or managed cloud infrastructure (AWS/GCP/Azure) with outbound HTTPS access to Google Gemini APIs.
+1. **Hosting Environment:** Target deployment is Linux/Docker on institutional servers or managed cloud infrastructure (AWS/GCP/Azure) with outbound HTTPS access to external AI / LLM APIs.
 2. **Database Engine:** PostgreSQL 16 is selected for its robust JSONB support, relational integrity, and high-performance B-tree indexing across multi-year foreign keys.
 3. **Backend Stack:** Java 21 LTS with Spring Boot 3.x and Gradle; virtual threads enabled to handle concurrent student diagnostic traffic efficiently.
 4. **Frontend Architecture:** Single Page Application (SPA) built using React 18, TypeScript, and Vite, packaged behind Nginx for production delivery.
-5. **LLM Model Tier:** Google Gemini 1.5 Flash / 2.0 Flash is selected for its rapid inference latency (<1.5s) and cost-effective JSON schema output compliance.
+5. **LLM Model Tier:** Pluggable fast-inference LLM API (supporting JSON schema mode and rapid latency <1.5s) with configurable provider endpoints.
 
 ---
 
@@ -56,7 +56,7 @@ Before Phase 3 backend implementation begins, the engineering team requests form
 
 | Risk Description | Severity | Likelihood | Impact Area | Proactive Mitigation Strategy |
 | :--- | :---: | :---: | :--- | :--- |
-| **R-01: AI Latency & API Quota Exhaustion**<br/>External Gemini API experiences network latency, rate limiting (HTTP 429), or temporary outages during peak exam periods. | High | Medium | Micro-task generation & diagnostics | **Deterministic Fallback Engine:** Implement a backend circuit breaker. If Gemini fails or times out (>5s), serve pre-approved, syllabus-mapped micro-tasks stored directly in PostgreSQL. |
+| **R-01: AI Latency & API Quota Exhaustion**<br/>External AI API experiences network latency, rate limiting (HTTP 429), or temporary outages during peak exam periods. | High | Medium | Micro-task generation & diagnostics | **Deterministic Fallback Engine:** Implement a backend circuit breaker. If the external AI API fails or times out (>5s), serve pre-approved, syllabus-mapped micro-tasks stored directly in PostgreSQL. |
 | **R-02: Accidental Academic History Loss**<br/>Administrative user accidentally deletes a student, wiping 4 years of longitudinal diagnostics and audit history. | Critical | Low | Data integrity & compliance | **Soft Deactivation Protocol:** Hard SQL `DELETE` queries are strictly prohibited on user and academic entities. Accounts are soft-deactivated (`is_active = false`), preserving all records indefinitely. |
 | **R-03: Student PII Leakage to External AI**<br/>Personally identifiable information (names, emails, roll numbers) transmitted to third-party LLM providers. | High | Low | Privacy compliance (FERPA / DPDP) | **PII Sanitization Layer:** Backend sanitization strips all student identifiers before dispatching prompts; only anonymized curriculum codes and numerical mastery scores are transmitted. |
 | **R-04: Broken Object Level Authorization (BOLA)**<br/>Student manipulates REST API path variables (`/students/{id}/progress`) to inspect peer grades and diagnostic gaps. | Critical | Medium | Security & confidential records | **Defense-in-Depth Spring Security:** Enforce server-side checks comparing authenticated JWT claims directly with path variables (`#studentId == principal.studentId`). |

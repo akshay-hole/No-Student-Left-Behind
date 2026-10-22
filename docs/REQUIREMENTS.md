@@ -99,10 +99,10 @@ flowchart TD
 * **NFR-SEC-05 (Public Registration Protection):** Public self-registration endpoints shall strictly assign `ROLE_STUDENT`; administrative or faculty roles can never be self-assigned.
 
 ### 4.2 AI Safety, Ethics & Privacy
-* **NFR-AI-01 (API Key Isolation):** Google Gemini API keys shall reside exclusively in backend environment variables and shall never be exposed to frontend code or client networks.
-* **NFR-AI-02 (PII Sanitization):** Student Personally Identifiable Information (name, email, phone, college registration number) shall be stripped prior to transmitting prompt payloads to the Gemini API; prompts shall reference only anonymized academic vectors.
+* **NFR-AI-01 (API Key Isolation):** External AI / LLM API keys shall reside exclusively in backend environment variables and shall never be exposed to frontend code or client networks.
+* **NFR-AI-02 (PII Sanitization):** Student Personally Identifiable Information (name, email, phone, college registration number) shall be stripped prior to transmitting prompt payloads to any external AI API; prompts shall reference only anonymized academic vectors.
 * **NFR-AI-03 (Output Schema Enforcement):** All AI outputs shall be constrained and validated against strict backend JSON schemas before being persisted or displayed.
-* **NFR-AI-04 (Deterministic Fail-Safe):** If the Gemini API experiences network errors, rate limits, or schema validation failures, the system shall seamlessly fall back to deterministic, syllabus-based rules.
+* **NFR-AI-04 (Deterministic Fail-Safe):** If the external AI API experiences network errors, rate limits, or schema validation failures, the system shall seamlessly fall back to deterministic, syllabus-based rules.
 * **NFR-AI-05 (Advisory Labeling):** Every AI-generated prediction or career suggestion must be explicitly badged in the UI as "AI Advisory Guidance — Subject to Academic Advisor Discretion".
 
 ### 4.3 Performance & Scalability

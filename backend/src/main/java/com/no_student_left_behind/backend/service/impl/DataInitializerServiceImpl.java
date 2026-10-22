@@ -305,25 +305,76 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private void seedStudents(Role studentRole) {
         // 89 Students total + 10 Faculties + 1 Admin = 100 Users total!
         String[][] studentsData = {
-            // Computer Engineering (18 students: 4 FE, 4 SE, 5 TE, 5 BE)
-            {"aarav_p", "aarav.patel@jit.edu.in", "Aarav", "Patel", "25CS1001", "Computer Engineering", "FE", "1", "A", "100", "8.10"},
-            {"shreya_d", "shreya.deshmukh@jit.edu.in", "Shreya", "Deshmukh", "25CS1002", "Computer Engineering", "FE", "1", "A", "120", "7.40"},
-            {"rahul_k", "rahul.kulkarni@jit.edu.in", "Rahul", "Kulkarni", "25CS1003", "Computer Engineering", "FE", "2", "B", "110", "6.90"},
-            {"tanvi_m", "tanvi.more@jit.edu.in", "Tanvi", "More", "25CS1004", "Computer Engineering", "FE", "2", "B", "140", "8.80"},
-            {"rohit_v", "rohit.verma@jit.edu.in", "Rohit", "Verma", "24CS1005", "Computer Engineering", "SE", "3", "A", "280", "7.85"},
-            {"kunal_j", "kunal.joshi@jit.edu.in", "Kunal", "Joshi", "24CS1006", "Computer Engineering", "SE", "3", "A", "260", "8.15"},
-            {"riya_s", "riya.sen@jit.edu.in", "Riya", "Sen", "24CS1007", "Computer Engineering", "SE", "4", "B", "210", "6.20"},
-            {"varun_p", "varun.pillai@jit.edu.in", "Varun", "Pillai", "24CS1008", "Computer Engineering", "SE", "4", "B", "240", "7.50"},
-            {"ananya", "ananya.sharma@jit.edu.in", "Ananya", "Sharma", "23CS1009", "Computer Engineering", "TE", "5", "A", "680", "8.42"},
-            {"nikhil_b", "nikhil.bapat@jit.edu.in", "Nikhil", "Bapat", "23CS1010", "Computer Engineering", "TE", "5", "A", "540", "8.90"},
-            {"pooja_h", "pooja.hegde@jit.edu.in", "Pooja", "Hegde", "23CS1011", "Computer Engineering", "TE", "5", "A", "390", "7.10"},
-            {"siddharth_m", "siddharth.malhotra@jit.edu.in", "Siddharth", "Malhotra", "23CS1012", "Computer Engineering", "TE", "6", "B", "310", "6.45"},
-            {"meera_r", "meera.rao@jit.edu.in", "Meera", "Rao", "23CS1013", "Computer Engineering", "TE", "6", "B", "580", "8.30"},
-            {"gaurav_t", "gaurav.tiwari@jit.edu.in", "Gaurav", "Tiwari", "22CS1014", "Computer Engineering", "BE", "7", "A", "690", "8.75"},
-            {"anjali_n", "anjali.nair@jit.edu.in", "Anjali", "Nair", "22CS1015", "Computer Engineering", "BE", "7", "A", "620", "7.60"},
-            {"harsh_s", "harsh.shah@jit.edu.in", "Harsh", "Shah", "22CS1016", "Computer Engineering", "BE", "7", "A", "480", "6.10"},
-            {"kavya_g", "kavya.gupta@jit.edu.in", "Kavya", "Gupta", "22CS1017", "Computer Engineering", "BE", "8", "B", "750", "9.20"},
-            {"chirag_p", "chirag.patel@jit.edu.in", "Chirag", "Patel", "22CS1018", "Computer Engineering", "BE", "8", "B", "610", "7.80"},
+            // Computer Engineering - Comprehensive Cohorts across all Years and Divisions (Div A & Div B)
+            // FE Comp - Div A & Div B
+            {"aarav_p", "aarav.patel@jit.edu.in", "Aarav", "Patel", "25CS1001", "Computer Engineering", "FE", "1", "Div A", "100", "8.10"},
+            {"shreya_d", "shreya.deshmukh@jit.edu.in", "Shreya", "Deshmukh", "25CS1002", "Computer Engineering", "FE", "1", "Div A", "120", "7.40"},
+            {"atharva_k", "atharva.k@jit.edu.in", "Atharva", "Kulkarni", "25CS1005", "Computer Engineering", "FE", "1", "Div A", "90", "6.80"},
+            {"anvi_s", "anvi.s@jit.edu.in", "Anvi", "Sharma", "25CS1006", "Computer Engineering", "FE", "1", "Div A", "140", "8.90"},
+            {"rahul_k", "rahul.kulkarni@jit.edu.in", "Rahul", "Kulkarni", "25CS1003", "Computer Engineering", "FE", "2", "Div B", "110", "6.90"},
+            {"tanvi_m", "tanvi.more@jit.edu.in", "Tanvi", "More", "25CS1004", "Computer Engineering", "FE", "2", "Div B", "140", "8.80"},
+            {"ishan_g", "ishan.g@jit.edu.in", "Ishan", "Gore", "25CS1007", "Computer Engineering", "FE", "2", "Div B", "85", "6.30"},
+            {"samiksha_p", "samiksha.p@jit.edu.in", "Samiksha", "Patil", "25CS1008", "Computer Engineering", "FE", "2", "Div B", "130", "8.50"},
+
+            // SE Comp - Div A (8 students)
+            {"rohit_v", "rohit.verma@jit.edu.in", "Rohit", "Verma", "24CS1005", "Computer Engineering", "SE", "3", "Div A", "280", "7.85"},
+            {"kunal_j", "kunal.joshi@jit.edu.in", "Kunal", "Joshi", "24CS1006", "Computer Engineering", "SE", "3", "Div A", "260", "8.15"},
+            {"aakash_s", "aakash.shah@jit.edu.in", "Aakash", "Shah", "24CS1038", "Computer Engineering", "SE", "3", "Div A", "320", "8.70"},
+            {"diya_b", "diya.b@jit.edu.in", "Diya", "Bhatt", "24CS1039", "Computer Engineering", "SE", "3", "Div A", "190", "6.25"},
+            {"sameer_k", "sameer.kulkarni@jit.edu.in", "Sameer", "Kulkarni", "24CS1040", "Computer Engineering", "SE", "3", "Div A", "250", "7.30"},
+            {"natasha_r", "natasha.rao@jit.edu.in", "Natasha", "Rao", "24CS1041", "Computer Engineering", "SE", "3", "Div A", "270", "7.80"},
+            {"prathamesh_s", "prathamesh.s@jit.edu.in", "Prathamesh", "Sawant", "24CS1042", "Computer Engineering", "SE", "3", "Div A", "175", "5.90"},
+            {"ananya_d", "ananya.dixit@jit.edu.in", "Ananya", "Dixit", "24CS1043", "Computer Engineering", "SE", "3", "Div A", "310", "8.50"},
+
+            // SE Comp - Div B (8 students)
+            {"riya_s", "riya.sen@jit.edu.in", "Riya", "Sen", "24CS1007", "Computer Engineering", "SE", "4", "Div B", "210", "6.20"},
+            {"varun_p", "varun.pillai@jit.edu.in", "Varun", "Pillai", "24CS1008", "Computer Engineering", "SE", "4", "Div B", "240", "7.50"},
+            {"manasi_c", "manasi.chitale@jit.edu.in", "Manasi", "Chitale", "24CS1032", "Computer Engineering", "SE", "4", "Div B", "310", "8.40"},
+            {"tejas_g", "tejas.g@jit.edu.in", "Tejas", "Gokhale", "24CS1033", "Computer Engineering", "SE", "4", "Div B", "180", "5.85"},
+            {"vaishnavi_g", "vaishnavi.g@jit.edu.in", "Vaishnavi", "Gore", "24CS1034", "Computer Engineering", "SE", "4", "Div B", "260", "7.90"},
+            {"chinmay_k", "chinmay.k@jit.edu.in", "Chinmay", "Kulkarni", "24CS1035", "Computer Engineering", "SE", "4", "Div B", "290", "8.15"},
+            {"bhakti_d", "bhakti.d@jit.edu.in", "Bhakti", "Deshpande", "24CS1036", "Computer Engineering", "SE", "4", "Div B", "220", "6.70"},
+            {"kartik_n", "kartik.nadar@jit.edu.in", "Kartik", "Nadar", "24CS1037", "Computer Engineering", "SE", "4", "Div B", "275", "7.60"},
+
+            // TE Comp - Div A (8 students)
+            {"ananya", "ananya.sharma@jit.edu.in", "Ananya", "Sharma", "23CS1009", "Computer Engineering", "TE", "5", "Div A", "680", "8.42"},
+            {"nikhil_b", "nikhil.bapat@jit.edu.in", "Nikhil", "Bapat", "23CS1010", "Computer Engineering", "TE", "5", "Div A", "540", "8.90"},
+            {"pooja_h", "pooja.hegde@jit.edu.in", "Pooja", "Hegde", "23CS1011", "Computer Engineering", "TE", "5", "Div A", "390", "7.10"},
+            {"aditya_j", "aditya.joshi@jit.edu.in", "Aditya", "Joshi", "23CS1027", "Computer Engineering", "TE", "5", "Div A", "610", "8.15"},
+            {"ritu_k", "ritu.k@jit.edu.in", "Ritu", "Kothari", "23CS1028", "Computer Engineering", "TE", "5", "Div A", "470", "6.80"},
+            {"devendra_m", "devendra.more@jit.edu.in", "Devendra", "More", "23CS1029", "Computer Engineering", "TE", "5", "Div A", "340", "5.95"},
+            {"pallavi_s", "pallavi.s@jit.edu.in", "Pallavi", "Sarin", "23CS1030", "Computer Engineering", "TE", "5", "Div A", "740", "9.10"},
+            {"yashwant_p", "yashwant.p@jit.edu.in", "Yashwant", "Pawar", "23CS1031", "Computer Engineering", "TE", "5", "Div A", "560", "7.70"},
+
+            // TE Comp - Div B (8 students)
+            {"siddharth_m", "siddharth.malhotra@jit.edu.in", "Siddharth", "Malhotra", "23CS1012", "Computer Engineering", "TE", "5", "Div B", "310", "6.45"},
+            {"meera_r", "meera.rao@jit.edu.in", "Meera", "Rao", "23CS1013", "Computer Engineering", "TE", "5", "Div B", "580", "8.30"},
+            {"rohan_k", "rohan.kulkarni@jit.edu.in", "Rohan", "Kulkarni", "23CS1021", "Computer Engineering", "TE", "5", "Div B", "420", "6.10"},
+            {"tanmay_b", "tanmay.b@jit.edu.in", "Tanmay", "Bhat", "23CS1022", "Computer Engineering", "TE", "5", "Div B", "610", "7.90"},
+            {"snehal_p", "snehal.patil@jit.edu.in", "Snehal", "Patil", "23CS1023", "Computer Engineering", "TE", "5", "Div B", "720", "8.65"},
+            {"omkar_s", "omkar.shinde@jit.edu.in", "Omkar", "Shinde", "23CS1024", "Computer Engineering", "TE", "5", "Div B", "390", "6.35"},
+            {"shruti_k", "shruti.kadam@jit.edu.in", "Shruti", "Kadam", "23CS1025", "Computer Engineering", "TE", "5", "Div B", "530", "7.55"},
+            {"vikas_j", "vikas.jain@jit.edu.in", "Vikas", "Jain", "23CS1026", "Computer Engineering", "TE", "5", "Div B", "490", "7.20"},
+
+            // BE Comp - Div A (8 students)
+            {"gaurav_t", "gaurav.tiwari@jit.edu.in", "Gaurav", "Tiwari", "22CS1014", "Computer Engineering", "BE", "7", "Div A", "690", "8.75"},
+            {"anjali_n", "anjali.nair@jit.edu.in", "Anjali", "Nair", "22CS1015", "Computer Engineering", "BE", "7", "Div A", "620", "7.60"},
+            {"harsh_s", "harsh.shah@jit.edu.in", "Harsh", "Shah", "22CS1016", "Computer Engineering", "BE", "7", "Div A", "480", "6.10"},
+            {"saurabh_k", "saurabh.kadam@jit.edu.in", "Saurabh", "Kadam", "22CS1050", "Computer Engineering", "BE", "7", "Div A", "740", "9.05"},
+            {"shweta_k", "shweta.kulkarni@jit.edu.in", "Shweta", "Kulkarni", "22CS1051", "Computer Engineering", "BE", "7", "Div A", "590", "7.50"},
+            {"mayur_d", "mayur.dixit@jit.edu.in", "Mayur", "Dixit", "22CS1052", "Computer Engineering", "BE", "7", "Div A", "430", "5.95"},
+            {"kalyani_j", "kalyani.joshi@jit.edu.in", "Kalyani", "Joshi", "22CS1053", "Computer Engineering", "BE", "7", "Div A", "670", "8.40"},
+            {"abhishek_b", "abhishek.b@jit.edu.in", "Abhishek", "Bhosale", "22CS1054", "Computer Engineering", "BE", "7", "Div A", "520", "7.15"},
+
+            // BE Comp - Div B (8 students)
+            {"kavya_g", "kavya.gupta@jit.edu.in", "Kavya", "Gupta", "22CS1017", "Computer Engineering", "BE", "8", "Div B", "750", "9.20"},
+            {"chirag_p", "chirag.patel@jit.edu.in", "Chirag", "Patel", "22CS1018", "Computer Engineering", "BE", "8", "Div B", "610", "7.80"},
+            {"deepali_j", "deepali.j@jit.edu.in", "Deepali", "Jagtap", "22CS1044", "Computer Engineering", "BE", "8", "Div B", "580", "7.40"},
+            {"sumit_k", "sumit.kamble@jit.edu.in", "Sumit", "Kamble", "22CS1045", "Computer Engineering", "BE", "8", "Div B", "460", "6.30"},
+            {"priyanka_m", "priyanka.more@jit.edu.in", "Priyanka", "More", "22CS1046", "Computer Engineering", "BE", "8", "Div B", "710", "8.85"},
+            {"ashish_m", "ashish.mahajan@jit.edu.in", "Ashish", "Mahajan", "22CS1047", "Computer Engineering", "BE", "8", "Div B", "520", "6.95"},
+            {"sneha_d", "sneha.deshpande@jit.edu.in", "Sneha", "Deshpande", "22CS1048", "Computer Engineering", "BE", "8", "Div B", "640", "8.10"},
+            {"vinayak_t", "vinayak.tambat@jit.edu.in", "Vinayak", "Tambat", "22CS1049", "Computer Engineering", "BE", "8", "Div B", "490", "6.60"},
 
             // Information Technology (18 students: 4 FE, 4 SE, 5 TE, 5 BE)
             {"amit_c", "amit.chauhan@jit.edu.in", "Amit", "Chauhan", "25IT1001", "Information Technology", "FE", "1", "A", "105", "7.80"},
@@ -445,10 +496,13 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         Subject cyberSec = subjectRepository.findByCode("IT702").orElse(null);
         Subject autoRobots = subjectRepository.findByCode("RO701").orElse(null);
 
-        // 1. prof.kulkarni (COMP): SE Sem 3 (DSA) + TE Sem 5 (OS) + BE Sem 7 (Distributed Systems)
+        // 1. prof.kulkarni (COMP): SE Sem 3 (DSA) + TE Sem 5 (OS) + BE Sem 7 (Distributed Systems) across Div A and Div B
         if (dsa != null) assignFacultyToSubject("prof.kulkarni", dsa, "Div A", "AY 2025-2026");
+        if (dsa != null) assignFacultyToSubject("prof.kulkarni", dsa, "Div B", "AY 2025-2026");
         if (os != null) assignFacultyToSubject("prof.kulkarni", os, "Div A", "AY 2025-2026");
+        if (os != null) assignFacultyToSubject("prof.kulkarni", os, "Div B", "AY 2025-2026");
         if (distSys != null) assignFacultyToSubject("prof.kulkarni", distSys, "Div A", "AY 2025-2026");
+        if (distSys != null) assignFacultyToSubject("prof.kulkarni", distSys, "Div B", "AY 2025-2026");
 
         // 2. prof.mehta (COMP): FE Sem 1 (PPS Python) + SE Sem 4 (COA) + TE Sem 5 (DevOps)
         if (pps != null) assignFacultyToSubject("prof.mehta", pps, "Div A", "AY 2025-2026");

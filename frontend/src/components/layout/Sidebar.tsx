@@ -37,7 +37,9 @@ export type NavTab =
   | 'admin-overview'
   | 'admin-students'
   | 'admin-faculty'
-  | 'admin-audit';
+  | 'admin-departments'
+  | 'admin-audit'
+  | 'admin-settings';
 
 interface SidebarProps {
   currentTab: NavTab;
@@ -46,6 +48,8 @@ interface SidebarProps {
   onCloseMobile?: () => void;
   selectedYear: string;
   onYearChange: (year: string) => void;
+  selectedBatch?: string;
+  onBatchChange?: (batch: string) => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -54,7 +58,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   isOpen,
   onCloseMobile,
   selectedYear,
-  onYearChange
+  onYearChange,
+  selectedBatch,
+  onBatchChange
 }) => {
   const { user } = useAuth();
   const currentRole = user?.role || 'STUDENT';
@@ -84,9 +90,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'admin-overview' as NavTab, label: 'Institutional Console', icon: ShieldCheck },
     { id: 'admin-students' as NavTab, label: 'Student Management', icon: GraduationCap },
     { id: 'admin-faculty' as NavTab, label: 'Faculty Management', icon: Users },
-    { id: 'diagnostics' as NavTab, label: 'Syllabus & Taxonomy', icon: Layers },
+    { id: 'admin-departments' as NavTab, label: 'Syllabus & Taxonomy', icon: Layers },
     { id: 'admin-audit' as NavTab, label: 'Security & Audit Logs', icon: Terminal },
-    { id: 'academic-history' as NavTab, label: 'System Settings', icon: Settings },
+    { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
   ];
 
   const activeNavItems = 
@@ -106,11 +112,24 @@ export const Sidebar: React.FC<SidebarProps> = ({
     ? standardYears
     : [selectedYear, ...standardYears];
 
+  const deptCode = user?.department?.toLowerCase().includes('robot')
+    ? 'Robo'
+    : user?.department?.toLowerCase().includes('it') || user?.department?.toLowerCase().includes('information')
+    ? 'IT'
+    : user?.department?.toLowerCase().includes('ai')
+    ? 'AIDS'
+    : user?.department?.toLowerCase().includes('telecom') || user?.department?.toLowerCase().includes('entc')
+    ? 'ENTC'
+    : 'Comp';
+
   const facultyCohortOptions = [
-    'TE Comp - Div B',
-    'TE Comp - Div A',
-    'SE Comp - Div B',
-    'BE Comp - Div B'
+    `TE ${deptCode} - Div B`,
+    `TE ${deptCode} - Div A`,
+    `SE ${deptCode} - Div B`,
+    `SE ${deptCode} - Div A`,
+    `BE ${deptCode} - Div B`,
+    `BE ${deptCode} - Div A`,
+    'All Authorized Cohorts'
   ];
 
   const adminSessionOptions = [
@@ -199,7 +218,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 </select>
               ) : currentRole === 'FACULTY' ? (
                 <select
-                  defaultValue="TE Comp - Div B"
+                  value={selectedBatch || `TE ${deptCode} - Div B`}
+                  onChange={(e) => onBatchChange?.(e.target.value)}
                   className="w-full appearance-none bg-white border border-[#E2E2DE] hover:border-[#C8C8C4] rounded-lg px-3 py-2 text-xs font-medium text-[#1E1F20] focus:outline-none focus:ring-1 focus:ring-academic-green-dark cursor-pointer"
                 >
                   {facultyCohortOptions.map((opt) => (

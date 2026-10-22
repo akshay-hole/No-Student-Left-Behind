@@ -35,9 +35,9 @@ graph TD
         CAREER["Career Guidance Engine<br/>(4-Year Longitudinal Synthesizer)"]
     end
 
-    subgraph Layer4 ["Layer 4: AI Engine (Google Gemini 1.5 / 2.0 Integration)"]
+    subgraph Layer4 ["Layer 4: AI Engine (Pluggable Generative AI / LLM Engine)"]
         SAN["PII Sanitization & Anonymizer"]
-        GEMINI["Gemini Client Service<br/>(JSON Schema Structured Output)"]
+        AI_CLIENT["AI Client Service<br/>(JSON Schema Structured Output)"]
         FALLBACK["Deterministic Fallback Engine<br/>(Rule-Based Curricula Templates)"]
     end
 
@@ -64,8 +64,8 @@ graph TD
     TASK --> SAN
     CAREER --> SAN
 
-    SAN --> GEMINI
-    GEMINI -.->|Timeout / Error| FALLBACK
+    SAN --> AI_CLIENT
+    AI_CLIENT -.->|Timeout / Error| FALLBACK
 
     DIAG --> DB
     TASK --> DB
@@ -82,7 +82,7 @@ graph TD
     class U1,U2,U3 l1;
     class FE_Auth,FE_Student,FE_Faculty,FE_Admin l2;
     class SEC,DIAG,TASK,PTS,OPP,CAREER l3;
-    class SAN,GEMINI,FALLBACK l4;
+    class SAN,AI_CLIENT,FALLBACK l4;
     class DB l5;
 ```
 
@@ -113,8 +113,8 @@ graph TD
   5. `CareerGuidanceService`: Synthesizes 4-year academic strengths, recurring topic weaknesses, and domain aptitudes to generate career trajectories.
   6. `UserManagementService`: Coordinates user lifecycles, role assignments, and safe soft-deactivations.
 
-### Layer 4: AI Services (Google Gemini Integration)
-- **Service Integration:** Encapsulated in backend `GeminiAIService.java` using Spring `RestClient` or Google GenAI Java SDK.
+### Layer 4: AI Services (Pluggable Generative AI / LLM Engine)
+- **Service Integration:** Encapsulated in backend AI client services using Spring `RestClient`, with support for pluggable LLM API providers.
 - **Data Sanitization Boundary:** Personal identifiers (names, emails, roll numbers) are stripped. The payload contains only:
   ```json
   {
@@ -144,8 +144,8 @@ sequenceDiagram
     participant UI as React Frontend
     participant Gateway as Spring Security Filter
     participant DiagSvc as DiagnosticService
-    participant AISvc as GeminiAIService
-    participant Gemini as Google Gemini API
+    participant AISvc as AIService
+    participant AI_API as External AI / LLM API
     participant DB as PostgreSQL 16
 
     Student->>UI: Submits Diagnostic Quiz (DBMS Normalization)
@@ -160,10 +160,10 @@ sequenceDiagram
     opt AI-Assisted Remediation Generation
         DiagSvc->>AISvc: Request micro-task & root cause (anonymized vector)
         AISvc->>AISvc: Strip student identity; structure prompt
-        AISvc->>Gemini: POST generateContent (JSON schema enforced)
-        alt Gemini Success
-            Gemini-->>AISvc: Structured JSON: {rootCause, taskTitle, durationMin, drillCode}
-        else Gemini Timeout or Error
+        AISvc->>AI_API: POST prompt (JSON schema enforced)
+        alt AI API Success
+            AI_API-->>AISvc: Structured JSON: {rootCause, taskTitle, durationMin, drillCode}
+        else AI API Timeout or Error
             AISvc->>AISvc: Activate deterministic fallback template
         end
         AISvc-->>DiagSvc: Validated Micro-Task Recommendation
@@ -196,7 +196,7 @@ graph LR
     end
 
     subgraph SecureDataZone ["Isolated Data & Secret Zone"]
-        Vault["Environment Configuration<br/>(GEMINI_API_KEY, DB_PASSWORD)"]
+        Vault["Environment Configuration<br/>(AI_API_KEY, DB_PASSWORD)"]
         Postgres["PostgreSQL Database<br/>(Encrypted at Rest)"]
     end
 
@@ -235,7 +235,7 @@ For local development and continuous integration, the platform is orchestrated v
 |                | Proxy `/api/*` requests                                        |
 |                v                                                                |
 |   +--------------------------+  Port 8080   +-------------------------------+   |
-|   | Container: backend       |<============>| External Gemini Cloud API     |   |
+|   | Container: backend       |<============>| External AI / LLM Cloud API   |   |
 |   | - Spring Boot 3.x        |  (Outbound)  | (Backend-only outbound TLS)   |   |
 |   | - Java 21 Toolchain      |              +-------------------------------+   |
 |   +------------+-------------+                                                  |

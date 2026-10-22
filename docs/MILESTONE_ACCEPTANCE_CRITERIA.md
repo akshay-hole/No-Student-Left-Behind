@@ -84,12 +84,12 @@ Each engineering phase concludes with a formal review gate. A milestone is certi
 ---
 
 ### Milestone 5 (End of Week 11): AI Integration & Safety Services
-* **Sign-Off Objective:** Secure Google Gemini API integration with PII sanitization and deterministic fallback fail-safes.
+* **Sign-Off Objective:** Secure pluggable Generative AI / LLM API integration with PII sanitization and deterministic fallback fail-safes.
 * **Measurable Acceptance Criteria:**
-  1. Gemini API key is stored exclusively in backend environment variables (`GEMINI_API_KEY`) and is absent from frontend client bundles.
+  1. External AI API key is stored exclusively in backend environment variables (`AI_API_KEY`) and is absent from frontend client bundles.
   2. Outbound LLM prompts pass through `PIISanitizer` to ensure zero student names, emails, or roll numbers are transmitted.
-  3. Gemini responses are validated against strict JSON schemas before being written to the database.
-  4. If Gemini API is offline, times out (>5s), or encounters rate limits, the system serves curriculum-approved deterministic fallback tasks without error.
+  3. AI responses are validated against strict JSON schemas before being written to the database.
+  4. If the external AI API is offline, times out (>5s), or encounters rate limits, the system serves curriculum-approved deterministic fallback tasks without error.
   5. Final-Year (BE) career guidance endpoint produces 4-year longitudinal synthesis with explicit "AI Advisory Guidance" labeling.
 
 ---

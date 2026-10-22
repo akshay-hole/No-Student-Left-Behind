@@ -23,16 +23,46 @@ import { useAuth } from '../context/AuthContext';
 export const DashboardLayout: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState(OPTION_B_DATA);
-  const [currentTab, setCurrentTab] = useState<NavTab>('dashboard');
+  const [currentTab, setCurrentTab] = useState<NavTab>(() => {
+    if (user?.role === 'ADMIN') return 'admin-overview';
+    if (user?.role === 'FACULTY') return 'faculty-overview';
+    return 'dashboard';
+  });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState(() => user?.titleOrYear || 'FE (2025 - 26)');
+  const [facultyBatch, setFacultyBatch] = useState(() => {
+    const dept = user?.department?.toLowerCase() || '';
+    const deptCode = dept.includes('robot')
+      ? 'Robo'
+      : dept.includes('it') || dept.includes('information')
+      ? 'IT'
+      : dept.includes('ai')
+      ? 'AIDS'
+      : dept.includes('telecom') || dept.includes('entc')
+      ? 'ENTC'
+      : 'Comp';
+    return `TE ${deptCode} - Div B`;
+  });
 
   React.useEffect(() => {
     if (user?.titleOrYear) {
       setSelectedYear(user.titleOrYear);
     }
-  }, [user?.titleOrYear]);
+    if (user?.department) {
+      const dept = user.department.toLowerCase();
+      const deptCode = dept.includes('robot')
+        ? 'Robo'
+        : dept.includes('it') || dept.includes('information')
+        ? 'IT'
+        : dept.includes('ai')
+        ? 'AIDS'
+        : dept.includes('telecom') || dept.includes('entc')
+        ? 'ENTC'
+        : 'Comp';
+      setFacultyBatch(`TE ${deptCode} - Div B`);
+    }
+  }, [user?.titleOrYear, user?.department]);
 
   // If user is not authenticated, render Login Page
   if (!user) {
@@ -73,7 +103,13 @@ export const DashboardLayout: React.FC = () => {
       switch (currentTab) {
         case 'faculty-overview':
         case 'faculty-students':
-          return <FacultyDashboardPage searchQuery={searchQuery} />;
+          return (
+            <FacultyDashboardPage
+              searchQuery={searchQuery}
+              selectedBatch={facultyBatch}
+              onBatchChange={setFacultyBatch}
+            />
+          );
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
         case 'faculty-interventions':
@@ -83,13 +119,25 @@ export const DashboardLayout: React.FC = () => {
         case 'academic-history':
           return <FacultyLongitudinalView />;
         default:
-          return <FacultyDashboardPage searchQuery={searchQuery} />;
+          return (
+            <FacultyDashboardPage
+              searchQuery={searchQuery}
+              selectedBatch={facultyBatch}
+              onBatchChange={setFacultyBatch}
+            />
+          );
       }
     }
 
     // 2. If active role is ADMIN
     if (user.role === 'ADMIN') {
-      return <AdminDashboardPage />;
+      return (
+        <AdminDashboardPage
+          currentTab={currentTab}
+          onSelectTab={setCurrentTab}
+          searchQuery={searchQuery}
+        />
+      );
     }
 
     // 3. If active role is STUDENT
@@ -114,7 +162,7 @@ export const DashboardLayout: React.FC = () => {
       case 'career-guidance':
         return <CareerGuidanceView />;
       case 'academic-history':
-        return <AcademicHistoryView onNavigateTab={(t) => setCurrentTab(t)} />;
+        return <AcademicHistoryView onNavigateTab={(t) => setCurrentTab(t as NavTab)} />;
       default:
         return <DashboardPage searchQuery={searchQuery} />;
     }
@@ -142,6 +190,8 @@ export const DashboardLayout: React.FC = () => {
           onCloseMobile={() => setIsSidebarOpen(false)}
           selectedYear={selectedYear}
           onYearChange={setSelectedYear}
+          selectedBatch={facultyBatch}
+          onBatchChange={setFacultyBatch}
         />
 
         <main className="flex-1 p-4 md:p-6 lg:p-7 overflow-y-auto">

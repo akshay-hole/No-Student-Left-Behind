@@ -165,7 +165,7 @@ The admin dashboard provides **institutional governance, user lifecycle manageme
 | All Services  | ID   | Name               | Role    | Department   | Status   | Created    | Actions|
 | Operational   | 1042 | Ananya Sharma      | Student | Computer Eng | Active   | 12-08-2023 | Edit/De|
 | DB: 12ms ping | 0812 | Prof. Rajiv Mehta  | Faculty | Computer Eng | Active   | 15-06-2021 | Edit/De|
-| Gemini: Ready | 0954 | K. Deshmukh (Arch) | Student | Mechanical   | Inactive | 10-08-2022 | Restore|
+| AI: Ready     | 0954 | K. Deshmukh (Arch) | Student | Mechanical   | Inactive | 10-08-2022 | Restore|
 +---------------+-------------------------------------------------------------------------------------+
 ```
 

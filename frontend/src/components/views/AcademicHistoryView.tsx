@@ -9,10 +9,6 @@ import {
   Sparkles, 
   Download, 
   Printer, 
-  BookOpen, 
-  Layers,
-  ChevronRight,
-  TrendingUp,
   UserCheck
 } from 'lucide-react';
 

@@ -6,7 +6,7 @@ spring:
     name: no-student-left-behind-backend
 
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5433}/${DB_NAME:nslb_db}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:nslb_db}
     username: ${DB_USER:postgres}
     password: ${DB_PASSWORD:root}
     driver-class-name: org.postgresql.Driver
@@ -29,9 +29,9 @@ app:
   jwt:
     secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
     expiration-ms: 86400000 # 24 hours
-  gemini:
-    api-key: ${GEMINI_API_KEY:mock-key}
-    model: gemini-1.5-flash
+  ai:
+    api-key: ${AI_API_KEY:mock-key}
+    model: ${AI_MODEL:pluggable-llm}
   cors:
     allowed-origins:
       - "http://localhost:5173"

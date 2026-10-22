@@ -7,6 +7,7 @@ import {
   Building2,
   UserCheck
 } from 'lucide-react';
+import { Settings, Database, RefreshCw, Server, Shield, Layers } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type AdminDashboardData, type AdminUserRecord } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
@@ -18,7 +19,19 @@ import { AuditLogDrawer } from '../components/admin/AuditLogDrawer';
 import { CreateDepartmentModal, type DepartmentRecord } from '../components/admin/CreateDepartmentModal';
 import { DepartmentManagementTable } from '../components/admin/DepartmentManagementTable';
 
-export const AdminDashboardPage: React.FC = () => {
+import { type NavTab } from '../components/layout/Sidebar';
+
+interface AdminDashboardPageProps {
+  currentTab?: NavTab;
+  onSelectTab?: (tab: NavTab) => void;
+  searchQuery?: string;
+}
+
+export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
+  currentTab,
+  onSelectTab,
+  searchQuery
+}) => {
   const { user } = useAuth();
   const [data, setData] = useState<AdminDashboardData>(() => ({
     institutionalStats: {
@@ -34,13 +47,36 @@ export const AdminDashboardPage: React.FC = () => {
     auditLogs: []
   }));
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [adminViewTab, setAdminViewTab] = useState<'users' | 'departments'>('users');
+  const [adminViewTab, setAdminViewTab] = useState<'users' | 'departments' | 'settings'>('users');
+  const [userTableTab, setUserTableTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE'>('ALL');
+  const [isResettingData, setIsResettingData] = useState(false);
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [isCreateDeptOpen, setIsCreateDeptOpen] = useState(false);
   const [userToDeactivate, setUserToDeactivate] = useState<AdminUserRecord | null>(null);
   const [isAuditDrawerOpen, setIsAuditDrawerOpen] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  // Synchronize with left sidebar navigation tabs
+  useEffect(() => {
+    if (!currentTab) return;
+    if (currentTab === 'admin-students') {
+      setAdminViewTab('users');
+      setUserTableTab('STUDENT');
+    } else if (currentTab === 'admin-faculty') {
+      setAdminViewTab('users');
+      setUserTableTab('FACULTY');
+    } else if (currentTab === 'admin-overview') {
+      setAdminViewTab('users');
+      setUserTableTab('ALL');
+    } else if (currentTab === 'admin-departments') {
+      setAdminViewTab('departments');
+    } else if (currentTab === 'admin-audit') {
+      setIsAuditDrawerOpen(true);
+    } else if (currentTab === 'admin-settings') {
+      setAdminViewTab('settings');
+    }
+  }, [currentTab]);
 
   const fetchAdminLive = async () => {
     try {
@@ -365,7 +401,10 @@ export const AdminDashboardPage: React.FC = () => {
       <div className="flex items-center gap-2 border-b border-[#E2E2DE] pb-2">
         <button
           type="button"
-          onClick={() => setAdminViewTab('users')}
+          onClick={() => {
+            setAdminViewTab('users');
+            onSelectTab?.('admin-overview');
+          }}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             adminViewTab === 'users'
               ? 'bg-[#1E1F20] text-white shadow-xs'
@@ -381,7 +420,10 @@ export const AdminDashboardPage: React.FC = () => {
 
         <button
           type="button"
-          onClick={() => setAdminViewTab('departments')}
+          onClick={() => {
+            setAdminViewTab('departments');
+            onSelectTab?.('admin-departments');
+          }}
           className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
             adminViewTab === 'departments'
               ? 'bg-[#1E1F20] text-white shadow-xs'
@@ -389,10 +431,26 @@ export const AdminDashboardPage: React.FC = () => {
           }`}
         >
           <Building2 className="w-3.5 h-3.5" />
-          <span>Academic Departments</span>
+          <span>Academic Departments & Syllabus</span>
           <span className={`text-[10px] px-2 py-0.5 rounded-full ${adminViewTab === 'departments' ? 'bg-white/20 text-white' : 'bg-[#E5E5E2] text-[#454746]'}`}>
             {departments.length}
           </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setAdminViewTab('settings');
+            onSelectTab?.('admin-settings');
+          }}
+          className={`flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+            adminViewTab === 'settings'
+              ? 'bg-[#1E1F20] text-white shadow-xs'
+              : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+          }`}
+        >
+          <Settings className="w-3.5 h-3.5" />
+          <span>System Settings & Database</span>
         </button>
       </div>
 
@@ -403,15 +461,123 @@ export const AdminDashboardPage: React.FC = () => {
             users={data.users}
             onInitiateDeactivation={(user) => setUserToDeactivate(user)}
             onRestoreUser={handleRestoreUser}
-            onEditUser={(user) => showToast(`Opening edit modal for ${user.name}`)}
+            onEditUser={(user) => showToast(`Opening account record for ${user.name}`)}
+            activeTab={userTableTab}
+            onTabChange={(tab) => {
+              setUserTableTab(tab);
+              if (tab === 'STUDENT') onSelectTab?.('admin-students');
+              else if (tab === 'FACULTY') onSelectTab?.('admin-faculty');
+              else if (tab === 'ALL') onSelectTab?.('admin-overview');
+            }}
+            searchQuery={searchQuery}
           />
         </div>
-      ) : (
+      ) : adminViewTab === 'departments' ? (
         <div>
           <DepartmentManagementTable
             departments={departments}
             onCreateDepartmentClick={() => setIsCreateDeptOpen(true)}
           />
+        </div>
+      ) : (
+        <div className="space-y-4">
+          <div className="bg-white rounded-2xl p-6 border border-[#E2E2DE] shadow-card">
+            <div className="flex items-start justify-between">
+              <div>
+                <h3 className="text-base font-bold text-[#1E1F20] font-heading flex items-center gap-2">
+                  <Database className="w-5 h-5 text-jit-red" />
+                  <span>JIT Institutional Platform Governance & System Configuration</span>
+                </h3>
+                <p className="text-xs text-[#737775] mt-1">
+                  Autonomous SPPU Institutional Framework · Zero Data Loss Architecture · Multi-Tier Role Governance
+                </p>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-academic-green-light text-academic-green-dark border border-academic-green/20 text-xs font-semibold">
+                <span className="w-2 h-2 rounded-full bg-academic-green animate-pulse" />
+                All Systems Operational
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-6">
+              <div className="p-4 rounded-xl border border-[#E2E2DE] bg-[#F7F7F4]/60 space-y-2">
+                <div className="text-[11px] font-bold text-[#737775] uppercase tracking-wider flex items-center gap-1.5">
+                  <Server className="w-3.5 h-3.5 text-jit-red" />
+                  <span>Database Engine</span>
+                </div>
+                <div className="text-sm font-bold text-[#1E1F20]">PostgreSQL 18</div>
+                <div className="text-xs text-[#737775]">Port: 5432 · DB: <span className="font-mono font-medium text-[#1E1F20]">nslb_db</span></div>
+                <div className="text-[11px] text-academic-green-dark font-medium flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-academic-green" /> Connected & Healthy
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl border border-[#E2E2DE] bg-[#F7F7F4]/60 space-y-2">
+                <div className="text-[11px] font-bold text-[#737775] uppercase tracking-wider flex items-center gap-1.5">
+                  <Shield className="w-3.5 h-3.5 text-jit-red" />
+                  <span>Audit & Deactivation</span>
+                </div>
+                <div className="text-sm font-bold text-[#1E1F20]">Zero Hard-Deletion Policy</div>
+                <div className="text-xs text-[#737775]">Archived: {data.institutionalStats.deactivatedAccounts} accounts</div>
+                <div className="text-[11px] text-[#737775]">
+                  4-Year student transcripts are preserved permanently upon deactivation.
+                </div>
+              </div>
+
+              <div className="p-4 rounded-xl border border-[#E2E2DE] bg-[#F7F7F4]/60 space-y-2">
+                <div className="text-[11px] font-bold text-[#737775] uppercase tracking-wider flex items-center gap-1.5">
+                  <Layers className="w-3.5 h-3.5 text-jit-red" />
+                  <span>AI Remediation Core</span>
+                </div>
+                <div className="text-sm font-bold text-[#1E1F20]">Pluggable LLM Engine</div>
+                <div className="text-xs text-[#737775]">Model: <span className="font-mono text-[#1E1F20]">pluggable-llm</span></div>
+                <div className="text-[11px] text-academic-green-dark font-medium flex items-center gap-1">
+                  <CheckCircle2 className="w-3 h-3 text-academic-green" /> Vendor-Agnostic Config
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-[#E2E2DE] mt-6 pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+              <div>
+                <h4 className="text-xs font-bold text-[#1E1F20]">Database Maintenance & Seeding</h4>
+                <p className="text-[11px] text-[#737775]">
+                  Reset and seed full clean dataset with 100 benchmark users (1 Admin, 10 Faculty, 89 Students) across 5 departments.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={async () => {
+                  if (!window.confirm('Reset and re-seed all database tables to benchmark data?')) return;
+                  setIsResettingData(true);
+                  try {
+                    const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+                    const res = await fetch('/api/v1/admin/reset-and-seed', {
+                      method: 'POST',
+                      headers: {
+                        'Content-Type': 'application/json',
+                        ...(token ? { Authorization: `Bearer ${token}` } : {})
+                      }
+                    });
+                    if (res.ok) {
+                      showToast('Database wiped and reseeded successfully with 100 users & 5 departments.');
+                      await fetchAdminLive();
+                    } else {
+                      showToast('Reset failed. Please check server logs.');
+                    }
+                  } catch (err) {
+                    showToast('Network error while resetting database.');
+                  } finally {
+                    setIsResettingData(false);
+                  }
+                }}
+                disabled={isResettingData}
+                className="bg-white hover:bg-[#F7F7F4] text-jit-red border border-jit-red/30 px-4 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${isResettingData ? 'animate-spin' : ''}`} />
+                <span>{isResettingData ? 'Reseeding...' : 'Reset & Seed Clean Data'}</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
