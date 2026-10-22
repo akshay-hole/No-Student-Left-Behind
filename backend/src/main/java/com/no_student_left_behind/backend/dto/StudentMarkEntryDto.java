@@ -18,4 +18,6 @@ public class StudentMarkEntryDto {
     @NotNull(message = "Obtained marks is required")
     private Double obtainedMarks;
     private String remarks;
+    private Double maxMarks;
+    private Long topicId;
 }

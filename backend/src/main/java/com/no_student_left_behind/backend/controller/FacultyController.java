@@ -70,6 +70,15 @@ public class FacultyController {
         return ResponseEntity.ok(teachingAllocationService.recordExamMarks(request, username));
     }
 
+    @GetMapping("/marks")
+    public ResponseEntity<List<com.no_student_left_behind.backend.dto.StudentMarkEntryDto>> getExistingMarks(
+            @RequestParam Long subjectId,
+            @RequestParam String examType,
+            @RequestParam(required = false) Long topicId
+    ) {
+        return ResponseEntity.ok(teachingAllocationService.getExistingMarks(subjectId, examType, topicId));
+    }
+
     @GetMapping("/grade-sheet/{subjectId}")
     public ResponseEntity<com.no_student_left_behind.backend.dto.CourseGradeSheetDto> getGradeSheet(
             @PathVariable Long subjectId

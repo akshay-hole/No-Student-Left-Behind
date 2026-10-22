@@ -12,5 +12,6 @@ public interface ExamAssessmentScoreRepository extends JpaRepository<ExamAssessm
     List<ExamAssessmentScore> findBySubjectId(Long subjectId);
     List<ExamAssessmentScore> findByStudentProfileIdAndSubjectId(Long studentProfileId, Long subjectId);
     List<ExamAssessmentScore> findBySubjectIdAndTopicIdAndExamType(Long subjectId, Long topicId, String examType);
+    List<ExamAssessmentScore> findBySubjectIdAndExamType(Long subjectId, String examType);
     List<ExamAssessmentScore> findByStudentProfileIdAndSubjectIdAndExamType(Long studentProfileId, Long subjectId, String examType);
 }

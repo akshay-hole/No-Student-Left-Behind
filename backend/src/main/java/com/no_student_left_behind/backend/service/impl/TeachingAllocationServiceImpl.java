@@ -507,7 +507,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             else if (pct >= 55.0) grade = "B";
             else if (pct >= 50.0) grade = "C";
 
-            String standing = pct >= 50.0 && u1Val >= 12.0 ? "Cleared CIE" : "Backlog Risk";
+            String standing = (pct >= 50.0 && u1Val >= 15.0 && inVal >= 15.0) ? "Cleared CIE" : "Backlog Risk";
 
             // Check if there is an unresolved weak topic for this subject
             Optional<StudentWeakTopic> weakOpt = studentWeakTopicRepository
@@ -561,5 +561,37 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 .academicStanding(academicStanding)
                 .courses(courses)
                 .build();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<StudentMarkEntryDto> getExistingMarks(Long subjectId, String examType, Long topicId) {
+        if (subjectId == null || examType == null || examType.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        List<ExamAssessmentScore> scores;
+        if (topicId != null) {
+            scores = examAssessmentScoreRepository.findBySubjectIdAndTopicIdAndExamType(subjectId, topicId, examType);
+            if (scores.isEmpty()) {
+                scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subjectId, examType);
+            }
+        } else {
+            scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subjectId, examType);
+        }
+
+        return scores.stream()
+                .map(s -> StudentMarkEntryDto.builder()
+                        .studentProfileId(s.getStudentProfile().getId())
+                        .studentRollNumber(s.getStudentProfile().getRollNumber())
+                        .studentName(s.getStudentProfile().getUser() != null
+                                ? s.getStudentProfile().getUser().getFirstName() + " " + s.getStudentProfile().getUser().getLastName()
+                                : s.getStudentProfile().getRollNumber())
+                        .obtainedMarks(s.getObtainedMarks())
+                        .maxMarks(s.getMaxMarks())
+                        .remarks(s.getRemarks())
+                        .topicId(s.getTopic() != null ? s.getTopic().getId() : null)
+                        .build())
+                .collect(Collectors.toList());
     }
 }

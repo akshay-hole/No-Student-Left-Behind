@@ -32,6 +32,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private final AssignedMicroTaskRepository microTaskRepository;
     private final DepartmentRepository departmentRepository;
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
+    private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
     private final PasswordEncoder passwordEncoder;
 
     @PersistenceContext
@@ -121,6 +122,9 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
 
         // 9. Baseline Diagnostic & Micro-Task for Student Demonstration
         seedBaselineDiagnostics();
+
+        // 10. Real Historical Exam Assessment Scores (CIE Marks Ledger)
+        seedHistoricalExamScores();
 
         log.info("JIT Academic System Initialization Complete! 100 Total Users (1 Admin, 10 Faculties, 89 Students) Ready.");
     }
@@ -235,6 +239,26 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         getOrCreateTopic(ml, 3, "Support Vector Machines & Kernel Methods", "HARD");
         getOrCreateTopic(ml, 4, "Unsupervised Clustering & PCA Dimensionality Reduction", "MEDIUM");
         getOrCreateTopic(ml, 5, "Model Evaluation Metrics, Cross-Validation & Overfitting", "HARD");
+
+        // CS101 (Python)
+        getOrCreateTopic(pps, 1, "Python Syntax, Data Types & Control Structures", "EASY");
+        getOrCreateTopic(pps, 2, "Functions, Recursion & Modular Programming", "MEDIUM");
+        getOrCreateTopic(pps, 3, "Object-Oriented Programming & File I/O", "MEDIUM");
+
+        // MA101 (Engineering Mathematics I)
+        getOrCreateTopic(math1, 1, "Differential Calculus & Partial Derivatives", "MEDIUM");
+        getOrCreateTopic(math1, 2, "Matrices, Linear Systems & Eigenvalues", "HARD");
+        getOrCreateTopic(math1, 3, "Multiple Integrals & Vector Calculus", "HARD");
+
+        // CS302 (COA)
+        getOrCreateTopic(coa, 1, "Processor Architecture, ALU & Instruction Sets", "MEDIUM");
+        getOrCreateTopic(coa, 2, "Pipelining Hazards & Micro-Architecture", "HARD");
+        getOrCreateTopic(coa, 3, "Memory Hierarchy, Cache Mapping & Virtual Memory", "HARD");
+
+        // CS701 (Distributed Systems)
+        getOrCreateTopic(distSys, 1, "Distributed Systems Architecture & RPC", "MEDIUM");
+        getOrCreateTopic(distSys, 2, "Consensus Algorithms & Fault Tolerance", "HARD");
+        getOrCreateTopic(distSys, 3, "MapReduce, Distributed Storage & Cloud Computing", "HARD");
 
         // RO501 (Robotics Kinematics)
         getOrCreateTopic(kinematics, 1, "Spatial Transformations & Homogeneous Coordinates", "MEDIUM");
@@ -620,5 +644,120 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                     .currentCgpa(cgpa)
                     .build());
         }
+    }
+
+    private void seedHistoricalExamScores() {
+        log.info("Seeding realistic historical exam assessment scores into database...");
+        List<StudentProfile> students = studentProfileRepository.findAll();
+
+        for (StudentProfile student : students) {
+            String username = student.getUser() != null ? student.getUser().getUsername() : "";
+            List<Subject> branchSubjects = subjectRepository.findByDepartment(student.getBranch());
+            double cgpa = student.getCurrentCgpa() != null ? student.getCurrentCgpa() : 7.5;
+            double baseRatio = Math.max(0.48, Math.min(0.94, cgpa / 10.0));
+
+            for (Subject subject : branchSubjects) {
+                List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
+                SyllabusTopic defaultTopic = topics.isEmpty()
+                        ? getOrCreateTopic(subject, 1, subject.getName() + " Fundamentals", "MEDIUM")
+                        : topics.get(0);
+                FacultyProfile evaluator = facultySubjectAssignmentRepository.findBySubjectId(subject.getId()).stream()
+                        .findFirst()
+                        .map(FacultySubjectAssignment::getFacultyProfile)
+                        .orElse(null);
+
+                // Authentic case for Ananya (TE COMP, Roll 23CS1009)
+                if ("ananya".equals(username)) {
+                    if ("CS101".equals(subject.getCode())) {
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 27.0, LocalDate.now().minusMonths(18), "Strong problem-solving logic");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 26.0, LocalDate.now().minusMonths(16), "Good python fundamentals");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 28.0, LocalDate.now().minusMonths(14), "Excellent loops and conditionals");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 24.0, LocalDate.now().minusMonths(13), "All lab assignments completed on time");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 64.0, LocalDate.now().minusMonths(12), "Consistent performance in prelims");
+                    } else if ("MA101".equals(subject.getCode())) {
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 24.0, LocalDate.now().minusMonths(18), "Good calculus methods");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 23.0, LocalDate.now().minusMonths(16), "Clear linear algebra calculations");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 25.0, LocalDate.now().minusMonths(14), "Matrix operations cleared");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusMonths(13), "Regular tutorial submissions");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 57.0, LocalDate.now().minusMonths(12), "Passed with first class");
+                    } else if ("CS301".equals(subject.getCode())) {
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusMonths(10), "Solid linked lists and stack logic");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 26.0, LocalDate.now().minusMonths(8), "Clear binary tree traversal solutions");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 24.0, LocalDate.now().minusMonths(6), "Graph traversal and queue structures good");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 23.0, LocalDate.now().minusMonths(5), "Completed all lab test cases");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 60.0, LocalDate.now().minusMonths(4), "Very good performance");
+                    } else if ("CS302".equals(subject.getCode())) {
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 24.0, LocalDate.now().minusMonths(10), "ALU design and instruction sets clear");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 22.0, LocalDate.now().minusMonths(8), "Pipelining hazards understanding adequate");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 23.0, LocalDate.now().minusMonths(6), "Cache mapping techniques well presented");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 21.0, LocalDate.now().minusMonths(5), "Micro-architecture simulations checked");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 55.0, LocalDate.now().minusMonths(4), "Cleared CIE successfully");
+                    } else if ("CS501".equals(subject.getCode())) {
+                        // CS501 Operating Systems - Ananya's identified learning gap in Unit 3 Virtual Memory
+                        SyllabusTopic vmTopic = topics.stream()
+                                .filter(t -> t.getTitle().contains("Virtual Memory"))
+                                .findFirst()
+                                .orElse(defaultTopic);
+
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 23.0, LocalDate.now().minusMonths(2), "Good process lifecycle understanding");
+                        // Diagnostic Gap: 11 / 30 In-Sem! Triggers the remedial drill workflow
+                        seedExamScore(student, subject, vmTopic, evaluator, "IN_SEM", 30.0, 11.0, LocalDate.now().minusWeeks(2), "Gap identified in Virtual Memory & Paging calculation");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 21.0, LocalDate.now().minusWeeks(1), "CPU scheduling and deadlocks satisfactory");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 20.0, LocalDate.now().minusDays(5), "Lab journals submitted");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 51.0, LocalDate.now().minusDays(2), "Borderline prelim performance");
+                    } else if ("CS502".equals(subject.getCode())) {
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 27.0, LocalDate.now().minusMonths(2), "Docker containerization practicals excellent");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 26.0, LocalDate.now().minusWeeks(2), "CI/CD pipeline configuration verified");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 28.0, LocalDate.now().minusWeeks(1), "Kubernetes cluster setups flawless");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 24.0, LocalDate.now().minusDays(5), "All cloud infrastructure exercises verified");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 64.0, LocalDate.now().minusDays(2), "Top marks in DevOps cohort");
+                    } else if ("CS701".equals(subject.getCode())) {
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusDays(10), "Distributed systems RPC architecture clear");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 24.0, LocalDate.now().minusDays(5), "Consensus algorithms evaluation");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 26.0, LocalDate.now().minusDays(2), "MapReduce and Hadoop components");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusDays(1), "Ongoing cloud lab evaluations");
+                        seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 58.0, LocalDate.now(), "Projected prelim benchmark");
+                    }
+                    continue;
+                }
+
+                // Dynamic realistic distribution for other students
+                if (defaultTopic != null) {
+                    int seed = Math.abs((username.hashCode() * 31 + subject.getCode().hashCode() * 17));
+                    double delta1 = ((seed % 7) - 3) * 0.025;
+                    double delta2 = (((seed / 7) % 7) - 3) * 0.025;
+                    double delta3 = (((seed / 49) % 7) - 3) * 0.025;
+
+                    double rUT1 = Math.min(0.95, Math.max(0.42, baseRatio + delta1));
+                    double rInSem = Math.min(0.95, Math.max(0.40, baseRatio + delta2));
+                    double rUT2 = Math.min(0.95, Math.max(0.42, baseRatio + delta3));
+                    double rTW = Math.min(0.96, Math.max(0.50, baseRatio + 0.04));
+                    double rPrelim = Math.min(0.95, Math.max(0.42, baseRatio - 0.02));
+
+                    seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, Math.round(30.0 * rUT1 * 10.0) / 10.0, LocalDate.now().minusMonths(4), "Unit test 1 evaluation");
+                    seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, Math.round(30.0 * rInSem * 10.0) / 10.0, LocalDate.now().minusMonths(3), "In-semester evaluation");
+                    seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, Math.round(30.0 * rUT2 * 10.0) / 10.0, LocalDate.now().minusMonths(2), "Unit test 2 evaluation");
+                    seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, Math.round(25.0 * rTW * 10.0) / 10.0, LocalDate.now().minusMonths(1), "Continuous term work assessment");
+                    seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, Math.round(70.0 * rPrelim * 10.0) / 10.0, LocalDate.now().minusWeeks(2), "Preliminary examination evaluation");
+                }
+            }
+        }
+        log.info("Historical exam assessment scores seeded successfully.");
+    }
+
+    private void seedExamScore(StudentProfile student, Subject subject, SyllabusTopic topic, FacultyProfile evaluator, String examType, double maxMarks, double obtMarks, LocalDate date, String remarks) {
+        if (topic == null) return;
+        examAssessmentScoreRepository.save(ExamAssessmentScore.builder()
+                .studentProfile(student)
+                .subject(subject)
+                .topic(topic)
+                .evaluator(evaluator)
+                .examType(examType)
+                .maxMarks(maxMarks)
+                .obtainedMarks(obtMarks)
+                .examDate(date)
+                .academicYear("AY 2025-2026")
+                .remarks(remarks)
+                .build());
     }
 }

@@ -5,7 +5,10 @@ import {
   PenTool, 
   Sparkles, 
   X, 
-  Zap 
+  Zap,
+  Pencil,
+  RotateCcw,
+  Edit3
 } from 'lucide-react';
 import type { AssignedSubjectItem } from './TeachingAssignmentsCard';
 
@@ -24,6 +27,9 @@ interface StudentScoreRow {
   cgpa: number;
   obtainedMarks: number | '';
   remarks: string;
+  isPreviouslyRecorded?: boolean;
+  originalMarks?: number | null;
+  isEditing?: boolean;
 }
 
 const EXAM_TYPES = [
@@ -31,7 +37,7 @@ const EXAM_TYPES = [
   { code: 'IN_SEM', label: 'In-Semester Examination (In-Sem)', defaultMax: 30 },
   { code: 'UNIT_TEST_2', label: 'Unit Test 2 (UT-2)', defaultMax: 25 },
   { code: 'TERM_WORK', label: 'Term Work / Practical Continuous Assessment', defaultMax: 25 },
-  { code: 'PRELIM', label: 'Prelim / Mock End-Semester Examination', defaultMax: 50 },
+  { code: 'PRELIM', label: 'Prelim / Mock End-Semester Examination', defaultMax: 70 },
 ];
 
 export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
@@ -44,8 +50,8 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   const [selectedSubjectId, setSelectedSubjectId] = useState<number>(() => {
     return initialSubjectId || (assignments[0]?.subjectId ?? 1);
   });
-  const [examType, setExamType] = useState('IN_SEM');
-  const [maxMarks, setMaxMarks] = useState<number>(30);
+  const [examType, setExamType] = useState('UNIT_TEST_2');
+  const [maxMarks, setMaxMarks] = useState<number>(25);
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [students, setStudents] = useState<StudentScoreRow[]>([]);
   const [isLoadingStudents, setIsLoadingStudents] = useState(false);
@@ -64,49 +70,105 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
 
   // Auto-select first topic when subject changes
   useEffect(() => {
-    if (currentSubject && currentSubject.topics.length > 0) {
+    if (currentSubject && currentSubject.topics && currentSubject.topics.length > 0) {
       setSelectedTopicId(currentSubject.topics[0].id);
     } else {
       setSelectedTopicId(null);
     }
   }, [selectedSubjectId, currentSubject]);
 
-  // Fetch cohort students for this subject
+  // Fetch cohort students & existing marks for this subject, exam type, and topic
   useEffect(() => {
     if (!isOpen || !selectedSubjectId) return;
 
-    const fetchCohort = async () => {
+    let isMounted = true;
+
+    const fetchCohortAndMarks = async () => {
       setIsLoadingStudents(true);
       setErrorMessage('');
       try {
         const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch(`/api/v1/faculty/students-by-subject/${selectedSubjectId}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
+        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
 
-        if (res.ok) {
-          const data: any[] = await res.json();
-          const rows: StudentScoreRow[] = data.map((st) => ({
-            studentProfileId: Number(st.id),
-            rollNumber: st.rollNumber,
-            name: st.name,
-            cgpa: st.currentCgpa || 7.5,
-            obtainedMarks: '',
-            remarks: ''
-          }));
+        // 1. Fetch cohort students
+        const cohortRes = await fetch(`/api/v1/faculty/students-by-subject/${selectedSubjectId}`, { headers });
+        if (!cohortRes.ok) {
+          if (isMounted) setErrorMessage('Could not load enrolled students for this course.');
+          return;
+        }
+        const cohortData: any[] = await cohortRes.json();
+
+        // 2. Fetch existing marks for this subject & examType
+        const marksMap = new Map<number, { obtainedMarks: number; remarks?: string; maxMarks?: number }>();
+        try {
+          const marksUrl = `/api/v1/faculty/marks?subjectId=${selectedSubjectId}&examType=${examType}${selectedTopicId ? `&topicId=${selectedTopicId}` : ''}`;
+          const marksRes = await fetch(marksUrl, { headers });
+          if (marksRes.ok) {
+            const marksData: any[] = await marksRes.json();
+            marksData.forEach((m) => {
+              if (m.studentProfileId != null && m.obtainedMarks != null) {
+                marksMap.set(Number(m.studentProfileId), {
+                  obtainedMarks: Number(m.obtainedMarks),
+                  remarks: m.remarks,
+                  maxMarks: m.maxMarks != null ? Number(m.maxMarks) : undefined
+                });
+              }
+            });
+
+            if (marksData.length > 0 && marksData[0].maxMarks) {
+              setMaxMarks(Number(marksData[0].maxMarks));
+            }
+          }
+        } catch (e) {
+          console.warn('Could not check existing marks:', e);
+        }
+
+        // 3. Map students with previous marks and editable states
+        if (isMounted) {
+          const rows: StudentScoreRow[] = cohortData.map((st) => {
+            const profileId = Number(st.id);
+            const existing = marksMap.get(profileId);
+            if (existing) {
+              return {
+                studentProfileId: profileId,
+                rollNumber: st.rollNumber,
+                name: st.name,
+                cgpa: st.currentCgpa || 7.5,
+                obtainedMarks: existing.obtainedMarks,
+                remarks: existing.remarks || '',
+                isPreviouslyRecorded: true,
+                originalMarks: existing.obtainedMarks,
+                isEditing: false
+              };
+            } else {
+              return {
+                studentProfileId: profileId,
+                rollNumber: st.rollNumber,
+                name: st.name,
+                cgpa: st.currentCgpa || 7.5,
+                obtainedMarks: '',
+                remarks: '',
+                isPreviouslyRecorded: false,
+                originalMarks: null,
+                isEditing: true
+              };
+            }
+          });
           setStudents(rows);
-        } else {
-          setErrorMessage('Could not load enrolled students for this course.');
         }
       } catch (err) {
-        setErrorMessage('Failed to connect to university server.');
+        if (isMounted) setErrorMessage('Failed to connect to university server.');
       } finally {
-        setIsLoadingStudents(false);
+        if (isMounted) setIsLoadingStudents(false);
       }
     };
 
-    fetchCohort();
-  }, [isOpen, selectedSubjectId]);
+    fetchCohortAndMarks();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, selectedSubjectId, examType, selectedTopicId]);
 
   if (!isOpen) return null;
 
@@ -129,6 +191,29 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
     setStudents(updated);
   };
 
+  const toggleEdit = (index: number) => {
+    const updated = [...students];
+    updated[index].isEditing = !updated[index].isEditing;
+    setStudents(updated);
+  };
+
+  const handleEditAll = () => {
+    const updated = students.map(s => ({
+      ...s,
+      isEditing: true
+    }));
+    setStudents(updated);
+  };
+
+  const revertStudent = (index: number) => {
+    const updated = [...students];
+    if (updated[index].originalMarks !== null && updated[index].originalMarks !== undefined) {
+      updated[index].obtainedMarks = updated[index].originalMarks as number;
+    }
+    updated[index].isEditing = false;
+    setStudents(updated);
+  };
+
   const handleSimulateClass = () => {
     const updated = students.map((s, idx) => {
       // Intentionally give student 0 or index 0 a low mark (< 50%) to demonstrate weak area detection
@@ -140,7 +225,8 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
       return {
         ...s,
         obtainedMarks: Math.min(score, maxMarks),
-        remarks: remark
+        remarks: remark,
+        isEditing: true
       };
     });
     setStudents(updated);
@@ -193,9 +279,9 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
       setIsSubmitting(false);
 
       if (res.ok && data.success) {
-        setSuccessInfo(data.message);
+        setSuccessInfo(data.message || 'Marks saved and synced to database.');
         setTimeout(() => {
-          onMarksSubmitted(data.message);
+          onMarksSubmitted(data.message || 'Marks saved');
           onClose();
         }, 1200);
       } else {
@@ -206,6 +292,8 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
       setErrorMessage('Network error occurred while submitting marks.');
     }
   };
+
+  const previouslyRecordedCount = students.filter(s => s.isPreviouslyRecorded).length;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
@@ -218,10 +306,10 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
             </div>
             <div>
               <h2 className="text-base font-bold text-[#1E1F20] font-heading">
-                Record Continuous Internal Evaluation (CIE) Marks
+                Record & Edit Continuous Internal Evaluation (CIE) Marks
               </h2>
               <p className="text-xs text-[#737775]">
-                Real degree college assessment scoring with automated academic risk detection (&lt; 50%)
+                Input or modify exam marks. Already entered scores are pre-loaded with in-place edit capability.
               </p>
             </div>
           </div>
@@ -278,8 +366,9 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               <select
                 value={examType}
                 onChange={(e) => {
-                  setExamType(e.target.value);
-                  const found = EXAM_TYPES.find(t => t.code === e.target.value);
+                  const newType = e.target.value;
+                  setExamType(newType);
+                  const found = EXAM_TYPES.find(t => t.code === newType);
                   if (found) setMaxMarks(found.defaultMax);
                 }}
                 className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
@@ -302,11 +391,15 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                 onChange={(e) => setSelectedTopicId(Number(e.target.value))}
                 className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
               >
-                {currentSubject?.topics.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    Unit {t.unitNumber}: {t.title}
-                  </option>
-                ))}
+                {currentSubject?.topics && currentSubject.topics.length > 0 ? (
+                  currentSubject.topics.map((t) => (
+                    <option key={t.id} value={t.id}>
+                      Unit {t.unitNumber}: {t.title}
+                    </option>
+                  ))
+                ) : (
+                  <option value="">Default Unit</option>
+                )}
               </select>
             </div>
 
@@ -326,6 +419,27 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
             </div>
           </div>
 
+          {/* Previous Marks Notification Banner */}
+          {previouslyRecordedCount > 0 && (
+            <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
+              <div className="flex items-center gap-2 text-xs text-emerald-900">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  <strong>{previouslyRecordedCount} of {students.length} students</strong> already have marks recorded for{' '}
+                  <strong>{EXAM_TYPES.find(t => t.code === examType)?.label}</strong>. You can view or click <strong>Edit</strong> to modify any score.
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleEditAll}
+                className="text-xs font-bold text-emerald-800 hover:text-emerald-950 bg-white hover:bg-emerald-100 border border-emerald-300 px-3 py-1 rounded-lg flex items-center gap-1.5 transition-colors cursor-pointer shadow-2xs"
+              >
+                <Edit3 className="w-3.5 h-3.5" />
+                <span>Edit All Recorded Marks</span>
+              </button>
+            </div>
+          )}
+
           {/* Student Scores Table */}
           <div className="space-y-2">
             <div className="flex items-center justify-between">
@@ -344,14 +458,14 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-jit-red/10 text-jit-red hover:bg-jit-red hover:text-white transition-all text-xs font-semibold cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Simulate Class Marks</span>
+                <span>Simulate Demo Marks</span>
               </button>
             </div>
 
             {isLoadingStudents ? (
               <div className="py-12 text-center text-xs text-[#737775]">
                 <div className="w-5 h-5 border-2 border-jit-red border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-                <span>Loading semester cohort from university database...</span>
+                <span>Loading cohort and existing marks from database...</span>
               </div>
             ) : students.length === 0 ? (
               <div className="py-8 text-center text-xs text-[#737775] bg-[#F7F7F4] rounded-xl border border-dashed border-[#E2E2DE]">
@@ -365,8 +479,8 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                       <th className="py-2.5 px-3 w-10 text-center">#</th>
                       <th className="py-2.5 px-3">Roll No</th>
                       <th className="py-2.5 px-3">Student Name</th>
-                      <th className="py-2.5 px-3 w-28">Marks (/{maxMarks})</th>
-                      <th className="py-2.5 px-3 w-28 text-center">Mastery %</th>
+                      <th className="py-2.5 px-3 w-44">Marks (/{maxMarks})</th>
+                      <th className="py-2.5 px-3 w-32 text-center">Status / Mastery</th>
                       <th className="py-2.5 px-3">Faculty Observation / Remarks</th>
                     </tr>
                   </thead>
@@ -376,41 +490,105 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                       const pct = scoreNum !== null ? Math.round((scoreNum / maxMarks) * 100) : null;
                       const isWeak = pct !== null && pct < 50;
                       const isBorderline = pct !== null && pct >= 50 && pct < 60;
+                      const isModified = student.isPreviouslyRecorded && student.originalMarks !== null && student.obtainedMarks !== student.originalMarks;
 
                       return (
-                        <tr key={student.studentProfileId} className="hover:bg-[#F7F7F4]/50 transition-colors">
+                        <tr key={student.studentProfileId} className={`hover:bg-[#F7F7F4]/50 transition-colors ${isModified ? 'bg-amber-50/30' : ''}`}>
                           <td className="py-2 px-3 text-center text-[#737775]">{idx + 1}</td>
                           <td className="py-2 px-3 font-mono font-semibold text-[#1E1F20]">{student.rollNumber}</td>
                           <td className="py-2 px-3 font-semibold text-[#1E1F20]">{student.name}</td>
                           <td className="py-2 px-3">
-                            <input
-                              type="number"
-                              min="0"
-                              max={maxMarks}
-                              step="0.5"
-                              value={student.obtainedMarks}
-                              onChange={(e) => handleScoreChange(idx, e.target.value)}
-                              placeholder={`0 - ${maxMarks}`}
-                              className={`w-full text-xs font-bold rounded-md px-2.5 py-1.5 border focus:outline-none transition-colors ${
-                                isWeak
-                                  ? 'border-jit-red bg-jit-red/5 text-jit-red'
-                                  : 'border-[#E2E2DE] bg-white text-[#1E1F20] focus:border-jit-red'
-                              }`}
-                            />
+                            {student.isPreviouslyRecorded && !student.isEditing ? (
+                              <div className="flex items-center justify-between gap-1.5 bg-emerald-50/80 border border-emerald-200/90 rounded-lg px-2.5 py-1.5 shadow-2xs">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="font-mono font-bold text-xs text-emerald-950">
+                                    {student.obtainedMarks}
+                                  </span>
+                                  <span className="text-[10px] font-medium text-emerald-700">/ {maxMarks}</span>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => toggleEdit(idx)}
+                                  className="text-[11px] font-bold text-emerald-800 hover:text-emerald-950 bg-emerald-100 hover:bg-emerald-200 px-2 py-0.5 rounded-md flex items-center gap-1 transition-colors cursor-pointer"
+                                  title="Click to edit already recorded marks"
+                                >
+                                  <Pencil className="w-2.5 h-2.5" />
+                                  <span>Edit</span>
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="space-y-1">
+                                <div className="relative flex items-center">
+                                  <input
+                                    type="number"
+                                    min="0"
+                                    max={maxMarks}
+                                    step="0.5"
+                                    value={student.obtainedMarks}
+                                    onChange={(e) => handleScoreChange(idx, e.target.value)}
+                                    placeholder={`0 - ${maxMarks}`}
+                                    className={`w-full text-xs font-bold rounded-md px-2.5 py-1.5 border focus:outline-none transition-colors ${
+                                      isWeak
+                                        ? 'border-jit-red bg-jit-red/5 text-jit-red'
+                                        : isModified
+                                        ? 'border-amber-400 bg-amber-50/50 text-[#1E1F20]'
+                                        : 'border-[#E2E2DE] bg-white text-[#1E1F20] focus:border-jit-red'
+                                    }`}
+                                  />
+                                  {student.isPreviouslyRecorded && (
+                                    <button
+                                      type="button"
+                                      onClick={() => toggleEdit(idx)}
+                                      className="ml-1.5 text-[10px] font-semibold text-[#737775] hover:text-[#1E1F20] px-1.5 py-1 bg-[#F0F0EC] hover:bg-[#E2E2DE] rounded cursor-pointer whitespace-nowrap"
+                                      title="Lock back to view mode"
+                                    >
+                                      Done
+                                    </button>
+                                  )}
+                                </div>
+                                {isModified && (
+                                  <div className="flex items-center justify-between text-[10px] text-amber-700 font-medium">
+                                    <span>Was {student.originalMarks}</span>
+                                    <button
+                                      type="button"
+                                      onClick={() => revertStudent(idx)}
+                                      className="hover:underline flex items-center gap-0.5 cursor-pointer text-[#737775] hover:text-jit-red"
+                                    >
+                                      <RotateCcw className="w-2.5 h-2.5" /> Revert
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2 px-3 text-center">
-                            {pct !== null ? (
+                            {student.isPreviouslyRecorded && !student.isEditing ? (
+                              <div className="flex flex-col items-center gap-0.5">
+                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
+                                  isWeak
+                                    ? 'bg-jit-red-light text-jit-red border border-jit-red/20'
+                                    : isBorderline
+                                    ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                                }`}>
+                                  <CheckCircle2 className="w-3 h-3 text-emerald-600" />
+                                  <span>Recorded ({pct}%)</span>
+                                </span>
+                              </div>
+                            ) : pct !== null ? (
                               <span
                                 className={`text-[11px] font-bold px-2 py-0.5 rounded-full inline-flex items-center gap-1 ${
                                   isWeak
                                     ? 'bg-jit-red-light text-jit-red border border-jit-red/20'
                                     : isBorderline
                                     ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                    : isModified
+                                    ? 'bg-amber-100 text-amber-800 border border-amber-300'
                                     : 'bg-academic-green-light text-academic-green-dark border border-academic-green/30'
                                 }`}
                               >
                                 {isWeak && <AlertCircle className="w-3 h-3 text-jit-red" />}
-                                <span>{pct}%</span>
+                                <span>{isModified ? `Updated: ${pct}%` : `${pct}%`}</span>
                               </span>
                             ) : (
                               <span className="text-[11px] text-[#A0A2A0]">-</span>
@@ -421,7 +599,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                               type="text"
                               value={student.remarks}
                               onChange={(e) => handleRemarksChange(idx, e.target.value)}
-                              placeholder="e.g. Weak in recursive calls"
+                              placeholder="e.g. Weak in recursive calls / Strong logic"
                               className="w-full text-xs rounded-md px-2 py-1 border border-[#E2E2DE] bg-white text-[#454746] focus:border-jit-red focus:outline-none"
                             />
                           </td>
@@ -438,7 +616,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
           <div className="pt-4 border-t border-[#E2E2DE] flex items-center justify-between">
             <div className="text-xs text-[#737775] flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-jit-red" />
-              <span>Auto-Remediation Active: Scores &lt; 50% automatically create targeted drills.</span>
+              <span>Auto-Remediation Active: Scores &lt; 50% automatically update targeted drills.</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -452,14 +630,16 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               <button
                 type="submit"
                 disabled={isSubmitting || students.length === 0}
-                className="px-5 py-2 rounded-xl bg-jit-red hover:bg-jit-red-hover text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-dark text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (
                   <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                 ) : (
                   <CheckCircle2 className="w-3.5 h-3.5" />
                 )}
-                <span>Save Marks & Detect Gaps</span>
+                <span>
+                  {previouslyRecordedCount > 0 ? 'Update & Save Marks' : 'Save Marks & Detect Gaps'}
+                </span>
               </button>
             </div>
           </div>
