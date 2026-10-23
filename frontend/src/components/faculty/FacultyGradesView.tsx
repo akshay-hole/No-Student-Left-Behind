@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { RecordExamMarksModal } from './RecordExamMarksModal';
 import type { AssignedSubjectItem } from './TeachingAssignmentsCard';
+import apiClient from '../../services/apiClient';
 
 interface GradeRow {
   studentId: number;
@@ -49,12 +50,8 @@ export const FacultyGradesView: React.FC = () => {
   const fetchGradeSheet = async (subjectId: number) => {
     setIsLoadingGrades(true);
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/v1/faculty/grade-sheet/${subjectId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        const data = await res.json();
+      const res = await apiClient.get<any>(`/faculty/grade-sheet/${subjectId}`);
+      const data = res.data;
         if (data.rows && data.rows.length > 0) {
           const mapped: GradeRow[] = data.rows.map((r: any) => ({
             studentId: r.studentProfileId,
@@ -79,7 +76,6 @@ export const FacultyGradesView: React.FC = () => {
           setIsLoadingGrades(false);
           return;
         }
-      }
     } catch (err) {
       console.warn('Could not load live grade sheet:', err);
     }
@@ -88,17 +84,12 @@ export const FacultyGradesView: React.FC = () => {
 
   const fetchSubjects = async () => {
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/faculty/my-subjects', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        const list: AssignedSubjectItem[] = await res.json();
-        setSubjects(list);
-        if (list.length > 0) {
-          setSelectedSubjectId(list[0].subjectId);
-          fetchGradeSheet(list[0].subjectId);
-        }
+      const res = await apiClient.get<AssignedSubjectItem[]>('/faculty/my-subjects');
+      const list = res.data;
+      setSubjects(list);
+      if (list.length > 0) {
+        setSelectedSubjectId(list[0].subjectId);
+        fetchGradeSheet(list[0].subjectId);
       }
     } catch (err) {
       console.warn('Could not load subjects for grade sheet:', err);

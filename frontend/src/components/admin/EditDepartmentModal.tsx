@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Building2, Save, AlertCircle } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { DepartmentRecord } from './CreateDepartmentModal';
 
 interface EditDepartmentModalProps {
@@ -45,25 +46,17 @@ export const EditDepartmentModal: React.FC<EditDepartmentModalProps> = ({
     setErrorMessage('');
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/v1/departments/${department.id}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          name: name.trim(),
-          code: code.trim().toUpperCase(),
-          description: description.trim(),
-          intakeCapacity: Number(intakeCapacity)
-        })
+      const res = await apiClient.put<any>(`/departments/${department.id}`, {
+        name: name.trim(),
+        code: code.trim().toUpperCase(),
+        description: description.trim(),
+        intakeCapacity: Number(intakeCapacity)
       });
 
-      const data = await res.json();
+      const data = res.data;
       setIsSubmitting(false);
 
-      if (res.ok) {
+      if (data) {
         onDepartmentUpdated({
           ...department,
           name: data.name,
@@ -73,12 +66,10 @@ export const EditDepartmentModal: React.FC<EditDepartmentModalProps> = ({
           hodName: data.hodName || department.hodName
         });
         onClose();
-      } else {
-        setErrorMessage(data.message || 'Failed to update department.');
       }
     } catch (err) {
       setIsSubmitting(false);
-      setErrorMessage('Network error occurred while updating department.');
+      setErrorMessage(getApiErrorMessage(err, 'Network error occurred while updating department.'));
     }
   };
 

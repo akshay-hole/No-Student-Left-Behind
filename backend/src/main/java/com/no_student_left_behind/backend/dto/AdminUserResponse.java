@@ -26,4 +26,3 @@ public class AdminUserResponse {
     private String registeredDate;
     private String username;
 }
-

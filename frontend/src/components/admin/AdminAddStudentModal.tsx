@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, CheckCircle2 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 
 interface AdminAddStudentModalProps {
@@ -30,9 +31,9 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
-    fetch('/api/v1/departments')
-      .then((r) => r.json())
-      .then((data) => {
+    apiClient.get<any[]>('/departments')
+      .then((res) => {
+        const data = res.data;
         if (Array.isArray(data) && data.length > 0) {
           setAvailableDepts(data);
           if (!data.some((d) => d.name === department)) {
@@ -63,42 +64,20 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
     const baseUsername = `${nameSlug}_${cleanRoll}`;
     const username = baseUsername.length >= 3 ? baseUsername : `stu_${cleanRoll || Date.now().toString().slice(-4)}`;
 
-    const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-
     try {
-      const response = await fetch('/api/v1/admin/users/student', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          firstName,
-          lastName,
-          username,
-          email: email.trim(),
-          password: 'password123',
-          rollNumber: rollNumber.trim().toUpperCase(),
-          branch: department,
-          currentYearCode: year,
-          currentSemester: year === 'FE' ? 1 : year === 'SE' ? 3 : year === 'TE' ? 5 : 7
-        })
+      const response = await apiClient.post<any>('/admin/users/student', {
+        firstName,
+        lastName,
+        username,
+        email: email.trim(),
+        password: 'password123',
+        rollNumber: rollNumber.trim().toUpperCase(),
+        branch: department,
+        currentYearCode: year,
+        currentSemester: year === 'FE' ? 1 : year === 'SE' ? 3 : year === 'TE' ? 5 : 7
       });
 
-      if (!response.ok) {
-        let errText = 'Failed to enroll student';
-        try {
-          const errJson = await response.json();
-          if (errJson.message) errText = errJson.message;
-        } catch {
-          // ignore
-        }
-        setErrorMessage(errText);
-        setIsSubmitting(false);
-        return;
-      }
-
-      const resData = await response.json();
+      const resData = response.data;
       const studentUser: AdminUserRecord = {
         id: `usr_${resData.id}`,
         name: resData.name || name.trim(),

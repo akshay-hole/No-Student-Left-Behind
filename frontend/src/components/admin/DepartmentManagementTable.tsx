@@ -10,6 +10,7 @@ interface DepartmentManagementTableProps {
   onAppointHodClick?: (dept: DepartmentRecord) => void;
   onViewHodHistoryClick?: (dept: DepartmentRecord) => void;
   onAssignDeptAdminClick?: (dept: DepartmentRecord) => void;
+  searchQuery?: string;
 }
 
 export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps> = ({
@@ -19,14 +20,16 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
   onEditDepartmentClick,
   onAppointHodClick,
   onViewHodHistoryClick,
-  onAssignDeptAdminClick
+  onAssignDeptAdminClick,
+  searchQuery = ''
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
+  const activeSearch = searchQuery || searchTerm;
 
   const filteredDepts = departments.filter((d) => 
-    d.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    d.code.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    (d.hodName && d.hodName.toLowerCase().includes(searchTerm.toLowerCase()))
+    d.name.toLowerCase().includes(activeSearch.toLowerCase()) ||
+    d.code.toLowerCase().includes(activeSearch.toLowerCase()) ||
+    (d.hodName && d.hodName.toLowerCase().includes(activeSearch.toLowerCase()))
   );
 
   return (

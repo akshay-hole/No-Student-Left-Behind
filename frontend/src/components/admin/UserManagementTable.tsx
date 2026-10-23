@@ -13,6 +13,10 @@ interface UserManagementTableProps {
   userRole?: string;
   userDepartment?: string;
   availableDepartments?: { id: number; name: string; code: string }[];
+  title?: string;
+  subtitle?: string;
+  allowedTabs?: ('ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE')[];
+  hideTabs?: boolean;
 }
 
 export const UserManagementTable: React.FC<UserManagementTableProps> = ({
@@ -25,7 +29,11 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
   searchQuery: externalSearchQuery,
   userRole,
   userDepartment,
-  availableDepartments = []
+  availableDepartments = [],
+  title,
+  subtitle,
+  allowedTabs = ['ALL', 'STUDENT', 'FACULTY', 'INACTIVE'],
+  hideTabs = false
 }) => {
   const [internalActiveTab, setInternalActiveTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE'>('ALL');
   const [localSearchQuery, setLocalSearchQuery] = useState('');
@@ -83,12 +91,12 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-[#1E1F20] font-heading">
-              User Lifecycle & Account Registry
+              {title || 'User Lifecycle & Account Registry'}
             </h3>
             <p className="text-[11px] text-[#737775]">
-              {isDeptAdmin 
+              {subtitle || (isDeptAdmin 
                 ? `Authorized scope: ${userDepartment || 'Your Department'} · Managing departmental student & faculty accounts`
-                : 'Administrative control over Student, Faculty, and System credentials'}
+                : 'Administrative control over Student, Faculty, and System credentials')}
             </p>
           </div>
 
@@ -137,58 +145,68 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
         </div>
 
         {/* Tab Pills */}
-        <div className="flex items-center gap-2 border-t border-[#E2E2DE] pt-3 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => handleTabClick('ALL')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
-              activeTab === 'ALL'
-                ? 'bg-jit-red text-white shadow-xs'
-                : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
-            }`}
-          >
-            All Accounts ({scopedUsers.length})
-          </button>
+        {!hideTabs && allowedTabs.length > 1 && (
+          <div className="flex items-center gap-2 border-t border-[#E2E2DE] pt-3 overflow-x-auto">
+            {allowedTabs.includes('ALL') && (
+              <button
+                type="button"
+                onClick={() => handleTabClick('ALL')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === 'ALL'
+                    ? 'bg-jit-red text-white shadow-xs'
+                    : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+                }`}
+              >
+                All Accounts ({scopedUsers.length})
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={() => handleTabClick('STUDENT')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'STUDENT'
-                ? 'bg-jit-red text-white shadow-xs'
-                : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
-            }`}
-          >
-            <GraduationCap className="w-3.5 h-3.5" />
-            Students ({studentsCount})
-          </button>
+            {allowedTabs.includes('STUDENT') && (
+              <button
+                type="button"
+                onClick={() => handleTabClick('STUDENT')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  activeTab === 'STUDENT'
+                    ? 'bg-jit-red text-white shadow-xs'
+                    : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+                }`}
+              >
+                <GraduationCap className="w-3.5 h-3.5" />
+                Students ({studentsCount})
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={() => handleTabClick('FACULTY')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'FACULTY'
-                ? 'bg-jit-red text-white shadow-xs'
-                : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
-            }`}
-          >
-            <Users className="w-3.5 h-3.5" />
-            Faculty Members ({facultyCount})
-          </button>
+            {allowedTabs.includes('FACULTY') && (
+              <button
+                type="button"
+                onClick={() => handleTabClick('FACULTY')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  activeTab === 'FACULTY'
+                    ? 'bg-jit-red text-white shadow-xs'
+                    : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" />
+                Faculty Members ({facultyCount})
+              </button>
+            )}
 
-          <button
-            type="button"
-            onClick={() => handleTabClick('INACTIVE')}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeTab === 'INACTIVE'
-                ? 'bg-jit-red text-white shadow-xs'
-                : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-            Archived / Inactive ({inactiveCount})
-          </button>
-        </div>
+            {allowedTabs.includes('INACTIVE') && (
+              <button
+                type="button"
+                onClick={() => handleTabClick('INACTIVE')}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition-all cursor-pointer ${
+                  activeTab === 'INACTIVE'
+                    ? 'bg-jit-red text-white shadow-xs'
+                    : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
+                }`}
+              >
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
+                Archived / Inactive ({inactiveCount})
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* User Records Table */}
@@ -213,8 +231,8 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
                 </td>
               </tr>
             ) : (
-              filtered.map((user) => (
-                <tr key={user.id} className="hover:bg-[#F7F7F4]/50 transition-colors">
+              filtered.map((user, idx) => (
+                <tr key={`${user.id}-${user.identifier || idx}`} className="hover:bg-[#F7F7F4]/50 transition-colors">
                   <td className="py-3 px-4 font-mono font-medium text-[#1E1F20]">
                     {user.identifier}
                   </td>

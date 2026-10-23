@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, UserPlus, CheckCircle2 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import type { FacultyStudentItem } from '../../services/mockFacultyData';
 
 interface AddStudentModalProps {
@@ -34,9 +35,9 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
-    fetch('/api/v1/departments')
-      .then((r) => r.json())
-      .then((data) => {
+    apiClient.get<any[]>('/departments')
+      .then((res) => {
+        const data = res.data;
         if (Array.isArray(data) && data.length > 0) {
           setAvailableDepts(data);
           if (!data.some((d) => d.name === branch)) {
@@ -59,7 +60,6 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
     setIsSubmitting(true);
     setErrorMessage('');
 
-    const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
     const nameParts = name.trim().split(/\s+/);
     const firstName = nameParts[0];
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Student';
@@ -69,39 +69,19 @@ export const AddStudentModal: React.FC<AddStudentModalProps> = ({
     const username = baseUsername.length >= 3 ? baseUsername : `stu_${cleanRoll || Date.now().toString().slice(-4)}`;
 
     try {
-      const response = await fetch('/api/v1/faculty/students', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          firstName,
-          lastName,
-          username,
-          email: email.trim(),
-          password: 'password123',
-          rollNumber: rollNumber.trim().toUpperCase(),
-          branch,
-          currentYearCode: year,
-          currentSemester: Number(semester)
-        })
+      const response = await apiClient.post<any>('/faculty/students', {
+        firstName,
+        lastName,
+        username,
+        email: email.trim(),
+        password: 'password123',
+        rollNumber: rollNumber.trim().toUpperCase(),
+        branch,
+        currentYearCode: year,
+        currentSemester: Number(semester)
       });
 
-      if (!response.ok) {
-        let errText = 'Failed to enroll student into faculty cohort';
-        try {
-          const errJson = await response.json();
-          if (errJson.message) errText = errJson.message;
-        } catch {
-          // ignore
-        }
-        setErrorMessage(errText);
-        setIsSubmitting(false);
-        return;
-      }
-
-      const resData = await response.json();
+      const resData = response.data;
 
       const student: FacultyStudentItem = {
         id: `std_${resData.id}`,

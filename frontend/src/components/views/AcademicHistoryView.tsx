@@ -11,6 +11,7 @@ import {
   Printer, 
   UserCheck
 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 
 interface CourseMarks {
   subjectId: number;
@@ -64,14 +65,8 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
   const fetchTranscript = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/students/transcript', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        const data: StudentTranscript = await res.json();
-        setTranscript(data);
-      }
+      const res = await apiClient.get<StudentTranscript>('/students/transcript');
+      setTranscript(res.data);
     } catch (err) {
       console.warn('Could not load student transcript:', err);
     } finally {

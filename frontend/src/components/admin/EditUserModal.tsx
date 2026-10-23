@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, Users, Shield, Lock, AlertCircle, Save, Loader2 } from 'lucide-react';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 import type { DepartmentRecord } from './CreateDepartmentModal';
+import apiClient from '../../services/apiClient';
 
 interface EditUserModalProps {
   user: AdminUserRecord | null;
@@ -97,7 +98,6 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
 
     try {
       const numericId = user.id.replace(/\D/g, '') || user.id;
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
 
       // Department scoping: If dept admin, department is locked to their authorized department
       const targetDept = isDeptAdmin ? (user.department || currentUserDepartment || department) : department;
@@ -124,29 +124,8 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
           : {})
       };
 
-      const response = await fetch(`/api/v1/admin/users/${numericId}`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify(payload)
-      });
-
-      if (!response.ok) {
-        let errDetail = 'Failed to update user account';
-        try {
-          const errJson = await response.json();
-          if (errJson.message) errDetail = errJson.message;
-        } catch {
-          // ignore
-        }
-        setErrorMessage(errDetail);
-        setIsSubmitting(false);
-        return;
-      }
-
-      const resData = await response.json();
+      const response = await apiClient.put(`/admin/users/${numericId}`, payload);
+      const resData = response.data;
 
       const updatedRecord: AdminUserRecord = {
         ...user,

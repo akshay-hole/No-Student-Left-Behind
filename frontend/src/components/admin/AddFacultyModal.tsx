@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Users, CheckCircle2 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 
 interface AddFacultyModalProps {
@@ -31,9 +32,9 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
   const [isSuccess, setIsSuccess] = useState(false);
 
   useEffect(() => {
-    fetch('/api/v1/departments')
-      .then((r) => r.json())
-      .then((data) => {
+    apiClient.get<any[]>('/departments')
+      .then((res) => {
+        const data = res.data;
         if (Array.isArray(data) && data.length > 0) {
           setAvailableDepts(data);
           if (!data.some((d) => d.name === department)) {
@@ -61,41 +62,19 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Faculty';
     const username = (employeeCode.toLowerCase().replace(/[^a-z0-9]/g, '') || `fac_${Date.now()}`);
 
-    const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-
     try {
-      const response = await fetch('/api/v1/admin/users/faculty', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          firstName,
-          lastName,
-          email: email.trim(),
-          username,
-          password: password || 'password123',
-          employeeCode: employeeCode.trim(),
-          department,
-          designation
-        })
+      const response = await apiClient.post<any>('/admin/users/faculty', {
+        firstName,
+        lastName,
+        email: email.trim(),
+        username,
+        password: password || 'password123',
+        employeeCode: employeeCode.trim(),
+        department,
+        designation
       });
 
-      if (!response.ok) {
-        let errText = 'Failed to provision faculty account';
-        try {
-          const errJson = await response.json();
-          if (errJson.message) errText = errJson.message;
-        } catch {
-          // ignore
-        }
-        setErrorMessage(errText);
-        setIsSubmitting(false);
-        return;
-      }
-
-      const resData = await response.json();
+      const resData = response.data;
 
       const facultyUser: AdminUserRecord = {
         id: `usr_${resData.id}`,

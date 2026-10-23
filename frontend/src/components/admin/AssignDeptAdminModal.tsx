@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, AlertCircle, ShieldCheck } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { DepartmentRecord } from './CreateDepartmentModal';
 
 interface AssignDeptAdminModalProps {
@@ -36,19 +37,14 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
       setIsLoading(true);
       setErrorMessage('');
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch('/api/v1/admin/users', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const data: any[] = await res.json();
+        const res = await apiClient.get<any[]>('/admin/users');
+        const data: any[] = res.data;
           // Filter to non-student users (faculty or admins)
           const eligible = data.filter((u) => u.role !== 'Student');
           setUsers(eligible);
           if (eligible.length > 0) {
             setSelectedUserId(eligible[0].id);
           }
-        }
       } catch (e) {
         setErrorMessage('Failed to load eligible user accounts.');
       } finally {
@@ -72,31 +68,21 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
     setErrorMessage('');
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/admin/department-admins', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          userId: Number(selectedUserId),
-          departmentId: Number(department.id)
-        })
+      const res = await apiClient.post<any>('/admin/department-admins', {
+        userId: Number(selectedUserId),
+        departmentId: Number(department.id)
       });
 
-      const data = await res.json();
+      const data = res.data;
       setIsSubmitting(false);
 
-      if (res.ok) {
-        onAdminAssigned(Number(department.id), data.userName);
+      if (data) {
+        onAdminAssigned(Number(department.id), data.userName || 'Assigned Admin');
         onClose();
-      } else {
-        setErrorMessage(data.message || 'Failed to assign Department Administrator.');
       }
     } catch (err) {
       setIsSubmitting(false);
-      setErrorMessage('Network error occurred while assigning Department Administrator.');
+      setErrorMessage(getApiErrorMessage(err, 'Network error occurred while assigning Department Administrator.'));
     }
   };
 

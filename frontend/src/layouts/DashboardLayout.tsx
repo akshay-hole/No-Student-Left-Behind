@@ -20,14 +20,64 @@ import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
 import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
 import { useAuth } from '../context/AuthContext';
 
+export const TAB_TO_PATH: Record<NavTab, string> = {
+  // Student views
+  'dashboard': '/student/dashboard',
+  'diagnostics': '/student/diagnostics',
+  'tasks': '/student/tasks',
+  'progress': '/student/progress',
+  'reassessment': '/student/reassessment',
+  'learning-hub': '/student/learning-hub',
+  'career-guidance': '/student/career-guidance',
+  'academic-history': '/student/academic-history',
+  // Faculty views
+  'faculty-overview': '/faculty/overview',
+  'faculty-students': '/faculty/students',
+  'faculty-interventions': '/faculty/interventions',
+  'faculty-grades': '/faculty/grades',
+  // Admin & Department Admin views
+  'admin-overview': '/admin/overview',
+  'admin-students': '/admin/students',
+  'admin-faculty': '/admin/faculty',
+  'admin-departments': '/admin/departments',
+  'admin-curriculum': '/admin/curriculum',
+  'admin-assessments': '/admin/assessments',
+  'admin-audit': '/admin/audit',
+  'admin-settings': '/admin/settings',
+};
+
+export const PATH_TO_TAB: Record<string, NavTab> = Object.entries(TAB_TO_PATH).reduce((acc, [tab, path]) => {
+  acc[path] = tab as NavTab;
+  return acc;
+}, {} as Record<string, NavTab>);
+
 export const DashboardLayout: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState(OPTION_B_DATA);
-  const [currentTab, setCurrentTab] = useState<NavTab>(() => {
+
+  const getInitialTab = (): NavTab => {
+    const currentPath = window.location.pathname;
+    const mapped = PATH_TO_TAB[currentPath];
+    if (mapped) {
+      if (user?.role === 'ADMIN' || user?.role === 'DEPT_ADMIN') {
+        if (mapped.startsWith('admin-')) return mapped;
+        return 'admin-overview';
+      }
+      if (user?.role === 'FACULTY') {
+        if (mapped.startsWith('faculty-') || mapped === 'diagnostics' || mapped === 'academic-history') return mapped;
+        return 'faculty-students';
+      }
+      if (user?.role === 'STUDENT') {
+        if (!mapped.startsWith('admin-') && !mapped.startsWith('faculty-')) return mapped;
+        return 'dashboard';
+      }
+    }
     if (user?.role === 'ADMIN' || user?.role === 'DEPT_ADMIN') return 'admin-overview';
-    if (user?.role === 'FACULTY') return 'faculty-overview';
+    if (user?.role === 'FACULTY') return 'faculty-students';
     return 'dashboard';
-  });
+  };
+
+  const [currentTab, setCurrentTab] = useState<NavTab>(getInitialTab);
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState(() => user?.titleOrYear || 'FE (2025 - 26)');
@@ -44,6 +94,64 @@ export const DashboardLayout: React.FC = () => {
       : 'Comp';
     return `TE ${deptCode} - Div B`;
   });
+
+  // Updates the browser URL address bar dynamically as tabs change
+  const handleSelectTab = (tab: NavTab) => {
+    setCurrentTab(tab);
+    const targetPath = TAB_TO_PATH[tab] || '/dashboard';
+    if (window.location.pathname !== targetPath) {
+      window.history.pushState({ tab }, '', targetPath);
+    }
+  };
+
+  // Sync initial URL and support browser Back/Forward navigation with strict role-scoping
+  React.useEffect(() => {
+    if (!user) {
+      if (window.location.pathname !== '/login') {
+        window.history.replaceState({}, '', '/login');
+      }
+      return;
+    }
+
+    const currentPath = window.location.pathname;
+    const mappedTab = PATH_TO_TAB[currentPath];
+    let validTab: NavTab;
+
+    if (user.role === 'ADMIN' || user.role === 'DEPT_ADMIN') {
+      validTab = (mappedTab && mappedTab.startsWith('admin-')) ? mappedTab : 'admin-overview';
+    } else if (user.role === 'FACULTY') {
+      validTab = (mappedTab && (mappedTab.startsWith('faculty-') || mappedTab === 'diagnostics' || mappedTab === 'academic-history'))
+        ? mappedTab
+        : 'faculty-students';
+    } else {
+      validTab = (mappedTab && !mappedTab.startsWith('admin-') && !mappedTab.startsWith('faculty-'))
+        ? mappedTab
+        : 'dashboard';
+    }
+
+    const validPath = TAB_TO_PATH[validTab];
+    if (currentPath !== validPath) {
+      window.history.replaceState({ tab: validTab }, '', validPath);
+    }
+    setCurrentTab(validTab);
+
+    const handlePopState = () => {
+      const path = window.location.pathname;
+      const mapped = PATH_TO_TAB[path];
+      if (mapped) {
+        if (user.role === 'ADMIN' || user.role === 'DEPT_ADMIN') {
+          setCurrentTab(mapped.startsWith('admin-') ? mapped : 'admin-overview');
+        } else if (user.role === 'FACULTY') {
+          setCurrentTab((mapped.startsWith('faculty-') || mapped === 'diagnostics' || mapped === 'academic-history') ? mapped : 'faculty-students');
+        } else {
+          setCurrentTab(!mapped.startsWith('admin-') && !mapped.startsWith('faculty-') ? mapped : 'dashboard');
+        }
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [user]);
 
   React.useEffect(() => {
     if (user?.titleOrYear) {
@@ -66,7 +174,7 @@ export const DashboardLayout: React.FC = () => {
 
   // If user is not authenticated, render Login Page
   if (!user) {
-    return <LoginPage onLoginSuccess={() => setCurrentTab('dashboard')} />;
+    return <LoginPage onLoginSuccess={() => {}} />;
   }
 
   const handleToggleTask = (taskId: string) => {
@@ -134,7 +242,7 @@ export const DashboardLayout: React.FC = () => {
       return (
         <AdminDashboardPage
           currentTab={currentTab}
-          onSelectTab={setCurrentTab}
+          onSelectTab={handleSelectTab}
           searchQuery={searchQuery}
         />
       );
@@ -162,7 +270,7 @@ export const DashboardLayout: React.FC = () => {
       case 'career-guidance':
         return <CareerGuidanceView />;
       case 'academic-history':
-        return <AcademicHistoryView onNavigateTab={(t) => setCurrentTab(t as NavTab)} />;
+        return <AcademicHistoryView onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
       default:
         return <DashboardPage searchQuery={searchQuery} />;
     }
@@ -183,7 +291,7 @@ export const DashboardLayout: React.FC = () => {
         <Sidebar
           currentTab={currentTab}
           onSelectTab={(tab) => {
-            setCurrentTab(tab);
+            handleSelectTab(tab);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           isOpen={isSidebarOpen}

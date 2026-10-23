@@ -10,6 +10,7 @@ import {
   Save, 
   ShieldCheck
 } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { SubjectItem } from './CurriculumManagementView';
 
 interface AssessmentComponentItem {
@@ -72,16 +73,11 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   useEffect(() => {
     const fetchSubjects = async () => {
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch('/api/v1/subjects', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const list: SubjectItem[] = await res.json();
-          setSubjects(list);
-          if (list.length > 0) {
-            setSelectedSubjectId(list[0].id);
-          }
+        const res = await apiClient.get<SubjectItem[]>('/subjects');
+        const list: SubjectItem[] = res.data;
+        setSubjects(list);
+        if (list.length > 0) {
+          setSelectedSubjectId(list[0].id);
         }
       } catch (e) {
         console.warn('Failed to load courses:', e);
@@ -94,16 +90,8 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   const fetchScheme = async (subjectId: number) => {
     setIsLoadingScheme(true);
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/v1/assessments/schemes/published?subjectId=${subjectId}`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        const data: AssessmentSchemeData = await res.json();
-        setScheme(data);
-      } else {
-        setScheme(null);
-      }
+      const res = await apiClient.get<AssessmentSchemeData>(`/assessments/schemes/published?subjectId=${subjectId}`);
+      setScheme(res.data);
     } catch (e) {
       console.warn('Failed to load scheme:', e);
       setScheme(null);
@@ -160,12 +148,7 @@ export const AssessmentSchemeManagerView: React.FC = () => {
     setCompError('');
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
       const isEdit = !!editingComponent;
-      const url = isEdit 
-        ? `/api/v1/assessments/components/${editingComponent.id}`
-        : `/api/v1/assessments/schemes/${scheme.id}/components`;
-      const method = isEdit ? 'PUT' : 'POST';
 
       const payload = isEdit
         ? {
@@ -186,28 +169,21 @@ export const AssessmentSchemeManagerView: React.FC = () => {
             isMandatory: compIsMandatory
           };
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify(payload)
-      });
+      const res = isEdit 
+        ? await apiClient.put<any>(`/assessments/components/${editingComponent.id}`, payload)
+        : await apiClient.post<any>(`/assessments/schemes/${scheme.id}/components`, payload);
 
-      const data = await res.json();
+      const data = res.data;
       setIsSubmittingComp(false);
 
-      if (res.ok) {
+      if (data) {
         showToast(isEdit ? `Updated component ${compDisplayName}` : `Added component ${compDisplayName}`);
         setIsComponentModalOpen(false);
         if (selectedSubjectId) fetchScheme(selectedSubjectId);
-      } else {
-        setCompError(data.message || 'Failed to save component.');
       }
     } catch (err) {
       setIsSubmittingComp(false);
-      setCompError('Network error occurred while saving assessment component.');
+      setCompError(getApiErrorMessage(err, 'Failed to save assessment component.'));
     }
   };
 
@@ -215,16 +191,9 @@ export const AssessmentSchemeManagerView: React.FC = () => {
     if (!window.confirm(`Are you sure you want to delete component "${name}"?`)) return;
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/v1/assessments/components/${componentId}`, {
-        method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-
-      if (res.ok) {
-        showToast(`Removed component ${name}`);
-        if (selectedSubjectId) fetchScheme(selectedSubjectId);
-      }
+      await apiClient.delete(`/assessments/components/${componentId}`);
+      showToast(`Removed component ${name}`);
+      if (selectedSubjectId) fetchScheme(selectedSubjectId);
     } catch (err) {
       console.warn('Failed to delete component:', err);
     }
@@ -233,29 +202,19 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   const handleCreateSchemeForSubject = async () => {
     if (!selectedSubjectId) return;
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
       const currentSub = subjects.find(s => s.id === selectedSubjectId);
-      const res = await fetch('/api/v1/assessments/schemes', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          subjectId: selectedSubjectId,
-          schemeName: `${currentSub?.code || 'Course'} Autonomous Assessment Scheme`,
-          academicYear: 'AY 2025-2026',
-          calculationMethod: 'RAW_SUM',
-          totalMaxMarks: 100.0,
-          overallPassingPercentage: 40.0,
-          remediationThresholdPercentage: 50.0
-        })
+      await apiClient.post('/assessments/schemes', {
+        subjectId: selectedSubjectId,
+        schemeName: `${currentSub?.code || 'Course'} Autonomous Assessment Scheme`,
+        academicYear: 'AY 2025-2026',
+        calculationMethod: 'RAW_SUM',
+        totalMaxMarks: 100.0,
+        overallPassingPercentage: 40.0,
+        remediationThresholdPercentage: 50.0
       });
 
-      if (res.ok) {
-        showToast('Created and published new assessment scheme.');
-        fetchScheme(selectedSubjectId);
-      }
+      showToast('Created and published new assessment scheme.');
+      fetchScheme(selectedSubjectId);
     } catch (e) {
       console.warn('Failed to create scheme:', e);
     }

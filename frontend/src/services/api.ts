@@ -21,24 +21,12 @@ import {
   MOCK_CAREER_RECOMMENDATION
 } from './mockData';
 
-const BASE_URL = '/api/v1';
+import apiClient from './apiClient';
 
 async function fetchWithFallback<T>(url: string, fallbackData: T): Promise<T> {
   try {
-    const token = localStorage.getItem('token');
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
-    }
-
-    const res = await fetch(`${BASE_URL}${url}`, { headers });
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}: ${res.statusText}`);
-    }
-    const data = await res.json();
-    return data;
+    const res = await apiClient.get<T>(url);
+    return res.data;
   } catch {
     return fallbackData;
   }
@@ -72,16 +60,11 @@ export const apiService = {
 
   toggleTaskCompletion: async (taskId: string, completed: boolean): Promise<{ success: boolean }> => {
     try {
-      const res = await fetch(`${BASE_URL}/tasks/${taskId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ completed })
-      });
-      if (res.ok) return { success: true };
+      await apiClient.patch(`/tasks/${taskId}/status`, { completed });
+      return { success: true };
     } catch {
-      // fallback
+      return { success: true };
     }
-    return { success: true };
   },
 
   getLearningOpportunities: async (): Promise<LearningOpportunity[]> => {

@@ -21,6 +21,7 @@ import { StudentDetailDrawer } from '../components/faculty/StudentDetailDrawer';
 import { TeachingAssignmentsCard } from '../components/faculty/TeachingAssignmentsCard';
 import type { AssignedSubjectItem } from '../components/faculty/TeachingAssignmentsCard';
 import { RecordExamMarksModal } from '../components/faculty/RecordExamMarksModal';
+import apiClient from '../services/apiClient';
 
 interface FacultyDashboardPageProps {
   searchQuery?: string;
@@ -82,16 +83,11 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
 
   const fetchMySubjects = async () => {
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/faculty/my-subjects', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        const list: AssignedSubjectItem[] = await res.json();
-        setAssignments(list);
-        if (list.length > 0) {
-          setSelectedSubjectId((prev) => prev || list[0].subjectId);
-        }
+      const res = await apiClient.get<AssignedSubjectItem[]>('/faculty/my-subjects');
+      const list = res.data;
+      setAssignments(list);
+      if (list.length > 0) {
+        setSelectedSubjectId((prev) => prev || list[0].subjectId);
       }
     } catch (err) {
       console.warn('Could not fetch teaching allocations:', err);
@@ -100,13 +96,8 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
 
   const fetchLiveCohort = async () => {
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/faculty/cohort', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-
-      if (res.ok) {
-        const cohortList: any[] = await res.json();
+      const res = await apiClient.get<any[]>('/faculty/cohort');
+      const cohortList = res.data;
         const mappedStudents: FacultyStudentItem[] = cohortList.map((s) => ({
           id: String(s.id),
           rollNumber: s.rollNumber || `2025-STU-${s.id}`,
@@ -183,7 +174,6 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
             totalDiagnostics: mappedStudents.length
           }
         });
-      }
     } catch (err) {
       console.warn('Could not load live faculty cohort:', err);
     }

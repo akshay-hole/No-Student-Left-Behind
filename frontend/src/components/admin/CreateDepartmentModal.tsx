@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { X, Building2, CheckCircle2, Search, UserCheck, ChevronDown } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 
 export interface DepartmentRecord {
   id: number;
@@ -68,14 +69,8 @@ export const CreateDepartmentModal: React.FC<CreateDepartmentModalProps> = ({
     const fetchFaculties = async () => {
       setIsLoadingFaculty(true);
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch('/api/v1/faculty', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const data: FacultyOption[] = await res.json();
-          setFacultyList(data);
-        }
+        const res = await apiClient.get<FacultyOption[]>('/faculty');
+        setFacultyList(res.data);
       } catch (err) {
         console.warn('Failed to load faculties:', err);
       } finally {
@@ -119,37 +114,16 @@ export const CreateDepartmentModal: React.FC<CreateDepartmentModalProps> = ({
     setErrorMessage('');
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const response = await fetch('/api/v1/departments', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          name: name.trim(),
-          code: code.trim().toUpperCase(),
-          hodFacultyId: selectedFaculty ? selectedFaculty.id : null,
-          hodName: selectedFaculty ? selectedFaculty.name : (hodName.trim() || 'To be appointed'),
-          intakeCapacity: Number(intakeCapacity) || 120,
-          description: description.trim()
-        })
+      const response = await apiClient.post<DepartmentRecord>('/departments', {
+        name: name.trim(),
+        code: code.trim().toUpperCase(),
+        hodFacultyId: selectedFaculty ? selectedFaculty.id : null,
+        hodName: selectedFaculty ? selectedFaculty.name : (hodName.trim() || 'To be appointed'),
+        intakeCapacity: Number(intakeCapacity) || 120,
+        description: description.trim()
       });
 
-      if (!response.ok) {
-        let errText = 'Failed to create department';
-        try {
-          const errJson = await response.json();
-          if (errJson.message) errText = errJson.message;
-        } catch {
-          // ignore
-        }
-        setErrorMessage(errText);
-        setIsSubmitting(false);
-        return;
-      }
-
-      const newDept: DepartmentRecord = await response.json();
+      const newDept: DepartmentRecord = response.data;
       setIsSubmitting(false);
       setIsSuccess(true);
       setTimeout(() => {
@@ -159,7 +133,7 @@ export const CreateDepartmentModal: React.FC<CreateDepartmentModalProps> = ({
       }, 700);
     } catch (err) {
       console.warn('Department creation error:', err);
-      setErrorMessage('Cannot connect to server. Please verify backend is running.');
+      setErrorMessage(getApiErrorMessage(err, 'Cannot connect to server. Please verify backend is running.'));
       setIsSubmitting(false);
     }
   };

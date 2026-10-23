@@ -7,6 +7,7 @@ import {
   ArrowRight, 
   RotateCw
 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 
 interface QuestionItem {
   id: number;
@@ -54,16 +55,11 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
 
     const fetchQuestions = async () => {
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch(`/api/v1/assessments/remedial-questions?topicId=${topicId}&topicTitle=${encodeURIComponent(topicTitle)}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const data: QuestionItem[] = await res.json();
-          if (data && data.length > 0) {
-            setQuestions(data);
-            return;
-          }
+        const res = await apiClient.get<QuestionItem[]>(`/assessments/remedial-questions?topicId=${topicId}&topicTitle=${encodeURIComponent(topicTitle)}`);
+        const data = res.data;
+        if (data && data.length > 0) {
+          setQuestions(data);
+          return;
         }
       } catch (err) {
         console.warn('Using client-side fallback questions:', err);
@@ -189,12 +185,8 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
     const pointsAwarded = passed ? 50 : Math.max(10, Math.round(delta * 0.5));
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const url = `/api/v1/assessments/reassess?topicId=${topicId}&preScore=${currentMasteryPercent}&postScore=${scorePercent}`;
-      await fetch(url, {
-        method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
+      const url = `/assessments/reassess?topicId=${topicId}&preScore=${currentMasteryPercent}&postScore=${scorePercent}`;
+      await apiClient.post(url);
     } catch (err) {
       console.warn('Could not post reassessment to backend:', err);
     }

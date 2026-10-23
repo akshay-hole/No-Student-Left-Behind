@@ -11,6 +11,7 @@ import {
    Save,
    Award
 } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 
 export interface SubjectItem {
   id: number;
@@ -34,13 +35,15 @@ export interface SubjectItem {
 
 interface CurriculumManagementViewProps {
   departments: Array<{ id: string | number; name: string; code: string }>;
+  searchQuery?: string;
 }
 
-export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> = ({ departments }) => {
+export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> = ({ departments, searchQuery = '' }) => {
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSemester, setSelectedSemester] = useState<number>(3);
   const [selectedDepartment, setSelectedDepartment] = useState<string>('ALL');
   const [searchTerm, setSearchTerm] = useState('');
+  const activeSearch = searchQuery || searchTerm;
   const [isLoading, setIsLoading] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -68,14 +71,8 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   const fetchSubjects = async () => {
     setIsLoading(true);
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch('/api/v1/subjects', {
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        const data: SubjectItem[] = await res.json();
-        setSubjects(data);
-      }
+      const res = await apiClient.get<SubjectItem[]>('/subjects');
+      setSubjects(res.data);
     } catch (e) {
       console.warn('Failed to load subjects:', e);
     } finally {
@@ -148,10 +145,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
     setFormError('');
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
       const isEdit = !!editingSubject;
-      const url = isEdit ? `/api/v1/subjects/${editingSubject.id}` : '/api/v1/subjects';
-      const method = isEdit ? 'PUT' : 'POST';
 
       const formattedTopics = formTopics
         .map((t) => {
@@ -172,43 +166,30 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
         topicTitles: formattedTopics
       };
 
-      const res = await fetch(url, {
-        method,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify(payload)
-      });
+      const res = isEdit 
+        ? await apiClient.put<any>(`/subjects/${editingSubject.id}`, payload)
+        : await apiClient.post<any>('/subjects', payload);
 
-      const data = await res.json();
+      const data = res.data;
       setIsSubmitting(false);
 
-      if (res.ok) {
+      if (data) {
         showToast(isEdit ? `Updated course ${data.code}` : `Created course ${data.code}`);
         setIsAddModalOpen(false);
         fetchSubjects();
-      } else {
-        setFormError(data.message || 'Failed to save subject.');
       }
     } catch (err) {
       setIsSubmitting(false);
-      setFormError('Network error occurred while saving course.');
+      setFormError(getApiErrorMessage(err, 'Failed to save subject.'));
     }
   };
 
   const handleArchiveSubject = async (id: number, code: string) => {
     if (!window.confirm(`Are you sure you want to deactivate and archive course ${code}?`)) return;
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/v1/subjects/${id}`, {
-        method: 'DELETE',
-        headers: token ? { Authorization: `Bearer ${token}` } : {}
-      });
-      if (res.ok) {
-        showToast(`Archived course ${code}`);
-        fetchSubjects();
-      }
+      await apiClient.delete(`/subjects/${id}`);
+      showToast(`Archived course ${code}`);
+      fetchSubjects();
     } catch (err) {
       console.warn('Error archiving subject:', err);
     }
@@ -217,7 +198,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   const filteredSubjects = subjects.filter((s) => {
     const matchesSem = selectedSemester === 0 || s.semesterNumber === selectedSemester;
     const matchesDept = selectedDepartment === 'ALL' || s.department.toLowerCase().includes(selectedDepartment.toLowerCase());
-    const matchesSearch = s.code.toLowerCase().includes(searchTerm.toLowerCase()) || s.name.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesSearch = s.code.toLowerCase().includes(activeSearch.toLowerCase()) || s.name.toLowerCase().includes(activeSearch.toLowerCase());
     return matchesSem && matchesDept && matchesSearch;
   });
 

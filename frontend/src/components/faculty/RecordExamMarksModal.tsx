@@ -10,6 +10,7 @@ import {
   RotateCcw,
   Edit3
 } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { AssignedSubjectItem } from './TeachingAssignmentsCard';
 
 interface RecordExamMarksModalProps {
@@ -84,25 +85,16 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
     const fetchPublishedScheme = async () => {
       setIsLoadingScheme(true);
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch(`/api/v1/assessments/schemes/published?subjectId=${selectedSubjectId}`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-
-        if (res.ok) {
-          const schemeData = await res.json();
-          if (schemeData && schemeData.components && schemeData.components.length > 0) {
-            setComponents(schemeData.components);
-            setHasPublishedScheme(true);
-            setRemediationThreshold(Number(schemeData.remediationThresholdPercentage || 50));
-            // Default select the first component
-            const first = schemeData.components[0];
-            setExamType(first.componentCode);
-            setMaxMarks(Number(first.maxRawMarks));
-          } else {
-            setComponents([]);
-            setHasPublishedScheme(false);
-          }
+        const res = await apiClient.get<any>(`/assessments/schemes/published?subjectId=${selectedSubjectId}`);
+        const schemeData = res.data;
+        if (schemeData && schemeData.components && schemeData.components.length > 0) {
+          setComponents(schemeData.components);
+          setHasPublishedScheme(true);
+          setRemediationThreshold(Number(schemeData.remediationThresholdPercentage || 50));
+          // Default select the first component
+          const first = schemeData.components[0];
+          setExamType(first.componentCode);
+          setMaxMarks(Number(first.maxRawMarks));
         } else {
           setComponents([]);
           setHasPublishedScheme(false);
@@ -137,25 +129,17 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
       setIsLoadingStudents(true);
       setErrorMessage('');
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-
         // 1. Fetch cohort students
-        const cohortRes = await fetch(`/api/v1/faculty/students-by-subject/${selectedSubjectId}`, { headers });
-        if (!cohortRes.ok) {
-          if (isMounted) setErrorMessage('Could not load enrolled students for this course.');
-          return;
-        }
-        const cohortData: any[] = await cohortRes.json();
+        const cohortRes = await apiClient.get<any[]>(`/faculty/students-by-subject/${selectedSubjectId}`);
+        const cohortData: any[] = cohortRes.data;
 
         // 2. Fetch existing marks for this subject & examType
         const marksMap = new Map<number, { obtainedMarks: number; remarks?: string; maxMarks?: number }>();
         try {
-          const marksUrl = `/api/v1/faculty/marks?subjectId=${selectedSubjectId}&examType=${examType}${selectedTopicId ? `&topicId=${selectedTopicId}` : ''}`;
-          const marksRes = await fetch(marksUrl, { headers });
-          if (marksRes.ok) {
-            const marksData: any[] = await marksRes.json();
-            marksData.forEach((m) => {
+          const marksUrl = `/faculty/marks?subjectId=${selectedSubjectId}&examType=${examType}${selectedTopicId ? `&topicId=${selectedTopicId}` : ''}`;
+          const marksRes = await apiClient.get<any[]>(marksUrl);
+          const marksData: any[] = marksRes.data;
+          marksData.forEach((m) => {
               if (m.studentProfileId != null && m.obtainedMarks != null) {
                 marksMap.set(Number(m.studentProfileId), {
                   obtainedMarks: Number(m.obtainedMarks),
@@ -168,7 +152,6 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
             if (marksData.length > 0 && marksData[0].maxMarks) {
               setMaxMarks(Number(marksData[0].maxMarks));
             }
-          }
         } catch (e) {
           console.warn('Could not check existing marks:', e);
         }
@@ -300,7 +283,6 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
     setSuccessInfo(null);
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
       const payload = {
         subjectId: selectedSubjectId,
         topicId: selectedTopicId,
@@ -316,19 +298,11 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
         }))
       };
 
-      const res = await fetch('/api/v1/faculty/marks', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify(payload)
-      });
-
-      const data = await res.json();
+      const res = await apiClient.post<any>('/faculty/marks', payload);
+      const data = res.data;
       setIsSubmitting(false);
 
-      if (res.ok && data.success) {
+      if (data.success) {
         setSuccessInfo(data.message || 'Marks saved and synced to database.');
         setTimeout(() => {
           onMarksSubmitted(data.message || 'Marks saved');
@@ -339,7 +313,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
       }
     } catch (err) {
       setIsSubmitting(false);
-      setErrorMessage('Network error occurred while submitting marks.');
+      setErrorMessage(getApiErrorMessage(err, 'Network error occurred while submitting marks.'));
     }
   };
 

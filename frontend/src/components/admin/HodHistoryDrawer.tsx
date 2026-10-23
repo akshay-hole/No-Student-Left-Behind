@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, History, UserCheck, Calendar } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import type { DepartmentRecord } from './CreateDepartmentModal';
 
 interface HodHistoryDrawerProps {
@@ -35,14 +36,8 @@ export const HodHistoryDrawer: React.FC<HodHistoryDrawerProps> = ({
     const fetchHistory = async () => {
       setIsLoading(true);
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch(`/api/v1/departments/${department.id}/hod/history`, {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const data: HodHistoryItem[] = await res.json();
-          setHistory(data);
-        }
+        const res = await apiClient.get<HodHistoryItem[]>(`/departments/${department.id}/hod/history`);
+        setHistory(res.data);
       } catch (e) {
         console.warn('Could not load HOD history:', e);
       } finally {

@@ -9,6 +9,7 @@ import {
   Zap, 
   AlertCircle
 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import type { FacultyStudentItem } from '../../services/mockFacultyData';
 
 interface StudentDetailDrawerProps {
@@ -76,13 +77,8 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
     const fetchTranscript = async () => {
       setIsLoadingTranscript(true);
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const headers: Record<string, string> = token ? { Authorization: `Bearer ${token}` } : {};
-        const res = await fetch(`/api/v1/students/transcript?studentProfileId=${student.id}`, { headers });
-        if (res.ok) {
-          const data: StudentTranscript = await res.json();
-          if (isMounted) setTranscript(data);
-        }
+        const res = await apiClient.get<StudentTranscript>(`/students/transcript?studentProfileId=${student.id}`);
+        if (isMounted) setTranscript(res.data);
       } catch (err) {
         console.warn('Could not load student transcript:', err);
       } finally {

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import apiClient, { getApiErrorMessage } from '../services/apiClient';
 
 export type UserRole = 'STUDENT' | 'FACULTY' | 'ADMIN' | 'DEPT_ADMIN';
 
@@ -140,26 +141,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     password: string
   ): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
     try {
-      const response = await fetch('/api/v1/auth/login', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({ username, password })
-      });
-
-      if (!response.ok) {
-        let errMessage = 'Invalid username or password';
-        try {
-          const errData = await response.json();
-          if (errData.message) errMessage = errData.message;
-        } catch {
-          // ignore parsing error
-        }
-        return { success: false, error: errMessage };
-      }
-
-      const data = await response.json();
+      const response = await apiClient.post('/auth/login', { username, password });
+      const data = response.data;
       const jwtToken: string = data.token;
 
       // Extract role
@@ -193,8 +176,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       return { success: true, user: authUser };
     } catch (err: unknown) {
-      console.warn('Backend login request failed, checking offline mock fallback:', err);
-      return { success: false, error: 'Cannot connect to server. Please verify backend is running.' };
+      console.warn('Backend login request error:', err);
+      const message = getApiErrorMessage(err, 'Invalid username or password');
+      return { success: false, error: message };
     }
   };
 
@@ -202,26 +186,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     data: RegisterStudentData
   ): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
     try {
-      const response = await fetch('/api/v1/auth/register', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(data)
-      });
-
-      if (!response.ok) {
-        let errMessage = 'Registration failed';
-        try {
-          const errData = await response.json();
-          if (errData.message) errMessage = errData.message;
-        } catch {
-          // ignore parsing error
-        }
-        return { success: false, error: errMessage };
-      }
-
-      const resData = await response.json();
+      const response = await apiClient.post('/auth/register', data);
+      const resData = response.data;
       const jwtToken: string = resData.token;
 
       const authUser: AuthUser = {
@@ -244,7 +210,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       return { success: true, user: authUser };
     } catch (err: unknown) {
       console.warn('Backend register request failed:', err);
-      return { success: false, error: 'Cannot connect to server. Please verify backend is running.' };
+      const message = getApiErrorMessage(err, 'Registration failed. Please check inputs.');
+      return { success: false, error: message };
     }
   };
 
@@ -252,26 +219,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     data: RegisterAdminData
   ): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
     try {
-      const response = await fetch('/api/v1/auth/register-admin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify(data)
-      });
-
-      if (!response.ok) {
-        let errMessage = 'Admin registration failed';
-        try {
-          const errData = await response.json();
-          if (errData.message) errMessage = errData.message;
-        } catch {
-          // ignore
-        }
-        return { success: false, error: errMessage };
-      }
-
-      const resData = await response.json();
+      const response = await apiClient.post('/auth/register-admin', data);
+      const resData = response.data;
       const jwtToken: string = resData.token;
 
       const authUser: AuthUser = {
@@ -292,8 +241,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       return { success: true, user: authUser };
     } catch (err: unknown) {
-      console.warn('Backend register-admin request failed:', err);
-      return { success: false, error: 'Cannot connect to server. Please verify backend is running.' };
+      console.warn('Backend admin register request failed:', err);
+      const message = getApiErrorMessage(err, 'Admin registration failed.');
+      return { success: false, error: message };
     }
   };
 

@@ -11,6 +11,7 @@ import { DetailedAnalysisModal } from '../components/dashboard/DetailedAnalysisM
 import { OpportunityModal } from '../components/dashboard/OpportunityModal';
 import { RemedialQuizModal } from '../components/student/RemedialQuizModal';
 import { AlertTriangle, Sparkles, CheckCircle2 } from 'lucide-react';
+import apiClient from '../services/apiClient';
 
 interface DashboardPageProps {
   searchQuery: string;
@@ -51,14 +52,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
     // Fetch live dashboard metrics from Spring Boot backend if available
     const fetchDashboard = async () => {
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const headers: Record<string, string> = {};
-        if (token) headers['Authorization'] = `Bearer ${token}`;
-
-        const res = await fetch('/api/v1/dashboard/summary', { headers });
-        if (res.ok) {
-          const json = await res.json();
-          setData((prev) => ({
+        const res = await apiClient.get<any>('/dashboard/summary');
+        const json = res.data;
+        setData((prev) => ({
             ...prev,
             student: {
               ...prev.student,
@@ -128,7 +124,6 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                 }))
               : prev.upcomingTasks,
           }));
-        }
       } catch (err) {
         // Backend not yet running or network error
       }
@@ -169,11 +164,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
     });
 
     try {
-      await fetch(`/api/v1/tasks/${taskId}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: nextStatusForApi }),
-      });
+      await apiClient.patch(`/tasks/${taskId}/status`, { status: nextStatusForApi });
     } catch {
       // Offline fallback
     }

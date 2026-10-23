@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, UserCheck, Calendar, AlertCircle } from 'lucide-react';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { DepartmentRecord } from './CreateDepartmentModal';
 
 interface AppointHodModalProps {
@@ -38,12 +39,8 @@ export const AppointHodModal: React.FC<AppointHodModalProps> = ({
       setIsLoadingFaculty(true);
       setErrorMessage('');
       try {
-        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-        const res = await fetch('/api/v1/faculty', {
-          headers: token ? { Authorization: `Bearer ${token}` } : {}
-        });
-        if (res.ok) {
-          const data: any[] = await res.json();
+        const res = await apiClient.get<any[]>('/faculty');
+        const data: any[] = res.data;
           // Filter to department faculty first or fallback to all
           const deptFaculty = data.filter((f) => 
             f.department && f.department.toLowerCase().includes(department.name.toLowerCase().substring(0, 4))
@@ -53,7 +50,6 @@ export const AppointHodModal: React.FC<AppointHodModalProps> = ({
           if (list.length > 0) {
             setSelectedFacultyId(list[0].id);
           }
-        }
       } catch (err) {
         setErrorMessage('Failed to load eligible faculty list.');
       } finally {
@@ -78,32 +74,24 @@ export const AppointHodModal: React.FC<AppointHodModalProps> = ({
     setErrorMessage('');
 
     try {
-      const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
-      const res = await fetch(`/api/v1/departments/${department.id}/hod`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {})
-        },
-        body: JSON.stringify({
-          facultyId: Number(selectedFacultyId),
-          startDate: startDate,
-          remarks: remarks.trim()
-        })
+      const res = await apiClient.post<any>(`/departments/${department.id}/hod`, {
+        facultyId: Number(selectedFacultyId),
+        startDate: startDate,
+        remarks: remarks.trim()
       });
 
-      const data = await res.json();
+      const data = res.data;
       setIsSubmitting(false);
 
-      if (res.ok) {
-        onHodAppointed(Number(department.id), data.facultyName);
+      if (data) {
+        onHodAppointed(Number(department.id), data.facultyName || 'Assigned HOD');
         onClose();
       } else {
-        setErrorMessage(data.message || 'Failed to appoint Head of Department.');
+        setErrorMessage('Failed to appoint Head of Department.');
       }
     } catch (err) {
       setIsSubmitting(false);
-      setErrorMessage('Network error occurred while appointing H.O.D.');
+      setErrorMessage(getApiErrorMessage(err, 'Network error occurred while appointing H.O.D.'));
     }
   };
 
