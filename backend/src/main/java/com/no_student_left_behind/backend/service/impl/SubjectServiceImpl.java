@@ -111,6 +111,91 @@ public class SubjectServiceImpl implements SubjectService {
 
     @Override
     @Transactional(readOnly = true)
+    public SubjectResponseDto getSubjectById(Long id) {
+        Subject subject = subjectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + id));
+        return mapToDto(subject);
+    }
+
+    @Override
+    @Transactional
+    public SubjectResponseDto updateSubject(Long id, com.no_student_left_behind.backend.dto.UpdateSubjectRequest request) {
+        Subject subject = subjectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + id));
+
+        if (request.getName() != null && !request.getName().isBlank()) {
+            subject.setName(request.getName().trim());
+        }
+
+        if (request.getCode() != null && !request.getCode().isBlank()) {
+            String newCode = request.getCode().trim().toUpperCase();
+            if (!newCode.equalsIgnoreCase(subject.getCode())) {
+                if (subjectRepository.findByCode(newCode).isPresent()) {
+                    throw new IllegalArgumentException("Subject code " + newCode + " already exists.");
+                }
+                subject.setCode(newCode);
+            }
+        }
+
+        if (request.getCredits() != null) {
+            subject.setCredits(request.getCredits());
+        }
+
+        if (request.getCategory() != null && !request.getCategory().isBlank()) {
+            subject.setCategory(request.getCategory().trim().toUpperCase());
+        }
+
+        if (request.getStatus() != null && !request.getStatus().isBlank()) {
+            subject.setStatus(request.getStatus().trim().toUpperCase());
+        }
+
+        if (request.getCurriculumPattern() != null && !request.getCurriculumPattern().isBlank()) {
+            subject.setCurriculumPattern(request.getCurriculumPattern().trim());
+        }
+
+        // If topicTitles are passed, update or add them
+        if (request.getTopicTitles() != null && !request.getTopicTitles().isEmpty()) {
+            List<SyllabusTopic> existingTopics = syllabusTopicRepository.findBySubjectId(subject.getId());
+            int unit = 1;
+            for (String title : request.getTopicTitles()) {
+                if (title != null && !title.isBlank()) {
+                    final int unitNum = unit;
+                    SyllabusTopic topic = existingTopics.stream()
+                            .filter(t -> t.getUnitNumber() != null && t.getUnitNumber().equals(unitNum))
+                            .findFirst()
+                            .orElse(null);
+                    if (topic != null) {
+                        topic.setTitle(title.trim());
+                        syllabusTopicRepository.save(topic);
+                    } else {
+                        syllabusTopicRepository.save(SyllabusTopic.builder()
+                                .subject(subject)
+                                .title(title.trim())
+                                .unitNumber(unitNum)
+                                .difficultyLevel("MEDIUM")
+                                .build());
+                    }
+                    unit++;
+                }
+            }
+        }
+
+        Subject updated = subjectRepository.save(subject);
+        return mapToDto(updated);
+    }
+
+    @Override
+    @Transactional
+    public void archiveSubject(Long id) {
+        Subject subject = subjectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + id));
+        subject.setIsActive(false);
+        subject.setStatus("ARCHIVED");
+        subjectRepository.save(subject);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<SyllabusTopicDto> getSubjectTopics(Long subjectId) {
         return syllabusTopicRepository.findBySubjectId(subjectId).stream()
                 .map(t -> SyllabusTopicDto.builder()
@@ -151,6 +236,10 @@ public class SubjectServiceImpl implements SubjectService {
                 .semesterNumber(semNum)
                 .yearCode(yearCode)
                 .credits(s.getCredits())
+                .category(s.getCategory() != null ? s.getCategory() : "THEORY")
+                .status(s.getStatus() != null ? s.getStatus() : "PUBLISHED")
+                .curriculumPattern(s.getCurriculumPattern() != null ? s.getCurriculumPattern() : "Autonomous 2024")
+                .isActive(s.getIsActive() != null ? s.getIsActive() : true)
                 .topics(topics)
                 .build();
     }

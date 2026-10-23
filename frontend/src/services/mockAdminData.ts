@@ -1,10 +1,16 @@
 export interface AdminUserRecord {
   id: string;
   name: string;
+  firstName?: string;
+  lastName?: string;
   email: string;
+  phoneNumber?: string;
   role: 'Student' | 'Faculty' | 'Admin';
   department: string;
   identifier: string; // Roll No or Employee ID
+  designation?: string;
+  currentSemester?: number;
+  currentYearCode?: string;
   status: 'Active' | 'Inactive';
   registeredDate: string;
   deactivatedAt?: string;

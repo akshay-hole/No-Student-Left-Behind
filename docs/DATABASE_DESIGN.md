@@ -4,7 +4,7 @@
 **A Four-Year AI-Assisted Academic Progress Tracking & Career Guidance System**  
 **Document Version:** 1.0.0  
 **RDBMS Engine:** PostgreSQL 16  
-**Migration Framework:** Flyway  
+**Database Strategy:** Hibernate ddl-auto=update (Forward-compatible JPA, NO Flyway migrations)  
 
 ---
 

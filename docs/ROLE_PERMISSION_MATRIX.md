@@ -34,37 +34,36 @@ graph TD
 
 1. **STUDENT (`ROLE_STUDENT`):** Represents an engineering student progressing through the four-year degree (FE, SE, TE, BE). Access is strictly scoped to the student's own longitudinal records.
 2. **FACULTY (`ROLE_FACULTY`):** Represents professors, class advisors, and academic mentors. Permitted to review authorized student cohorts, diagnose class-wide weaknesses, assign learning interventions, register students, and submit official course grades.
-3. **ADMIN (`ROLE_ADMIN`):** Represents institutional administrative personnel. Holds system-wide oversight, user account lifecycle management (creation, update, soft deactivation), academic taxonomy configuration, and audit log inspection.
+3. **DEPARTMENT ADMIN (`ROLE_DEPT_ADMIN`):** Represents departmental administrators. Granted administrative control strictly scoped to assigned department(s), including managing departmental subjects, syllabus drafts, student profiles, and assessment schemes. Cannot alter cross-department records or system-wide settings.
+4. **SUPER ADMIN (`ROLE_ADMIN`):** Represents institutional administrative personnel. Holds institution-wide oversight, user account lifecycle management (creation, update, soft deactivation), department & HOD appointments, academic taxonomy configuration, and audit log inspection.
 
 ---
 
 ## 2. Granular Resource Permission Matrix
 
-| Resource / Entity | Operation | Student (`ROLE_STUDENT`) | Faculty (`ROLE_FACULTY`) | Admin (`ROLE_ADMIN`) | Enforcement Mechanism |
-| :--- | :--- | :---: | :---: | :---: | :--- |
-| **Authentication & Profile** | Login / Refresh Token | ✅ Own | ✅ Own | ✅ Own | Spring Security JWT |
-| | View Own Profile | ✅ Own | ✅ Own | ✅ Own | `SecurityContextHolder` |
-| | Update Profile Contact Info | ✅ Own (Limited) | ✅ Own (Limited) | ✅ All Users | `@PreAuthorize` |
-| **User Account Management** | Register Student Account | ❌ | ✅ Within Authorized Cohort | ✅ System-wide | Spring Service Guard |
-| | Register Faculty Account | ❌ | ❌ | ✅ System-wide | `@PreAuthorize("hasRole('ADMIN')")` |
-| | Deactivate/Soft-Delete Account | ❌ | ❌ | ✅ With Audit Log | `@PreAuthorize("hasRole('ADMIN')")` |
-| | Role Assignment & Elevation | ❌ | ❌ | ✅ Controlled Form | Strict DTO Validation |
-| **Academic Records & Grades** | View Longitudinal Academic Record | ✅ Own 4-Year Record | ✅ Authorized Students | ✅ All Students | JPA Specification / Scope Filter |
-| | Enter/Publish Official Grades | ❌ | ✅ Authorized Courses | ❌ Read-Only Audit | Faculty Sovereignty Rule |
-| | Override Published Official Grades | ❌ | ❌ (Requires Exam Cell Approval) | ❌ | Immutable DB Constraints |
-| **Diagnostics & Weak Topics** | Take Diagnostic Quiz | ✅ Self | ❌ | ❌ | Workflow State Machine |
-| | View Topic-Level Weaknesses | ✅ Own Results | ✅ Class Aggregation + Cohort | ✅ Institutional Summary | Scope Gating |
-| | Create/Edit Diagnostic Quizzes | ❌ | ✅ Assigned Subjects | ✅ System-wide | `@PreAuthorize("hasAnyRole('FACULTY','ADMIN')")` |
-| **Micro-Tasks & Reassessment** | View Assigned Daily Tasks | ✅ Own Tasks | ✅ Authorized Students | ✅ Monitoring View | Scope Filter |
-| | Toggle Task Completion | ✅ Own Tasks | ❌ | ❌ | Owner ID Match Check |
-| | Take Reassessment Quiz | ✅ Own Re-evaluations | ❌ | ❌ | Owner ID Match Check |
-| **Advisory Performance Points** | View Performance Points | ✅ Own Advisory Points | ✅ Authorized Students | ✅ Institution Trends | Non-Grade Segregation |
-| | Calculate / Recalculate Points | ❌ (Triggered by System) | ❌ (Audit Only) | ✅ System Recalc Job | Automated Background Engine |
-| **Curated Opportunities** | View Matched Bootcamps/Webinars | ✅ Own Recommendations | ✅ Recommendations Preview | ✅ Opportunity Catalog | Read-Only Catalog |
-| | Manage Opportunity Catalog | ❌ | ✅ Suggest New Opportunities | ✅ Full CRUD | Admin Approvals |
-| **Career Guidance & Skill Gap** | View Final-Year (BE) Career Path | ✅ Own Career Model | ✅ Mentee Career View | ✅ Aggregated Placement Stats | AI Safety Guard |
-| **System Taxonomy & Audit** | Manage Subjects & Syllabus | ❌ | ❌ (Read-Only) | ✅ Full CRUD | Admin Only |
-| | Inspect Audit Trails & Logs | ❌ | ❌ | ✅ Full Audit Access | Admin Only |
+| Resource / Entity | Operation | Student (`ROLE_STUDENT`) | Faculty (`ROLE_FACULTY`) | Dept Admin (`ROLE_DEPT_ADMIN`) | Admin (`ROLE_ADMIN`) | Enforcement Mechanism |
+| :--- | :--- | :---: | :---: | :---: | :---: | :--- |
+| **Authentication & Profile** | Login / Refresh Token | ✅ Own | ✅ Own | ✅ Own | ✅ Own | Spring Security JWT |
+| | View Own Profile | ✅ Own | ✅ Own | ✅ Own | ✅ Own | `SecurityContextHolder` |
+| | Update Profile Contact Info | ✅ Own (Limited) | ✅ Own (Limited) | ✅ Own (Limited) | ✅ All Users | `@PreAuthorize` |
+| **Department Management** | Create / Archive Department | ❌ | ❌ | ❌ | ✅ System-wide | Super Admin Only |
+| | Edit Department Profile | ❌ | ❌ | ✅ Assigned Dept Only | ✅ All Depts | Server Scope Guard |
+| | Appoint / Relieve HOD | ❌ | ❌ | ❌ (Institutional Policy) | ✅ With Audit Log | Super Admin Only |
+| **User Account Management** | Register Student Account | ❌ | ✅ Assigned Cohort | ✅ Assigned Dept | ✅ System-wide | Scope Guard |
+| | Register Faculty Account | ❌ | ❌ | ❌ | ✅ System-wide | Super Admin Only |
+| | Deactivate/Restore Account | ❌ | ❌ | ✅ Assigned Dept Students | ✅ System-wide | Soft Deactivation Guard |
+| | Assign Department Admin | ❌ | ❌ | ❌ | ✅ System-wide | Super Admin Only |
+| **Subjects & Syllabi** | Create / Edit Subject | ❌ | ❌ (Read-Only) | ✅ Assigned Dept Only | ✅ System-wide | Scope Guard |
+| | Manage Syllabus Units | ❌ | ❌ (Read-Only) | ✅ Assigned Dept Only | ✅ System-wide | Scope Guard |
+| | Publish Syllabus Version | ❌ | ❌ | ✅ Assigned Dept (Policy) | ✅ System-wide | State Machine Lock |
+| **Assessment Schemes** | Create / Edit Scheme | ❌ | ❌ | ✅ Assigned Dept Only | ✅ System-wide | Scheme Engine Guard |
+| | Publish Assessment Scheme | ❌ | ❌ | ✅ Assigned Dept (Policy) | ✅ System-wide | Scheme Validation |
+| | Add Custom Exam Component | ❌ | ❌ | ✅ Assigned Dept Only | ✅ System-wide | Scope Guard |
+| **Academic Records & Grades** | Enter / Record Marks | ❌ | ✅ Authorized Courses | ❌ (Governance Role) | ❌ Read-Only Audit | Faculty Sovereignty |
+| | View Grade Sheet | ✅ Own Grades | ✅ Assigned Cohorts | ✅ Assigned Dept Students | ✅ All Students | Scope Specification |
+| | Modify Finalized Grades | ❌ | ❌ (Requires Exam Cell) | ❌ | ❌ (Immutable) | Audit Correction Workflow |
+| **Diagnostics & AI Remediation** | View Weak Topics | ✅ Own Results | ✅ Class Aggregation | ✅ Department Overview | ✅ Institution Trends | Non-Grade Segregation |
+| | Advisory Remedial Tasks | ✅ Self Attempt | ✅ Review Mentee Drills | ✅ Department Health | ✅ Full Monitoring | AI Pipeline Guard |
 
 ---
 

@@ -1,15 +1,25 @@
 import React, { useState } from 'react';
-import { Building2, Plus, Users, GraduationCap, Search } from 'lucide-react';
+import { Building2, Plus, Users, GraduationCap, Search, Edit2, UserCheck, History, ShieldCheck } from 'lucide-react';
 import type { DepartmentRecord } from './CreateDepartmentModal';
 
 interface DepartmentManagementTableProps {
   departments: DepartmentRecord[];
+  canCreateDepartment?: boolean;
   onCreateDepartmentClick: () => void;
+  onEditDepartmentClick?: (dept: DepartmentRecord) => void;
+  onAppointHodClick?: (dept: DepartmentRecord) => void;
+  onViewHodHistoryClick?: (dept: DepartmentRecord) => void;
+  onAssignDeptAdminClick?: (dept: DepartmentRecord) => void;
 }
 
 export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps> = ({
   departments,
-  onCreateDepartmentClick
+  canCreateDepartment = true,
+  onCreateDepartmentClick,
+  onEditDepartmentClick,
+  onAppointHodClick,
+  onViewHodHistoryClick,
+  onAssignDeptAdminClick
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
 
@@ -29,7 +39,7 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
             <span>Academic Departments Directory ({departments.length})</span>
           </h2>
           <p className="text-[11px] text-[#737775] mt-0.5">
-            Institutional branch faculties, student enrollments and H.O.D. governance
+            Institutional branch faculties, student enrollments, H.O.D. leadership and Department Admin delegation
           </p>
         </div>
 
@@ -45,14 +55,16 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
             />
           </div>
 
-          <button
-            type="button"
-            onClick={onCreateDepartmentClick}
-            className="bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
-          >
-            <Plus className="w-3.5 h-3.5" />
-            <span>New Department</span>
-          </button>
+          {canCreateDepartment && (
+            <button
+              type="button"
+              onClick={onCreateDepartmentClick}
+              className="bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold px-3 py-1.5 rounded-xl flex items-center gap-1.5 shadow-xs transition-colors cursor-pointer"
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Department</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -67,7 +79,7 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
               <th className="py-3 px-4">Faculty Members</th>
               <th className="py-3 px-4">Enrolled Students</th>
               <th className="py-3 px-4">Intake Capacity</th>
-              <th className="py-3 px-4 text-right">Status</th>
+              <th className="py-3 px-4 text-right">Governance Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[#E2E2DE]">
@@ -101,7 +113,10 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
                     </span>
                   </td>
                   <td className="py-3 px-4 text-[#454746] font-medium">
-                    {dept.hodName || 'To be appointed'}
+                    <div className="flex items-center gap-1.5">
+                      <UserCheck className="w-3.5 h-3.5 text-academic-green shrink-0" />
+                      <span>{dept.hodName || 'To be appointed'}</span>
+                    </div>
                   </td>
                   <td className="py-3 px-4">
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-academic-green-light text-academic-green-dark text-[11px] font-semibold">
@@ -119,10 +134,53 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
                     {dept.intakeCapacity || 120} seats/yr
                   </td>
                   <td className="py-3 px-4 text-right">
-                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-academic-green-dark bg-academic-green-light px-2.5 py-0.5 rounded-full">
-                      <span className="w-1.5 h-1.5 rounded-full bg-academic-green" />
-                      Active
-                    </span>
+                    <div className="flex items-center justify-end gap-1.5">
+                      {onEditDepartmentClick && (
+                        <button
+                          type="button"
+                          onClick={() => onEditDepartmentClick(dept)}
+                          className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
+                          title="Edit Department Details"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {onAppointHodClick && (
+                        <button
+                          type="button"
+                          onClick={() => onAppointHodClick(dept)}
+                          className="px-2 py-1 rounded-lg text-[10px] font-bold text-academic-green-dark bg-academic-green-light hover:bg-academic-green/20 transition-colors cursor-pointer flex items-center gap-1"
+                          title="Appoint or Replace H.O.D."
+                        >
+                          <UserCheck className="w-3 h-3" />
+                          <span>H.O.D.</span>
+                        </button>
+                      )}
+
+                      {onViewHodHistoryClick && (
+                        <button
+                          type="button"
+                          onClick={() => onViewHodHistoryClick(dept)}
+                          className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
+                          title="View HOD Tenure History"
+                        >
+                          <History className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+
+                      {onAssignDeptAdminClick && (
+                        <button
+                          type="button"
+                          onClick={() => onAssignDeptAdminClick(dept)}
+                          className="px-2 py-1 rounded-lg text-[10px] font-bold text-[#8B1812] bg-[#8B1812]/10 hover:bg-[#8B1812]/20 transition-colors cursor-pointer flex items-center gap-1"
+                          title="Assign Department Admin"
+                        >
+                          <ShieldCheck className="w-3 h-3" />
+                          <span>Dept Admin</span>
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))
@@ -133,3 +191,4 @@ export const DepartmentManagementTable: React.FC<DepartmentManagementTableProps>
     </div>
   );
 };
+

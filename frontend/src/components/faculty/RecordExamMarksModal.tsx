@@ -32,13 +32,16 @@ interface StudentScoreRow {
   isEditing?: boolean;
 }
 
-const EXAM_TYPES = [
-  { code: 'UNIT_TEST_1', label: 'Unit Test 1 (UT-1)', defaultMax: 25 },
-  { code: 'IN_SEM', label: 'In-Semester Examination (In-Sem)', defaultMax: 30 },
-  { code: 'UNIT_TEST_2', label: 'Unit Test 2 (UT-2)', defaultMax: 25 },
-  { code: 'TERM_WORK', label: 'Term Work / Practical Continuous Assessment', defaultMax: 25 },
-  { code: 'PRELIM', label: 'Prelim / Mock End-Semester Examination', defaultMax: 70 },
-];
+interface DynamicAssessmentComponent {
+  id: number;
+  componentCode: string;
+  displayName: string;
+  category: string;
+  maxRawMarks: number;
+  weightagePercent: number;
+  passingMarks: number;
+  isMandatory: boolean;
+}
 
 export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   isOpen,
@@ -50,7 +53,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   const [selectedSubjectId, setSelectedSubjectId] = useState<number>(() => {
     return initialSubjectId || (assignments[0]?.subjectId ?? 1);
   });
-  const [examType, setExamType] = useState('UNIT_TEST_2');
+  const [examType, setExamType] = useState('UNIT_TEST_1');
   const [maxMarks, setMaxMarks] = useState<number>(25);
   const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [students, setStudents] = useState<StudentScoreRow[]>([]);
@@ -58,6 +61,12 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successInfo, setSuccessInfo] = useState<string | null>(null);
+
+  // Dynamic published scheme state
+  const [components, setComponents] = useState<DynamicAssessmentComponent[]>([]);
+  const [hasPublishedScheme, setHasPublishedScheme] = useState<boolean>(true);
+  const [remediationThreshold, setRemediationThreshold] = useState<number>(50);
+  const [isLoadingScheme, setIsLoadingScheme] = useState<boolean>(false);
 
   // Sync initialSubjectId when changed
   useEffect(() => {
@@ -67,6 +76,47 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   }, [initialSubjectId, assignments]);
 
   const currentSubject = assignments.find(a => a.subjectId === selectedSubjectId) || assignments[0];
+
+  // Fetch published assessment scheme for current subject
+  useEffect(() => {
+    if (!isOpen || !selectedSubjectId) return;
+
+    const fetchPublishedScheme = async () => {
+      setIsLoadingScheme(true);
+      try {
+        const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+        const res = await fetch(`/api/v1/assessments/schemes/published?subjectId=${selectedSubjectId}`, {
+          headers: token ? { Authorization: `Bearer ${token}` } : {}
+        });
+
+        if (res.ok) {
+          const schemeData = await res.json();
+          if (schemeData && schemeData.components && schemeData.components.length > 0) {
+            setComponents(schemeData.components);
+            setHasPublishedScheme(true);
+            setRemediationThreshold(Number(schemeData.remediationThresholdPercentage || 50));
+            // Default select the first component
+            const first = schemeData.components[0];
+            setExamType(first.componentCode);
+            setMaxMarks(Number(first.maxRawMarks));
+          } else {
+            setComponents([]);
+            setHasPublishedScheme(false);
+          }
+        } else {
+          setComponents([]);
+          setHasPublishedScheme(false);
+        }
+      } catch (err) {
+        console.warn('Could not fetch published scheme:', err);
+        setHasPublishedScheme(false);
+      } finally {
+        setIsLoadingScheme(false);
+      }
+    };
+
+    fetchPublishedScheme();
+  }, [isOpen, selectedSubjectId]);
 
   // Auto-select first topic when subject changes
   useEffect(() => {
@@ -361,23 +411,28 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
             {/* Assessment Component */}
             <div className="space-y-1.5">
               <label className="block text-[11px] font-bold text-[#454746] uppercase tracking-wider">
-                2. Evaluation Component
+                {isLoadingScheme ? 'Loading Components...' : '2. Evaluation Component'}
               </label>
               <select
                 value={examType}
+                disabled={!hasPublishedScheme || components.length === 0}
                 onChange={(e) => {
                   const newType = e.target.value;
                   setExamType(newType);
-                  const found = EXAM_TYPES.find(t => t.code === newType);
-                  if (found) setMaxMarks(found.defaultMax);
+                  const found = components.find(t => t.componentCode === newType);
+                  if (found) setMaxMarks(Number(found.maxRawMarks));
                 }}
-                className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
+                className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none disabled:bg-[#F7F7F4]"
               >
-                {EXAM_TYPES.map((t) => (
-                  <option key={t.code} value={t.code}>
-                    {t.label} (Max {t.defaultMax})
-                  </option>
-                ))}
+                {components.length === 0 ? (
+                  <option value="">No components published</option>
+                ) : (
+                  components.map((t) => (
+                    <option key={t.id} value={t.componentCode}>
+                      {t.displayName} (Max {t.maxRawMarks} &bull; {t.weightagePercent}%)
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 
@@ -419,6 +474,16 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
             </div>
           </div>
 
+          {/* Warning Banner if No Published Scheme */}
+          {!hasPublishedScheme && (
+            <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-center gap-3">
+              <AlertCircle className="w-5 h-5 text-jit-red shrink-0" />
+              <div>
+                <strong className="font-bold">No Authorized Assessment Scheme:</strong> This course does not have a published evaluation scheme. Marks cannot be entered with an unverified exam pattern. Please request the Academic Administrator or Department Admin to publish the scheme.
+              </div>
+            </div>
+          )}
+
           {/* Previous Marks Notification Banner */}
           {previouslyRecordedCount > 0 && (
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-wrap items-center justify-between gap-3 animate-in fade-in">
@@ -426,7 +491,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
                   <strong>{previouslyRecordedCount} of {students.length} students</strong> already have marks recorded for{' '}
-                  <strong>{EXAM_TYPES.find(t => t.code === examType)?.label}</strong>. You can view or click <strong>Edit</strong> to modify any score.
+                  <strong>{components.find(t => t.componentCode === examType)?.displayName || examType}</strong>. You can view or click <strong>Edit</strong> to modify any score.
                 </span>
               </div>
               <button
@@ -448,7 +513,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                   Enrolled Students ({students.length} Candidates in {currentSubject?.yearCode || 'Cohort'} Sem {currentSubject?.semesterNumber || 3})
                 </h4>
                 <p className="text-[11px] text-[#737775]">
-                  Scores below 50% automatically trigger the <strong>Weak Topic Diagnostic Engine</strong>.
+                  Scores below {remediationThreshold}% automatically trigger the <strong>Weak Topic Diagnostic Engine</strong>.
                 </p>
               </div>
 
@@ -488,8 +553,8 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                     {students.map((student, idx) => {
                       const scoreNum = student.obtainedMarks !== '' ? Number(student.obtainedMarks) : null;
                       const pct = scoreNum !== null ? Math.round((scoreNum / maxMarks) * 100) : null;
-                      const isWeak = pct !== null && pct < 50;
-                      const isBorderline = pct !== null && pct >= 50 && pct < 60;
+                      const isWeak = pct !== null && pct < remediationThreshold;
+                      const isBorderline = pct !== null && pct >= remediationThreshold && pct < (remediationThreshold + 10);
                       const isModified = student.isPreviouslyRecorded && student.originalMarks !== null && student.obtainedMarks !== student.originalMarks;
 
                       return (
@@ -616,7 +681,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
           <div className="pt-4 border-t border-[#E2E2DE] flex items-center justify-between">
             <div className="text-xs text-[#737775] flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-jit-red" />
-              <span>Auto-Remediation Active: Scores &lt; 50% automatically update targeted drills.</span>
+              <span>Auto-Remediation Active: Scores &lt; {remediationThreshold}% trigger targeted diagnostic drills without modifying official grades.</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -629,7 +694,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || students.length === 0}
+                disabled={isSubmitting || students.length === 0 || !hasPublishedScheme}
                 className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-dark text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (

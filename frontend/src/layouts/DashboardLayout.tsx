@@ -24,7 +24,7 @@ export const DashboardLayout: React.FC = () => {
   const { user } = useAuth();
   const [data, setData] = useState(OPTION_B_DATA);
   const [currentTab, setCurrentTab] = useState<NavTab>(() => {
-    if (user?.role === 'ADMIN') return 'admin-overview';
+    if (user?.role === 'ADMIN' || user?.role === 'DEPT_ADMIN') return 'admin-overview';
     if (user?.role === 'FACULTY') return 'faculty-overview';
     return 'dashboard';
   });
@@ -129,8 +129,8 @@ export const DashboardLayout: React.FC = () => {
       }
     }
 
-    // 2. If active role is ADMIN
-    if (user.role === 'ADMIN') {
+    // 2. If active role is ADMIN or DEPT_ADMIN
+    if (user.role === 'ADMIN' || user.role === 'DEPT_ADMIN') {
       return (
         <AdminDashboardPage
           currentTab={currentTab}

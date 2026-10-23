@@ -12,11 +12,12 @@ import {
   Quote,
   Users,
   ShieldCheck,
-  Layers,
   FileSpreadsheet,
   Terminal,
   Settings,
-  AlertTriangle
+  AlertTriangle,
+  Building2,
+  Calculator
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -38,6 +39,8 @@ export type NavTab =
   | 'admin-students'
   | 'admin-faculty'
   | 'admin-departments'
+  | 'admin-curriculum'
+  | 'admin-assessments'
   | 'admin-audit'
   | 'admin-settings';
 
@@ -90,7 +93,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'admin-overview' as NavTab, label: 'Institutional Console', icon: ShieldCheck },
     { id: 'admin-students' as NavTab, label: 'Student Management', icon: GraduationCap },
     { id: 'admin-faculty' as NavTab, label: 'Faculty Management', icon: Users },
-    { id: 'admin-departments' as NavTab, label: 'Syllabus & Taxonomy', icon: Layers },
+    { id: 'admin-departments' as NavTab, label: 'Departments & HODs', icon: Building2 },
+    { id: 'admin-curriculum' as NavTab, label: 'Curriculum & Syllabus', icon: BookOpen },
+    { id: 'admin-assessments' as NavTab, label: 'Assessment Schemes', icon: Calculator },
     { id: 'admin-audit' as NavTab, label: 'Security & Audit Logs', icon: Terminal },
     { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
   ];

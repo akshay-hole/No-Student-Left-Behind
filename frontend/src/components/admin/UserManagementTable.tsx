@@ -10,6 +10,9 @@ interface UserManagementTableProps {
   activeTab?: 'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE';
   onTabChange?: (tab: 'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE') => void;
   searchQuery?: string;
+  userRole?: string;
+  userDepartment?: string;
+  availableDepartments?: { id: number; name: string; code: string }[];
 }
 
 export const UserManagementTable: React.FC<UserManagementTableProps> = ({
@@ -19,7 +22,10 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
   onEditUser,
   activeTab: controlledActiveTab,
   onTabChange,
-  searchQuery: externalSearchQuery
+  searchQuery: externalSearchQuery,
+  userRole,
+  userDepartment,
+  availableDepartments = []
 }) => {
   const [internalActiveTab, setInternalActiveTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE'>('ALL');
   const [localSearchQuery, setLocalSearchQuery] = useState('');
@@ -27,6 +33,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
 
   const activeTab = controlledActiveTab !== undefined ? controlledActiveTab : internalActiveTab;
   const currentSearch = externalSearchQuery || localSearchQuery;
+  const isDeptAdmin = userRole === 'DEPT_ADMIN';
 
   const handleTabClick = (tab: 'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE') => {
     setInternalActiveTab(tab);
@@ -35,13 +42,27 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
     }
   };
 
-  const filtered = users.filter((u) => {
+  // Scoping: Department Admin can NEVER see Admin users, and can NEVER see users from other departments!
+  const scopedUsers = users.filter((u) => {
+    if (isDeptAdmin) {
+      if (u.role === 'Admin') return false;
+      if (userDepartment) {
+        const uDept = (u.department || '').toLowerCase();
+        const aDept = (userDepartment || '').toLowerCase();
+        const matches = uDept.includes(aDept) || aDept.includes(uDept);
+        if (!matches) return false;
+      }
+    }
+    return true;
+  });
+
+  const filtered = scopedUsers.filter((u) => {
     const matchesSearch =
       u.name.toLowerCase().includes(currentSearch.toLowerCase()) ||
       u.email.toLowerCase().includes(currentSearch.toLowerCase()) ||
       u.identifier.toLowerCase().includes(currentSearch.toLowerCase());
 
-    const matchesDept = departmentFilter === 'ALL' || u.department.toLowerCase().includes(departmentFilter.toLowerCase());
+    const matchesDept = isDeptAdmin || departmentFilter === 'ALL' || u.department.toLowerCase().includes(departmentFilter.toLowerCase());
 
     let matchesTab = true;
     if (activeTab === 'STUDENT') matchesTab = u.role === 'Student' && u.status === 'Active';
@@ -51,9 +72,9 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
     return matchesSearch && matchesDept && matchesTab;
   });
 
-  const studentsCount = users.filter((u) => u.role === 'Student' && u.status === 'Active').length;
-  const facultyCount = users.filter((u) => u.role === 'Faculty' && u.status === 'Active').length;
-  const inactiveCount = users.filter((u) => u.status === 'Inactive').length;
+  const studentsCount = scopedUsers.filter((u) => u.role === 'Student' && u.status === 'Active').length;
+  const facultyCount = scopedUsers.filter((u) => u.role === 'Faculty' && u.status === 'Active').length;
+  const inactiveCount = scopedUsers.filter((u) => u.status === 'Inactive').length;
 
   return (
     <div className="bg-white rounded-xl border border-[#E2E2DE] shadow-card overflow-hidden">
@@ -65,7 +86,9 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
               User Lifecycle & Account Registry
             </h3>
             <p className="text-[11px] text-[#737775]">
-              Administrative control over Student, Faculty, and System credentials
+              {isDeptAdmin 
+                ? `Authorized scope: ${userDepartment || 'Your Department'} · Managing departmental student & faculty accounts`
+                : 'Administrative control over Student, Faculty, and System credentials'}
             </p>
           </div>
 
@@ -81,18 +104,35 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
               />
             </div>
 
-            <select
-              value={departmentFilter}
-              onChange={(e) => setDepartmentFilter(e.target.value)}
-              className="bg-white text-xs text-[#454746] px-2.5 py-1.5 rounded-lg border border-[#E2E2DE] focus:border-jit-red focus:outline-none cursor-pointer"
-            >
-              <option value="ALL">All Departments</option>
-              <option value="Computer">Computer Eng</option>
-              <option value="Mechanical">Mechanical Eng</option>
-              <option value="Information">Info Tech</option>
-              <option value="Electronics">Electronics</option>
-              <option value="Civil">Civil Eng</option>
-            </select>
+            {isDeptAdmin ? (
+              <div className="bg-amber-50 border border-amber-200 text-amber-800 text-[11px] font-semibold px-2.5 py-1.5 rounded-lg flex items-center gap-1.5 whitespace-nowrap">
+                <Shield className="w-3.5 h-3.5 text-amber-600" />
+                <span>Dept: {userDepartment || 'Assigned'}</span>
+              </div>
+            ) : (
+              <select
+                value={departmentFilter}
+                onChange={(e) => setDepartmentFilter(e.target.value)}
+                className="bg-white text-xs text-[#454746] px-2.5 py-1.5 rounded-lg border border-[#E2E2DE] focus:border-jit-red focus:outline-none cursor-pointer"
+              >
+                <option value="ALL">All Departments</option>
+                {availableDepartments.length > 0 ? (
+                  availableDepartments.map((d) => (
+                    <option key={d.id} value={d.name}>
+                      {d.name}
+                    </option>
+                  ))
+                ) : (
+                  <>
+                    <option value="Computer">Computer Eng</option>
+                    <option value="Mechanical">Mechanical Eng</option>
+                    <option value="Information">Info Tech</option>
+                    <option value="Electronics">Electronics</option>
+                    <option value="Civil">Civil Eng</option>
+                  </>
+                )}
+              </select>
+            )}
           </div>
         </div>
 
@@ -107,7 +147,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
                 : 'bg-white text-[#737775] hover:text-[#1E1F20] border border-[#E2E2DE]'
             }`}
           >
-            All Accounts ({users.length})
+            All Accounts ({scopedUsers.length})
           </button>
 
           <button
@@ -226,7 +266,8 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
                       <button
                         type="button"
                         onClick={() => onEditUser(user)}
-                        className="px-2 py-1 rounded bg-[#E5E5E2] hover:bg-[#D5D5D0] text-[#1E1F20] text-[11px] font-medium transition-colors cursor-pointer"
+                        disabled={isDeptAdmin && (user.role as string) === 'Admin'}
+                        className="px-2 py-1 rounded bg-[#E5E5E2] hover:bg-[#D5D5D0] text-[#1E1F20] text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                       >
                         Edit
                       </button>
@@ -235,7 +276,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
                         <button
                           type="button"
                           onClick={() => onInitiateDeactivation(user)}
-                          disabled={user.role === 'Admin'}
+                          disabled={(user.role as string) === 'Admin'}
                           className="px-2 py-1 rounded border border-jit-red/30 hover:bg-jit-red hover:text-white text-jit-red text-[11px] font-medium transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                           title="Safely deactivates account while preserving 4-year transcript records"
                         >
@@ -246,7 +287,8 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
                         <button
                           type="button"
                           onClick={() => onRestoreUser(user)}
-                          className="px-2 py-1 rounded bg-academic-green-light hover:bg-academic-green-dark hover:text-white text-academic-green-dark text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer"
+                          disabled={isDeptAdmin && (user.role as string) === 'Admin'}
+                          className="px-2 py-1 rounded bg-academic-green-light hover:bg-academic-green-dark hover:text-white text-academic-green-dark text-[11px] font-semibold transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>Restore</span>
@@ -262,7 +304,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
       </div>
 
       <div className="p-3 border-t border-[#E2E2DE] bg-[#F7F7F4]/40 flex items-center justify-between text-[11px] text-[#737775]">
-        <span>Showing {filtered.length} of {users.length} accounts in registry</span>
+        <span>Showing {filtered.length} of {scopedUsers.length} accounts in registry</span>
         <span className="font-medium text-[#454746]">Soft Deactivation Policy: Academic history preserved permanently</span>
       </div>
     </div>

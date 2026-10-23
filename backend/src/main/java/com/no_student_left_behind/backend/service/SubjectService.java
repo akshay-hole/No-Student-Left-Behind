@@ -8,8 +8,11 @@ import java.util.List;
 
 public interface SubjectService {
     List<SubjectResponseDto> getAllSubjects();
+    SubjectResponseDto getSubjectById(Long id);
     List<SubjectResponseDto> getSubjectsBySemester(Integer semesterNumber);
     List<SubjectResponseDto> getSubjectsByDepartment(String department);
     SubjectResponseDto createSubject(CreateSubjectRequest request);
+    SubjectResponseDto updateSubject(Long id, com.no_student_left_behind.backend.dto.UpdateSubjectRequest request);
+    void archiveSubject(Long id);
     List<SyllabusTopicDto> getSubjectTopics(Long subjectId);
 }

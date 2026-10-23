@@ -21,6 +21,44 @@ public class FacultyController {
 
     private final FacultyService facultyService;
     private final com.no_student_left_behind.backend.service.TeachingAllocationService teachingAllocationService;
+    private final com.no_student_left_behind.backend.repository.FacultyProfileRepository facultyProfileRepository;
+    private final com.no_student_left_behind.backend.service.DepartmentScopeService departmentScopeService;
+
+    @GetMapping
+    public ResponseEntity<List<java.util.Map<String, Object>>> getAllFaculty(
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : null;
+        List<com.no_student_left_behind.backend.entity.FacultyProfile> profiles = facultyProfileRepository.findAll();
+
+        if (username != null) {
+            boolean isSuperAdmin = userDetails.getAuthorities().stream()
+                    .anyMatch(a -> a.getAuthority().equals("ROLE_ADMIN"));
+            if (!isSuperAdmin) {
+                List<String> authDepts = departmentScopeService.getUserAuthorizedDepartmentNames(username);
+                profiles = profiles.stream()
+                        .filter(f -> authDepts.stream().anyMatch(d -> 
+                                d.equalsIgnoreCase(f.getDepartment()) || 
+                                f.getDepartment().toLowerCase().contains(d.toLowerCase()) || 
+                                d.toLowerCase().contains(f.getDepartment().toLowerCase())))
+                        .collect(java.util.stream.Collectors.toList());
+            }
+        }
+
+        return ResponseEntity.ok(profiles.stream()
+                .map(f -> {
+                    java.util.Map<String, Object> map = new java.util.HashMap<>();
+                    map.put("id", f.getId());
+                    map.put("userId", f.getUser() != null ? f.getUser().getId() : null);
+                    String fullName = f.getUser() != null ? (f.getUser().getFirstName() + " " + f.getUser().getLastName()).trim() : "Faculty " + f.getEmployeeCode();
+                    map.put("name", fullName);
+                    map.put("employeeCode", f.getEmployeeCode());
+                    map.put("department", f.getDepartment());
+                    map.put("designation", f.getDesignation());
+                    return map;
+                })
+                .collect(java.util.stream.Collectors.toList()));
+    }
 
     @GetMapping("/cohort")
     public ResponseEntity<List<FacultyCohortStudentDto>> getCohortStudents(@AuthenticationPrincipal UserDetails userDetails) {

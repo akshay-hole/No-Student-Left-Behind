@@ -33,7 +33,19 @@ public class Subject {
     @Builder.Default
     private Integer credits = 4;
 
-    @Column(name = "is_active", nullable = false)
+    @Column(length = 30)
+    @Builder.Default
+    private String category = "THEORY"; // 'THEORY', 'PRACTICAL', 'INTEGRATED', 'PROJECT'
+
+    @Column(length = 20)
+    @Builder.Default
+    private String status = "PUBLISHED"; // 'DRAFT', 'PUBLISHED', 'ARCHIVED'
+
+    @Column(name = "curriculum_pattern", length = 50)
+    @Builder.Default
+    private String curriculumPattern = "Autonomous 2024";
+
+    @Column(name = "is_active")
     @Builder.Default
     private Boolean isActive = true;
 

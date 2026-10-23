@@ -15,9 +15,15 @@ public class StudentMarkEntryDto {
     private Long studentProfileId;
     private String studentRollNumber;
     private String studentName;
-    @NotNull(message = "Obtained marks is required")
     private Double obtainedMarks;
     private String remarks;
     private Double maxMarks;
     private Long topicId;
+    @Builder.Default
+    private Boolean isAbsent = false;
+    @Builder.Default
+    private Boolean isExempt = false;
+    private String status; // 'PRESENT', 'ABSENT', 'EXEMPT', 'PENDING'
+    private Double normalizedScore;
+    private Double weightedScore;
 }

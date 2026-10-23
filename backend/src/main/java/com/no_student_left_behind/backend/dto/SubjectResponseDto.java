@@ -19,5 +19,9 @@ public class SubjectResponseDto {
     private Integer semesterNumber;
     private String yearCode;
     private Integer credits;
+    private String category;
+    private String status;
+    private String curriculumPattern;
+    private Boolean isActive;
     private List<SyllabusTopicDto> topics;
 }

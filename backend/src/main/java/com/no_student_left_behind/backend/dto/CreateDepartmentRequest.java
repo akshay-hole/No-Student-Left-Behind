@@ -22,5 +22,7 @@ public class CreateDepartmentRequest {
 
     private String hodName;
 
+    private Long hodFacultyId;
+
     private Integer intakeCapacity;
 }

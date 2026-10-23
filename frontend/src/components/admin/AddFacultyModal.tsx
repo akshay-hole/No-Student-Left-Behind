@@ -61,11 +61,14 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
     const lastName = nameParts.length > 1 ? nameParts.slice(1).join(' ') : 'Faculty';
     const username = (employeeCode.toLowerCase().replace(/[^a-z0-9]/g, '') || `fac_${Date.now()}`);
 
+    const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
+
     try {
       const response = await fetch('/api/v1/admin/users/faculty', {
         method: 'POST',
         headers: {
-          'Content-Type': 'application/json'
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {})
         },
         body: JSON.stringify({
           firstName,

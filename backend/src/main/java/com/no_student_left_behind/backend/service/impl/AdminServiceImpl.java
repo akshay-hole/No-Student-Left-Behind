@@ -4,14 +4,17 @@ import com.no_student_left_behind.backend.dto.AdminDashboardDto;
 import com.no_student_left_behind.backend.dto.AdminUserResponse;
 import com.no_student_left_behind.backend.dto.CreateFacultyRequest;
 import com.no_student_left_behind.backend.dto.RegisterRequest;
+import com.no_student_left_behind.backend.dto.UpdateUserRequest;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
 import com.no_student_left_behind.backend.repository.RoleRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.AdminService;
+import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,12 +33,56 @@ public class AdminServiceImpl implements AdminService {
     private final FacultyProfileRepository facultyProfileRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final PasswordEncoder passwordEncoder;
+    private final DepartmentScopeService departmentScopeService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
     @Override
     @Transactional(readOnly = true)
     public AdminDashboardDto getDashboardStats() {
+        return getDashboardStats(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminDashboardDto getDashboardStats(String username) {
+        if (username != null) {
+            Optional<User> actingUser = userRepository.findByUsername(username);
+            boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+
+            if (!isSuperAdmin) {
+                List<String> authDepts = departmentScopeService.getUserAuthorizedDepartmentNames(username);
+                if (!authDepts.isEmpty()) {
+                    List<StudentProfile> deptStudents = studentProfileRepository.findAll().stream()
+                            .filter(s -> isDepartmentMatch(s.getBranch(), authDepts))
+                            .collect(Collectors.toList());
+                    List<FacultyProfile> deptFaculty = facultyProfileRepository.findAll().stream()
+                            .filter(f -> isDepartmentMatch(f.getDepartment(), authDepts))
+                            .collect(Collectors.toList());
+
+                    long totalStudents = deptStudents.size();
+                    long activeFaculty = deptFaculty.size();
+
+                    Set<Long> userIds = new HashSet<>();
+                    deptStudents.forEach(s -> { if (s.getUser() != null) userIds.add(s.getUser().getId()); });
+                    deptFaculty.forEach(f -> { if (f.getUser() != null) userIds.add(f.getUser().getId()); });
+
+                    long deactivatedCount = userRepository.findAllById(userIds).stream()
+                            .filter(u -> !Boolean.TRUE.equals(u.getIsActive()))
+                            .count();
+
+                    return AdminDashboardDto.builder()
+                            .totalStudents(totalStudents)
+                            .activeFaculty(activeFaculty)
+                            .systemHealthPercentage(99.8)
+                            .totalUsers(totalStudents + activeFaculty)
+                            .deactivatedAccounts(deactivatedCount)
+                            .build();
+                }
+            }
+        }
+
         long totalUsers = userRepository.count();
         long totalStudents = studentProfileRepository.count();
         long activeFaculty = facultyProfileRepository.count();
@@ -53,8 +100,25 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional(readOnly = true)
     public List<AdminUserResponse> getAllUsers() {
+        return getAllUsers(null);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<AdminUserResponse> getAllUsers(String username) {
         List<User> users = userRepository.findAll();
         List<AdminUserResponse> result = new ArrayList<>();
+
+        List<String> authorizedDeptNames = (username != null) 
+                ? departmentScopeService.getUserAuthorizedDepartmentNames(username) 
+                : List.of();
+
+        boolean isSuperAdmin = true;
+        if (username != null) {
+            Optional<User> actingUser = userRepository.findByUsername(username);
+            isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(true);
+        }
 
         for (User user : users) {
             String roleName = "Student";
@@ -63,6 +127,9 @@ public class AdminServiceImpl implements AdminService {
 
             String department = "Computer Science & Engineering";
             String identifier = "USR-" + user.getId();
+            String designation = null;
+            Integer currentSemester = null;
+            String currentYearCode = null;
 
             if (isAdmin) {
                 roleName = "Admin";
@@ -75,6 +142,7 @@ public class AdminServiceImpl implements AdminService {
                     FacultyProfile fac = facOpt.get();
                     department = fac.getDepartment();
                     identifier = fac.getEmployeeCode();
+                    designation = fac.getDesignation();
                 } else {
                     identifier = "FAC-" + user.getId();
                 }
@@ -85,6 +153,19 @@ public class AdminServiceImpl implements AdminService {
                     StudentProfile stu = stuOpt.get();
                     department = stu.getBranch();
                     identifier = stu.getRollNumber();
+                    currentSemester = stu.getCurrentSemester();
+                    currentYearCode = stu.getCurrentYearCode();
+                }
+            }
+
+            // Apply Department Admin Scoping:
+            // Non-super-admins (Department Admins) CANNOT view admins or users outside their authorized department!
+            if (!isSuperAdmin) {
+                if (isAdmin) {
+                    continue; // Skip admin accounts
+                }
+                if (!isDepartmentMatch(department, authorizedDeptNames)) {
+                    continue; // Skip users from other departments
                 }
             }
 
@@ -95,10 +176,16 @@ public class AdminServiceImpl implements AdminService {
             result.add(AdminUserResponse.builder()
                     .id(user.getId())
                     .name(user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : ""))
+                    .firstName(user.getFirstName())
+                    .lastName(user.getLastName())
                     .email(user.getEmail())
+                    .phoneNumber(user.getPhoneNumber())
                     .role(roleName)
                     .department(department)
                     .identifier(identifier)
+                    .designation(designation)
+                    .currentSemester(currentSemester)
+                    .currentYearCode(currentYearCode)
                     .status(Boolean.TRUE.equals(user.getIsActive()) ? "Active" : "Inactive")
                     .registeredDate(regDate)
                     .username(user.getUsername())
@@ -109,8 +196,111 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public AdminUserResponse getUserById(Long userId, String actingUsername) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+
+        boolean isFaculty = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_FACULTY);
+        boolean isAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN);
+
+        String roleName = "Student";
+        String department = "Computer Science & Engineering";
+        String identifier = "USR-" + user.getId();
+        String designation = null;
+        Integer currentSemester = null;
+        String currentYearCode = null;
+
+        if (isAdmin) {
+            roleName = "Admin";
+            department = "Office of Academic Affairs";
+            identifier = "ADM-" + String.format("%04d", user.getId());
+        } else if (isFaculty) {
+            roleName = "Faculty";
+            Optional<FacultyProfile> facOpt = facultyProfileRepository.findByUserId(user.getId());
+            if (facOpt.isPresent()) {
+                FacultyProfile fac = facOpt.get();
+                department = fac.getDepartment();
+                identifier = fac.getEmployeeCode();
+                designation = fac.getDesignation();
+            } else {
+                identifier = "FAC-" + user.getId();
+            }
+        } else {
+            roleName = "Student";
+            Optional<StudentProfile> stuOpt = studentProfileRepository.findByUserId(user.getId());
+            if (stuOpt.isPresent()) {
+                StudentProfile stu = stuOpt.get();
+                department = stu.getBranch();
+                identifier = stu.getRollNumber();
+                currentSemester = stu.getCurrentSemester();
+                currentYearCode = stu.getCurrentYearCode();
+            }
+        }
+
+        if (actingUsername != null) {
+            Optional<User> actingUser = userRepository.findByUsername(actingUsername);
+            boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+
+            if (!isSuperAdmin) {
+                if (isAdmin) {
+                    throw new AccessDeniedException("Access Denied: Department Admin cannot view System Administrator accounts.");
+                }
+                departmentScopeService.validateDepartmentNameAccess(actingUsername, department);
+            }
+        }
+
+        String regDate = user.getCreatedAt() != null ? user.getCreatedAt().format(DATE_FORMATTER) : "Recent";
+        return AdminUserResponse.builder()
+                .id(user.getId())
+                .name(user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : ""))
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .phoneNumber(user.getPhoneNumber())
+                .role(roleName)
+                .department(department)
+                .identifier(identifier)
+                .designation(designation)
+                .currentSemester(currentSemester)
+                .currentYearCode(currentYearCode)
+                .status(Boolean.TRUE.equals(user.getIsActive()) ? "Active" : "Inactive")
+                .registeredDate(regDate)
+                .username(user.getUsername())
+                .build();
+    }
+
+    private boolean isDepartmentMatch(String userDept, List<String> authorizedDeptNames) {
+        if (userDept == null || authorizedDeptNames == null || authorizedDeptNames.isEmpty()) return false;
+        for (String auth : authorizedDeptNames) {
+            if (auth.equalsIgnoreCase(userDept) 
+                    || userDept.toLowerCase().contains(auth.toLowerCase()) 
+                    || auth.toLowerCase().contains(userDept.toLowerCase())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Override
     @Transactional
     public AdminUserResponse createFacultyEmployee(CreateFacultyRequest request) {
+        return createFacultyEmployee(request, null);
+    }
+
+    @Override
+    @Transactional
+    public AdminUserResponse createFacultyEmployee(CreateFacultyRequest request, String actingUsername) {
+        if (actingUsername != null) {
+            Optional<User> actingUser = userRepository.findByUsername(actingUsername);
+            boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+            if (!isSuperAdmin) {
+                departmentScopeService.validateDepartmentNameAccess(actingUsername, request.getDepartment());
+            }
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new IllegalArgumentException("Username '" + request.getUsername() + "' is already taken!");
         }
@@ -170,6 +360,21 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public AdminUserResponse createStudentUser(RegisterRequest request) {
+        return createStudentUser(request, null);
+    }
+
+    @Override
+    @Transactional
+    public AdminUserResponse createStudentUser(RegisterRequest request, String actingUsername) {
+        if (actingUsername != null) {
+            Optional<User> actingUser = userRepository.findByUsername(actingUsername);
+            boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+            if (!isSuperAdmin) {
+                departmentScopeService.validateDepartmentNameAccess(actingUsername, request.getBranch());
+            }
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new IllegalArgumentException("Username is already taken!");
         }
@@ -223,12 +428,175 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional
     public void updateUserStatus(Long userId, boolean isActive, String reason) {
+        updateUserStatus(userId, isActive, reason, null);
+    }
+
+    @Override
+    @Transactional
+    public void updateUserStatus(Long userId, boolean isActive, String reason, String actingUsername) {
         User user = userRepository.findById(userId)
                 .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+
+        if (actingUsername != null) {
+            Optional<User> actingUser = userRepository.findByUsername(actingUsername);
+            boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+
+            if (!isSuperAdmin) {
+                boolean isAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN);
+                if (isAdmin) {
+                    throw new AccessDeniedException("Access Denied: Department Admin cannot modify System Administrator accounts.");
+                }
+                Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(user.getId());
+                Optional<FacultyProfile> facultyOpt = facultyProfileRepository.findByUserId(user.getId());
+                String currentDept = studentOpt.map(StudentProfile::getBranch)
+                        .orElseGet(() -> facultyOpt.map(FacultyProfile::getDepartment).orElse(""));
+                departmentScopeService.validateDepartmentNameAccess(actingUsername, currentDept);
+            }
+        }
 
         user.setIsActive(isActive);
         userRepository.save(user);
 
-        log.info("Admin updated user status: ID={}, Active={}, Reason={}", userId, isActive, reason);
+        log.info("Admin updated user status: ID={}, Active={}, Reason={}, ActingUser={}", userId, isActive, reason, actingUsername);
+    }
+
+    @Override
+    @Transactional
+    public AdminUserResponse updateUser(Long userId, UpdateUserRequest request, String actingUsername) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
+
+        Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(user.getId());
+        Optional<FacultyProfile> facultyOpt = facultyProfileRepository.findByUserId(user.getId());
+        boolean isStudent = studentOpt.isPresent();
+        boolean isFaculty = facultyOpt.isPresent();
+        boolean isAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN);
+
+        // Security check for acting user
+        if (actingUsername != null) {
+            Optional<User> actingUser = userRepository.findByUsername(actingUsername);
+            boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+
+            if (!isSuperAdmin) {
+                // Acting user is a Department Admin
+                if (isAdmin) {
+                    throw new AccessDeniedException("Access Denied: Department Admin cannot edit System Administrator accounts.");
+                }
+
+                String currentDept = isStudent ? studentOpt.get().getBranch() : (isFaculty ? facultyOpt.get().getDepartment() : "");
+                departmentScopeService.validateDepartmentNameAccess(actingUsername, currentDept);
+
+                // Department Admin cannot reassign a student or faculty to another department outside their scope
+                if (request.getBranch() != null && !request.getBranch().isBlank() && !request.getBranch().equalsIgnoreCase(currentDept)) {
+                    departmentScopeService.validateDepartmentNameAccess(actingUsername, request.getBranch());
+                }
+                if (request.getDepartment() != null && !request.getDepartment().isBlank() && !request.getDepartment().equalsIgnoreCase(currentDept)) {
+                    departmentScopeService.validateDepartmentNameAccess(actingUsername, request.getDepartment());
+                }
+            }
+        }
+
+        // Update User base fields
+        if (request.getFirstName() != null && !request.getFirstName().isBlank()) {
+            user.setFirstName(request.getFirstName().trim());
+        }
+        if (request.getLastName() != null) {
+            user.setLastName(request.getLastName().trim());
+        }
+        if (request.getEmail() != null && !request.getEmail().isBlank()) {
+            String newEmail = request.getEmail().trim();
+            if (!newEmail.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(newEmail)) {
+                throw new IllegalArgumentException("Email '" + newEmail + "' is already in use by another user.");
+            }
+            user.setEmail(newEmail);
+        }
+        if (request.getPhoneNumber() != null) {
+            user.setPhoneNumber(request.getPhoneNumber().trim());
+        }
+        user = userRepository.save(user);
+
+        String roleName = "Student";
+        String department = "Computer Science & Engineering";
+        String identifier = "USR-" + user.getId();
+        String designation = null;
+        Integer currentSemester = null;
+        String currentYearCode = null;
+
+        if (isFaculty) {
+            roleName = "Faculty";
+            FacultyProfile faculty = facultyOpt.get();
+            final Long currentFacId = faculty.getId();
+            if (request.getEmployeeCode() != null && !request.getEmployeeCode().isBlank()) {
+                String newCode = request.getEmployeeCode().trim();
+                if (!newCode.equalsIgnoreCase(faculty.getEmployeeCode()) && 
+                        facultyProfileRepository.findByEmployeeCode(newCode).filter(f -> !f.getId().equals(currentFacId)).isPresent()) {
+                    throw new IllegalArgumentException("Employee code '" + newCode + "' is already assigned to another faculty member.");
+                }
+                faculty.setEmployeeCode(newCode);
+            }
+            if (request.getDepartment() != null && !request.getDepartment().isBlank()) {
+                faculty.setDepartment(request.getDepartment().trim());
+            }
+            if (request.getDesignation() != null && !request.getDesignation().isBlank()) {
+                faculty.setDesignation(request.getDesignation().trim());
+            }
+            faculty = facultyProfileRepository.save(faculty);
+            department = faculty.getDepartment();
+            identifier = faculty.getEmployeeCode();
+            designation = faculty.getDesignation();
+        } else if (isStudent) {
+            roleName = "Student";
+            StudentProfile student = studentOpt.get();
+            final Long currentStuId = student.getId();
+            if (request.getRollNumber() != null && !request.getRollNumber().isBlank()) {
+                String newRoll = request.getRollNumber().trim();
+                if (!newRoll.equalsIgnoreCase(student.getRollNumber()) && 
+                        studentProfileRepository.findByRollNumber(newRoll).filter(s -> !s.getId().equals(currentStuId)).isPresent()) {
+                    throw new IllegalArgumentException("Roll number '" + newRoll + "' is already assigned to another student.");
+                }
+                student.setRollNumber(newRoll);
+            }
+            if (request.getBranch() != null && !request.getBranch().isBlank()) {
+                student.setBranch(request.getBranch().trim());
+            }
+            if (request.getCurrentSemester() != null) {
+                student.setCurrentSemester(request.getCurrentSemester());
+            }
+            if (request.getCurrentYearCode() != null && !request.getCurrentYearCode().isBlank()) {
+                student.setCurrentYearCode(request.getCurrentYearCode().trim());
+            }
+            student = studentProfileRepository.save(student);
+            department = student.getBranch();
+            identifier = student.getRollNumber();
+            currentSemester = student.getCurrentSemester();
+            currentYearCode = student.getCurrentYearCode();
+        } else if (isAdmin) {
+            roleName = "Admin";
+            department = "Office of Academic Affairs";
+            identifier = "ADM-" + String.format("%04d", user.getId());
+        }
+
+        log.info("User ID={} updated successfully by acting user '{}'", user.getId(), actingUsername);
+
+        String regDate = user.getCreatedAt() != null ? user.getCreatedAt().format(DATE_FORMATTER) : "Recent";
+        return AdminUserResponse.builder()
+                .id(user.getId())
+                .name(user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : ""))
+                .firstName(user.getFirstName())
+                .lastName(user.getLastName())
+                .email(user.getEmail())
+                .phoneNumber(user.getPhoneNumber())
+                .role(roleName)
+                .department(department)
+                .identifier(identifier)
+                .designation(designation)
+                .currentSemester(currentSemester)
+                .currentYearCode(currentYearCode)
+                .status(Boolean.TRUE.equals(user.getIsActive()) ? "Active" : "Inactive")
+                .registeredDate(regDate)
+                .username(user.getUsername())
+                .build();
     }
 }

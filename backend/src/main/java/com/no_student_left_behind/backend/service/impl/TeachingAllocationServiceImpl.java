@@ -26,6 +26,8 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
     private final StudentWeakTopicRepository studentWeakTopicRepository;
     private final AssignedMicroTaskRepository assignedMicroTaskRepository;
+    private final AssessmentSchemeRepository assessmentSchemeRepository;
+    private final AssessmentComponentRepository assessmentComponentRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -144,18 +146,69 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             evaluator = facultyProfileRepository.findByUserUsername(evaluatorUsername).orElse(null);
         }
 
+        // Dynamically resolve applicable published assessment scheme and component
+        AssessmentScheme scheme = assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED").orElse(null);
+        AssessmentComponent comp = null;
+        if (scheme != null) {
+            comp = assessmentComponentRepository.findBySchemeIdOrderBySequenceOrderAsc(scheme.getId()).stream()
+                    .filter(c -> c.getComponentCode().equalsIgnoreCase(request.getExamType()))
+                    .findFirst()
+                    .orElse(null);
+        }
+
+        double remThreshold = (scheme != null && scheme.getRemediationThresholdPercentage() != null)
+                ? scheme.getRemediationThresholdPercentage().doubleValue()
+                : 50.0;
+        double weightage = (comp != null && comp.getWeightagePercent() != null)
+                ? comp.getWeightagePercent().doubleValue()
+                : 20.0;
+
         int recordedCount = 0;
         int weakCount = 0;
         double totalPercentage = 0.0;
+        int validPercentageCount = 0;
 
         for (StudentMarkEntryDto entry : request.getEntries()) {
             StudentProfile student = studentProfileRepository.findById(entry.getStudentProfileId())
                     .orElse(null);
             if (student == null) continue;
 
-            double max = request.getMaxMarks() > 0 ? request.getMaxMarks() : 25.0;
-            double obtained = Math.min(Math.max(0.0, entry.getObtainedMarks()), max);
-            double percentage = Math.round(((obtained / max) * 100.0) * 10.0) / 10.0;
+            double max = request.getMaxMarks() > 0 
+                    ? request.getMaxMarks() 
+                    : (comp != null ? comp.getMaxRawMarks().doubleValue() : 25.0);
+
+            boolean isAbsent = Boolean.TRUE.equals(entry.getIsAbsent()) || "ABSENT".equalsIgnoreCase(entry.getStatus());
+            boolean isExempt = Boolean.TRUE.equals(entry.getIsExempt()) || "EXEMPT".equalsIgnoreCase(entry.getStatus());
+            boolean isPending = "PENDING".equalsIgnoreCase(entry.getStatus());
+
+            double obtained = 0.0;
+            double percentage = 0.0;
+            String status = "SUBMITTED";
+            String remarks = entry.getRemarks();
+
+            if (isAbsent) {
+                obtained = 0.0;
+                percentage = 0.0;
+                status = "ABSENT";
+                if (remarks == null || remarks.isBlank()) remarks = "Student Marked Absent";
+            } else if (isExempt) {
+                obtained = 0.0;
+                percentage = 0.0;
+                status = "EXEMPT";
+                if (remarks == null || remarks.isBlank()) remarks = "Student Exempted";
+            } else if (isPending) {
+                obtained = entry.getObtainedMarks() != null ? entry.getObtainedMarks() : 0.0;
+                percentage = 0.0;
+                status = "PENDING";
+                if (remarks == null || remarks.isBlank()) remarks = "Marks Verification Pending";
+            } else {
+                obtained = Math.min(Math.max(0.0, entry.getObtainedMarks() != null ? entry.getObtainedMarks() : 0.0), max);
+                percentage = Math.round(((obtained / max) * 100.0) * 10.0) / 10.0;
+                status = "SUBMITTED";
+            }
+
+            double normalizedScore = Math.round(((obtained / max) * 100.0) * 10.0) / 10.0;
+            double weightedScore = Math.round(((obtained / max) * weightage) * 10.0) / 10.0;
 
             List<ExamAssessmentScore> existingScores = examAssessmentScoreRepository
                     .findByStudentProfileIdAndSubjectIdAndExamType(student.getId(), subject.getId(), request.getExamType());
@@ -180,20 +233,30 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             score.setMaxMarks(max);
             score.setObtainedMarks(obtained);
             score.setPercentage(percentage);
+            score.setNormalizedScore(normalizedScore);
+            score.setWeightedScore(weightedScore);
+            score.setIsAbsent(isAbsent);
+            score.setIsExempt(isExempt);
+            score.setStatus(status);
             score.setExamDate(LocalDate.now());
             score.setAcademicYear(request.getAcademicYear());
-            score.setRemarks(entry.getRemarks());
+            score.setRemarks(remarks);
 
             examAssessmentScoreRepository.save(score);
             recordedCount++;
-            totalPercentage += percentage;
+            if (!isAbsent && !isExempt && !isPending) {
+                totalPercentage += percentage;
+                validPercentageCount++;
+            }
 
-            // Weak Area Detection Engine (Threshold: < 50%)
-            if (percentage < 50.0) {
+            // Advisory Remediation Detection Engine (Uses Configured Remediation Threshold)
+            if (!isExempt && !isPending && (isAbsent || percentage < remThreshold)) {
                 weakCount++;
-                String severity = percentage < 40.0 ? "HIGH" : "MEDIUM";
-                String rootCause = String.format("Scored %.1f%% (%s) in %s on unit '%s'",
-                        percentage, obtained + "/" + max, request.getExamType(), topic.getTitle());
+                String severity = (isAbsent || percentage < 40.0) ? "HIGH" : "MEDIUM";
+                String rootCause = isAbsent
+                        ? String.format("Absent in %s on unit '%s'", request.getExamType(), topic.getTitle())
+                        : String.format("Scored %.1f%% (%s) in %s on unit '%s' (below threshold %.0f%%)",
+                                percentage, obtained + "/" + max, request.getExamType(), topic.getTitle(), remThreshold);
 
                 List<StudentWeakTopic> existingWeak = studentWeakTopicRepository
                         .findByStudentProfileIdAndTopicId(student.getId(), topic.getId());
@@ -219,13 +282,13 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 weakTopic.setIdentifiedDate(LocalDate.now());
                 studentWeakTopicRepository.save(weakTopic);
 
-                // Auto-generate a targeted remedial micro-drill task for the student
+                // Auto-generate an advisory remedial micro-drill task without modifying official marks
                 AssignedMicroTask task = AssignedMicroTask.builder()
                         .studentProfile(student)
                         .subject(subject)
                         .topic(topic)
-                        .title("Targeted Remedial Drill: " + topic.getTitle())
-                        .description("Automated drill assigned based on " + request.getExamType() + " performance. Review key concepts and complete practice questions.")
+                        .title("Advisory Remedial Drill: " + topic.getTitle())
+                        .description("Automated advisory drill assigned based on " + request.getExamType() + " performance. Review key concepts and complete practice questions.")
                         .category("QUIZ")
                         .priority(severity)
                         .dueDate(LocalDate.now().plusDays(3))
@@ -235,10 +298,10 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                         .build();
 
                 assignedMicroTaskRepository.save(task);
-                log.info("Detected weak area for student {} on topic {} ({}%). Assigned remedial task.",
-                        student.getRollNumber(), topic.getTitle(), percentage);
+                log.info("Advisory remediation triggered for student {} on topic {} ({}% vs threshold {}%). Advisory task created.",
+                        student.getRollNumber(), topic.getTitle(), percentage, remThreshold);
             } else if (percentage >= 60.0) {
-                // If previously weak on this topic and now scored >= 60%, mark resolved!
+                // If previously weak on this topic and now scored >= 60%, mark resolved
                 List<StudentWeakTopic> existingWeak = studentWeakTopicRepository
                         .findByStudentProfileIdAndTopicId(student.getId(), topic.getId());
                 for (StudentWeakTopic wt : existingWeak) {
@@ -249,7 +312,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             }
         }
 
-        double avgPercentage = recordedCount > 0 ? Math.round((totalPercentage / recordedCount) * 10.0) / 10.0 : 0.0;
+        double avgPercentage = validPercentageCount > 0 ? Math.round((totalPercentage / validPercentageCount) * 10.0) / 10.0 : 0.0;
 
         Map<String, Object> result = new HashMap<>();
         result.put("success", true);
@@ -591,6 +654,11 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                         .maxMarks(s.getMaxMarks())
                         .remarks(s.getRemarks())
                         .topicId(s.getTopic() != null ? s.getTopic().getId() : null)
+                        .isAbsent(s.getIsAbsent())
+                        .isExempt(s.getIsExempt())
+                        .status(s.getStatus())
+                        .normalizedScore(s.getNormalizedScore())
+                        .weightedScore(s.getWeightedScore())
                         .build())
                 .collect(Collectors.toList());
     }

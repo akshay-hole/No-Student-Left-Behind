@@ -14,7 +14,8 @@ import {
   Eye, 
   EyeOff,
   Mail,
-  BadgeAlert
+  BadgeAlert,
+  Building2
 } from 'lucide-react';
 import { useAuth, type UserRole } from '../context/AuthContext';
 
@@ -55,6 +56,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       setPassword('password123');
     } else if (role === 'ADMIN') {
       setIdentifier('admin');
+      setPassword('password123');
+    } else if (role === 'DEPT_ADMIN') {
+      setIdentifier('deptadmin_comp');
       setPassword('password123');
     }
     setPortalMode('login');
@@ -299,6 +303,29 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
                       </div>
                     </div>
                     <ArrowRight className="w-4 h-4 text-[#737775] group-hover:text-[#1E1F20] group-hover:translate-x-1 transition-all shrink-0 ml-2" />
+                  </button>
+
+                  {/* Option 4: Department Admin */}
+                  <button
+                    type="button"
+                    onClick={() => handleSelectRole('DEPT_ADMIN')}
+                    className="w-full text-left p-4 rounded-xl border border-[#E2E2DE] hover:border-[#8B1812] bg-white hover:bg-[#8B1812]/5 transition-all hover:shadow-card group cursor-pointer flex items-center justify-between"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-11 h-11 rounded-xl bg-[#8B1812]/10 text-[#8B1812] flex items-center justify-center group-hover:bg-[#8B1812] group-hover:text-white transition-colors shadow-2xs">
+                        <Building2 className="w-6 h-6" />
+                      </div>
+                      <div>
+                        <div className="text-sm font-bold text-[#1E1F20] group-hover:text-[#8B1812] transition-colors flex items-center gap-2">
+                          <span>Login as Department Admin</span>
+                          <span className="text-[10px] font-semibold text-[#8B1812] bg-[#8B1812]/10 px-2 py-0.5 rounded-full">Dept Scope</span>
+                        </div>
+                        <p className="text-xs text-[#737775] mt-0.5">
+                          Department curriculum, assessment schemes & faculty governance
+                        </p>
+                      </div>
+                    </div>
+                    <ArrowRight className="w-4 h-4 text-[#737775] group-hover:text-[#8B1812] group-hover:translate-x-1 transition-all shrink-0 ml-2" />
                   </button>
                 </div>
 

@@ -33,6 +33,10 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private final DepartmentRepository departmentRepository;
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
+    private final AssessmentSchemeRepository assessmentSchemeRepository;
+    private final AssessmentComponentRepository assessmentComponentRepository;
+    private final HodAppointmentRepository hodAppointmentRepository;
+    private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
 
     @PersistenceContext
@@ -50,6 +54,10 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         try {
             entityManager.createNativeQuery(
                     "TRUNCATE TABLE " +
+                    "assessment_components, " +
+                    "assessment_schemes, " +
+                    "department_admin_assignments, " +
+                    "hod_appointments, " +
                     "exam_assessment_scores, " +
                     "assigned_micro_tasks, " +
                     "student_weak_topics, " +
@@ -95,9 +103,14 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         log.info("Seeding full clean dataset with 100 users...");
 
         // 1. Roles
+        try {
+            entityManager.createNativeQuery("ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_name_check").executeUpdate();
+        } catch (Exception ignored) {}
+
         Role studentRole = roleRepository.save(Role.builder().name(RoleName.ROLE_STUDENT).build());
         Role facultyRole = roleRepository.save(Role.builder().name(RoleName.ROLE_FACULTY).build());
         Role adminRole = roleRepository.save(Role.builder().name(RoleName.ROLE_ADMIN).build());
+        Role deptAdminRole = roleRepository.save(Role.builder().name(RoleName.ROLE_DEPT_ADMIN).build());
 
         // 2. 5 Departments
         seedDepartments();
@@ -114,19 +127,23 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         // 6. Seed 10 Faculty Members across 5 departments
         seedFaculties(facultyRole);
 
-        // 7. Seed 89 Students across 5 departments, 4 academic years, and 8 semesters
+        // 7. Seed HOD Appointments and Department Admin
+        seedHodAppointments();
+        seedDepartmentAdmin(deptAdminRole);
+
+        // 8. Seed 89 Students across 5 departments, 4 academic years, and 8 semesters
         seedStudents(studentRole);
 
-        // 8. Multi-Semester Teaching Allocations for the 10 Faculties
+        // 9. Multi-Semester Teaching Allocations for the 10 Faculties
         seedFacultyTeachingAllocations();
 
-        // 9. Baseline Diagnostic & Micro-Task for Student Demonstration
+        // 10. Baseline Diagnostic & Micro-Task for Student Demonstration
         seedBaselineDiagnostics();
 
-        // 10. Real Historical Exam Assessment Scores (CIE Marks Ledger)
+        // 11. Real Historical Exam Assessment Scores (CIE Marks Ledger)
         seedHistoricalExamScores();
 
-        log.info("JIT Academic System Initialization Complete! 100 Total Users (1 Admin, 10 Faculties, 89 Students) Ready.");
+        log.info("JIT Academic System Initialization Complete! 100 Total Users (1 Admin, 1 Dept Admin, 10 Faculties, 89 Students) Ready.");
     }
 
     private void seedDepartments() {
@@ -176,96 +193,668 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         Semester sem7 = semesterRepository.findBySemesterNumber(7).orElseThrow();
         Semester sem8 = semesterRepository.findBySemesterNumber(8).orElseThrow();
 
-        // FE Subjects
+        // ==========================================
+        // 1. COMPUTER ENGINEERING (COMP)
+        // ==========================================
         Subject pps = getOrCreateSubject("CS101", "Programming & Problem Solving (Python)", "Computer Engineering", sem1, 4);
+        seedSubjectWithUnits(pps, new String[][]{
+            {"Python Syntax, Data Types & Control Structures", "EASY"},
+            {"Functions, Recursion & Modular Programming", "MEDIUM"},
+            {"Object-Oriented Programming & File I/O", "MEDIUM"},
+            {"Exception Handling, Iterators & Generators", "MEDIUM"},
+            {"NumPy Arrays, Data Analysis & Visualization", "HARD"}
+        });
+
         Subject math1 = getOrCreateSubject("MA101", "Engineering Mathematics I", "Computer Engineering", sem1, 4);
-        Subject roboIntro = getOrCreateSubject("RO101", "Introduction to Robotics & Automation", "Robotics and Automation", sem1, 3);
-        Subject edc = getOrCreateSubject("ET102", "Basic Electrical & Electronics", "Electronics & Telecommunication", sem2, 4);
+        seedSubjectWithUnits(math1, new String[][]{
+            {"Differential Calculus & Partial Derivatives", "MEDIUM"},
+            {"Matrices, Linear Systems & Eigenvalues", "HARD"},
+            {"Multiple Integrals & Vector Calculus", "HARD"},
+            {"Infinite Series, Taylor & Fourier Expansions", "HARD"},
+            {"First Order Differential Equations & Physical Modeling", "MEDIUM"}
+        });
 
-        // SE Subjects
+        Subject oopCpp = getOrCreateSubject("CS102", "Object-Oriented Programming with C++", "Computer Engineering", sem2, 4);
+        seedSubjectWithUnits(oopCpp, new String[][]{
+            {"OOP Concepts, Classes, Objects & Constructors", "EASY"},
+            {"Operator Overloading & Custom Type Conversions", "MEDIUM"},
+            {"Inheritance, Dynamic Binding & Polymorphism", "MEDIUM"},
+            {"Templates, Generic Programming & STL Algorithms", "HARD"},
+            {"Exception Handling, Modern C++17/20 & Smart Pointers", "HARD"}
+        });
+
+        Subject dld = getOrCreateSubject("CS103", "Digital Logic & Computer Design", "Computer Engineering", sem2, 4);
+        seedSubjectWithUnits(dld, new String[][]{
+            {"Boolean Algebra, Logic Gates & Karnaugh Maps", "EASY"},
+            {"Combinational Logic (Adders, Multiplexers, Decoders)", "MEDIUM"},
+            {"Sequential Circuits, Flip-Flops & Latches", "MEDIUM"},
+            {"Synchronous Counters & Shift Registers Design", "HARD"},
+            {"Semiconductor Memory, ROM, RAM & PLDs", "MEDIUM"}
+        });
+
         Subject dsa = getOrCreateSubject("CS301", "Data Structures & Algorithms", "Computer Engineering", sem3, 4);
+        seedSubjectWithUnits(dsa, new String[][]{
+            {"Arrays, Structures & Pointer Arithmetic", "MEDIUM"},
+            {"Stacks, Queues & Circular Buffers", "MEDIUM"},
+            {"Trees, Binary Search Trees & AVL Balancing", "HARD"},
+            {"Graphs, BFS/DFS & Shortest Path Algorithms", "HARD"},
+            {"Dynamic Programming & Greedy Strategies", "HARD"}
+        });
+
+        Subject dmgt = getOrCreateSubject("CS303", "Discrete Mathematics & Graph Theory", "Computer Engineering", sem3, 4);
+        seedSubjectWithUnits(dmgt, new String[][]{
+            {"Set Theory, Relations & Equivalence Classes", "EASY"},
+            {"Propositional Logic & Proof Techniques", "MEDIUM"},
+            {"Combinatorics, Recurrence & Generating Functions", "HARD"},
+            {"Graph Theory, Trees & Minimum Spanning Trees", "HARD"},
+            {"Algebraic Structures, Groups, Rings & Monoids", "HARD"}
+        });
+
         Subject coa = getOrCreateSubject("CS302", "Computer Organization & Architecture", "Computer Engineering", sem4, 4);
-        Subject dbms = getOrCreateSubject("IT302", "Database Management Systems", "Information Technology", sem3, 4);
-        Subject oopJava = getOrCreateSubject("AI301", "Object-Oriented Programming with Java", "Artificial Intelligence & Data Science", sem3, 4);
-        Subject deld = getOrCreateSubject("ET301", "Digital Electronics & Logic Design", "Electronics & Telecommunication", sem3, 4);
-        Subject sensors = getOrCreateSubject("RO301", "Sensors, Actuators & Signal Conditioning", "Robotics and Automation", sem3, 4);
+        seedSubjectWithUnits(coa, new String[][]{
+            {"Processor Architecture, ALU & Instruction Sets", "MEDIUM"},
+            {"Pipelining Hazards & Micro-Architecture", "HARD"},
+            {"Memory Hierarchy, Cache Mapping & Virtual Memory", "HARD"},
+            {"I/O Organization, Interrupts & DMA Controllers", "MEDIUM"},
+            {"Multiprocessors, Cache Coherence & Parallelism", "HARD"}
+        });
 
-        // TE Subjects
+        Subject micro = getOrCreateSubject("CS401", "Microprocessors & Interfacing", "Computer Engineering", sem4, 4);
+        seedSubjectWithUnits(micro, new String[][]{
+            {"8086 Microprocessor Architecture & Registers", "MEDIUM"},
+            {"Assembly Language Programming & Addressing Modes", "HARD"},
+            {"Memory & I/O Port Interfacing", "HARD"},
+            {"Programmable Peripheral Interface (8255, 8254, 8259)", "HARD"},
+            {"ARM Architecture & Modern Embedded Controllers", "MEDIUM"}
+        });
+
         Subject os = getOrCreateSubject("CS501", "Operating Systems", "Computer Engineering", sem5, 4);
+        seedSubjectWithUnits(os, new String[][]{
+            {"Process Synchronization, Mutex & Semaphores", "MEDIUM"},
+            {"CPU Scheduling & Banker's Deadlock Avoidance", "MEDIUM"},
+            {"Virtual Memory, Paging & Page Replacement", "HARD"},
+            {"File Systems & Disk I/O Architecture", "MEDIUM"},
+            {"Device Management & System Security", "MEDIUM"}
+        });
+
         Subject devops = getOrCreateSubject("CS502", "DevOps & Cloud Infrastructure", "Computer Engineering", sem5, 4);
-        Subject cn = getOrCreateSubject("IT503", "Computer Networks & Security", "Information Technology", sem5, 4);
-        Subject ml = getOrCreateSubject("AI501", "Machine Learning & Statistical Modeling", "Artificial Intelligence & Data Science", sem5, 4);
-        Subject iot = getOrCreateSubject("ET502", "Embedded Systems & IoT Architectures", "Electronics & Telecommunication", sem5, 4);
-        Subject kinematics = getOrCreateSubject("RO501", "Robot Kinematics & Dynamics", "Robotics and Automation", sem5, 4);
+        seedSubjectWithUnits(devops, new String[][]{
+            {"Docker Containerization & Multi-Stage Builds", "MEDIUM"},
+            {"CI/CD Automation Pipelines with GitHub Actions", "MEDIUM"},
+            {"Kubernetes Architecture, Pods & Deployments", "HARD"},
+            {"Infrastructure as Code with Terraform", "HARD"},
+            {"Cloud Monitoring with Prometheus & Grafana", "MEDIUM"}
+        });
 
-        // BE Subjects
+        Subject se = getOrCreateSubject("CS601", "Software Engineering & Agile Methodologies", "Computer Engineering", sem6, 4);
+        seedSubjectWithUnits(se, new String[][]{
+            {"Software Process Models & Agile Frameworks (Scrum/Kanban)", "EASY"},
+            {"Requirements Engineering, Use Cases & UML Modeling", "MEDIUM"},
+            {"Design Patterns, SOLID Principles & Clean Code", "MEDIUM"},
+            {"Automated Testing, Test-Driven Development & CI Integration", "HARD"},
+            {"Software Quality Metrics, Estimation & Project Management", "MEDIUM"}
+        });
+
+        Subject cd = getOrCreateSubject("CS602", "Compiler Design & Automata Theory", "Computer Engineering", sem6, 4);
+        seedSubjectWithUnits(cd, new String[][]{
+            {"Finite Automata, Regular Expressions & Lexical Analysis (Lex)", "MEDIUM"},
+            {"Context-Free Grammars, LL(1) & LR Parsers (Yacc)", "HARD"},
+            {"Syntax Directed Translation & Intermediate Code Generation", "HARD"},
+            {"Symbol Table Management & Type Checking Systems", "MEDIUM"},
+            {"Code Optimization Techniques & Target Code Generation", "HARD"}
+        });
+
         Subject distSys = getOrCreateSubject("CS701", "Distributed Systems & Cloud Computing", "Computer Engineering", sem7, 4);
-        Subject deepLearning = getOrCreateSubject("AI701", "Deep Learning & Natural Language Processing", "Artificial Intelligence & Data Science", sem7, 4);
+        seedSubjectWithUnits(distSys, new String[][]{
+            {"Distributed Systems Architecture & RPC", "MEDIUM"},
+            {"Consensus Algorithms & Fault Tolerance", "HARD"},
+            {"MapReduce, Distributed Storage & Cloud Computing", "HARD"},
+            {"Distributed Key-Value Stores & Consistency Models", "HARD"},
+            {"Cloud Virtualization, Hypervisors & Serverless", "MEDIUM"}
+        });
+
+        Subject aiExp = getOrCreateSubject("CS702", "Artificial Intelligence & Expert Systems", "Computer Engineering", sem7, 4);
+        seedSubjectWithUnits(aiExp, new String[][]{
+            {"Heuristic Search Strategies (A*, IDA*, Alpha-Beta Pruning)", "MEDIUM"},
+            {"Knowledge Representation & First-Order Predicate Logic", "MEDIUM"},
+            {"Uncertainty Reasoning & Bayesian Networks", "HARD"},
+            {"Automated Planning & Markov Decision Processes", "HARD"},
+            {"Rule-Based Expert Systems & Inference Engines", "MEDIUM"}
+        });
+
+        Subject hpc = getOrCreateSubject("CS801", "High Performance Computing & GPU Architecture", "Computer Engineering", sem8, 4);
+        seedSubjectWithUnits(hpc, new String[][]{
+            {"Parallel Computing Models, Amdahl's Law & Flynn's Taxonomy", "MEDIUM"},
+            {"Shared-Memory Programming with OpenMP", "HARD"},
+            {"Distributed-Memory Parallelism with MPI", "HARD"},
+            {"GPU Architecture & CUDA Kernel Programming", "HARD"},
+            {"Parallel Algorithms for Linear Algebra & Graph Analytics", "HARD"}
+        });
+
+        Subject cloudNative = getOrCreateSubject("CS802", "Cloud Native Architectures & Microservices", "Computer Engineering", sem8, 4);
+        seedSubjectWithUnits(cloudNative, new String[][]{
+            {"Domain-Driven Design & Microservice Decomposition", "MEDIUM"},
+            {"Service Mesh, Envoy Proxy & Istio Traffic Control", "HARD"},
+            {"Event-Driven Messaging with Apache Kafka", "HARD"},
+            {"Distributed Tracing with OpenTelemetry & Jaeger", "MEDIUM"},
+            {"Chaos Engineering, Resiliency & Zero Trust Security", "HARD"}
+        });
+
+        // ==========================================
+        // 2. INFORMATION TECHNOLOGY (IT)
+        // ==========================================
+        Subject itIntro = getOrCreateSubject("IT101", "Fundamentals of Information Technology", "Information Technology", sem1, 4);
+        seedSubjectWithUnits(itIntro, new String[][]{
+            {"IT Infrastructure, Computer Systems & Peripherals", "EASY"},
+            {"Number Systems, Information Encoding & ASCII/Unicode", "EASY"},
+            {"Internet Protocols, DNS, HTTP/HTTPS & Routing Basics", "MEDIUM"},
+            {"Database Foundations & Relational Data Concepts", "MEDIUM"},
+            {"Information Security Principles & Cloud Fundamentals", "EASY"}
+        });
+
+        Subject itDs = getOrCreateSubject("IT201", "Data Structures using Java", "Information Technology", sem2, 4);
+        seedSubjectWithUnits(itDs, new String[][]{
+            {"Java Collections, Abstract Data Types & Dynamic Arrays", "EASY"},
+            {"Linked Lists, Stacks & Queues Implementations", "MEDIUM"},
+            {"Binary Trees, Binary Search Trees & Tree Traversals", "HARD"},
+            {"Hashing, Hash Tables & Hash Collision Resolution", "MEDIUM"},
+            {"Sorting, Searching & Graph Traversal Algorithms", "HARD"}
+        });
+
+        Subject dbms = getOrCreateSubject("IT302", "Database Management Systems", "Information Technology", sem3, 4);
+        seedSubjectWithUnits(dbms, new String[][]{
+            {"Relational Data Model & ER Diagrams", "EASY"},
+            {"Complex SQL Queries, Subqueries & Joins", "MEDIUM"},
+            {"Relational Normalization (1NF, 2NF, 3NF, BCNF)", "HARD"},
+            {"Transaction ACID Properties & Concurrency Control", "HARD"},
+            {"B-Trees & Hash Indexing Internals", "HARD"}
+        });
+
+        Subject itOop = getOrCreateSubject("IT303", "Object-Oriented Software Development", "Information Technology", sem3, 4);
+        seedSubjectWithUnits(itOop, new String[][]{
+            {"Advanced Java, Generics & Streams API", "MEDIUM"},
+            {"Multithreading, Concurrency Utilities & Locks", "HARD"},
+            {"I/O Streams, Serialization & Socket Programming", "MEDIUM"},
+            {"Design Patterns (Singleton, Factory, Observer)", "MEDIUM"},
+            {"Automated Unit Testing with JUnit & Mockito", "MEDIUM"}
+        });
+
+        Subject itDaa = getOrCreateSubject("IT401", "Design & Analysis of Algorithms", "Information Technology", sem4, 4);
+        seedSubjectWithUnits(itDaa, new String[][]{
+            {"Asymptotic Analysis, Big-O & Divide and Conquer", "MEDIUM"},
+            {"Greedy Algorithms & Dynamic Programming", "HARD"},
+            {"Backtracking & Branch-and-Bound Techniques", "HARD"},
+            {"String Matching (KMP, Rabin-Karp Algorithms)", "HARD"},
+            {"NP-Completeness & Approximation Algorithms", "HARD"}
+        });
+
+        Subject itSys = getOrCreateSubject("IT402", "Operating Systems & Systems Programming", "Information Technology", sem4, 4);
+        seedSubjectWithUnits(itSys, new String[][]{
+            {"Kernel Architecture, System Calls & Process Lifecycle", "MEDIUM"},
+            {"Inter-Process Communication (Pipes, Sockets, Shared Memory)", "HARD"},
+            {"Memory Management, Paging & Virtual Memory in Linux", "HARD"},
+            {"Bash Shell Scripting & POSIX C Programming", "MEDIUM"},
+            {"File System Architecture & Inode Operations", "MEDIUM"}
+        });
+
+        Subject cn = getOrCreateSubject("IT503", "Computer Networks & Security", "Information Technology", sem5, 4);
+        seedSubjectWithUnits(cn, new String[][]{
+            {"OSI & TCP/IP Layer Architectures, Framing & CRC", "MEDIUM"},
+            {"Medium Access Control, CSMA/CD & Ethernet Switching", "MEDIUM"},
+            {"IP Addressing (IPv4/IPv6), Subnetting & Routing (OSPF/BGP)", "HARD"},
+            {"Transport Layer Protocols (TCP Flow/Congestion Control & UDP)", "HARD"},
+            {"Network Security Protocols (SSL/TLS, IPSec & Firewalls)", "HARD"}
+        });
+
+        Subject fullStack = getOrCreateSubject("IT504", "Full Stack Web Technologies", "Information Technology", sem5, 4);
+        seedSubjectWithUnits(fullStack, new String[][]{
+            {"Modern JavaScript (ES6+), Async/Await & Fetch API", "EASY"},
+            {"Component-Based UI with React.js & State Management", "MEDIUM"},
+            {"RESTful Web APIs with Node.js & Express.js", "MEDIUM"},
+            {"MongoDB Schema Design & Mongoose ODM", "MEDIUM"},
+            {"Web Security, JWT Authentication & CORS Policies", "HARD"}
+        });
+
+        Subject cloudBigData = getOrCreateSubject("IT601", "Cloud Computing & Big Data Technologies", "Information Technology", sem6, 4);
+        seedSubjectWithUnits(cloudBigData, new String[][]{
+            {"Cloud Service Models (IaaS, PaaS, SaaS) & AWS Services", "MEDIUM"},
+            {"Hadoop Distributed File System (HDFS) & MapReduce", "MEDIUM"},
+            {"Apache Spark, Spark SQL & Distributed DataFrames", "HARD"},
+            {"Stream Processing with Apache Kafka & Flink", "HARD"},
+            {"NoSQL Architectures (Cassandra, HBase) & Data Lakes", "HARD"}
+        });
+
+        Subject mobileDev = getOrCreateSubject("IT602", "Mobile Application Development", "Information Technology", sem6, 4);
+        seedSubjectWithUnits(mobileDev, new String[][]{
+            {"Android Platform Architecture & Lifecycle Management", "EASY"},
+            {"UI Layouts, Material Design & Fragment Navigation", "MEDIUM"},
+            {"Local Data Persistence with Room SQLite", "MEDIUM"},
+            {"Background Services & WorkManager Scheduling", "HARD"},
+            {"REST API Integration with Retrofit & Play Store Deployment", "MEDIUM"}
+        });
+
         Subject cyberSec = getOrCreateSubject("IT702", "Information & Cyber Security", "Information Technology", sem7, 4);
+        seedSubjectWithUnits(cyberSec, new String[][]{
+            {"Classical & Modern Symmetric Cryptography (AES, DES)", "MEDIUM"},
+            {"Asymmetric Cryptography (RSA, Elliptic Curves) & PKI", "HARD"},
+            {"Cryptographic Hashes (SHA-256), HMAC & Digital Signatures", "MEDIUM"},
+            {"Vulnerability Assessment & Web Application Penetration Testing", "HARD"},
+            {"Security Operations (SOC), SIEM Monitoring & Incident Handling", "MEDIUM"}
+        });
+
+        Subject enterpriseSys = getOrCreateSubject("IT703", "Enterprise Systems & Application Architecture", "Information Technology", sem7, 4);
+        seedSubjectWithUnits(enterpriseSys, new String[][]{
+            {"Enterprise Architecture Patterns & Service-Oriented Architecture", "MEDIUM"},
+            {"Enterprise Integration Patterns & Message Brokers", "HARD"},
+            {"Distributed Caching Strategies with Redis", "MEDIUM"},
+            {"API Gateway Patterns, Throttling & Rate Limiting", "HARD"},
+            {"High Availability, Disaster Recovery & Cloud Resilience", "HARD"}
+        });
+
+        Subject blockchain = getOrCreateSubject("IT801", "Blockchain Technology & Smart Contracts", "Information Technology", sem8, 4);
+        seedSubjectWithUnits(blockchain, new String[][]{
+            {"Distributed Ledger Principles, Cryptographic Links & Merkle Trees", "MEDIUM"},
+            {"Consensus Protocols (Proof of Work, Proof of Stake, PBFT)", "HARD"},
+            {"Ethereum Virtual Machine & Solidity Smart Contract Development", "HARD"},
+            {"Decentralized Applications (DApps) & Web3 Interaction", "HARD"},
+            {"Enterprise Blockchains (Hyperledger Fabric) & DeFi Concepts", "MEDIUM"}
+        });
+
+        Subject storageDataCenter = getOrCreateSubject("IT802", "Information Storage & Data Center Management", "Information Technology", sem8, 4);
+        seedSubjectWithUnits(storageDataCenter, new String[][]{
+            {"Storage Architectures (DAS, NAS, SAN) & Fibre Channel", "MEDIUM"},
+            {"RAID Configurations, Storage Virtualization & Thin Provisioning", "MEDIUM"},
+            {"Software-Defined Storage (SDS) & Object Stores (S3)", "HARD"},
+            {"Data Center Topologies, Spine-Leaf & Software-Defined Networking", "HARD"},
+            {"Disaster Recovery, Snapshotting & Data Deduplication", "MEDIUM"}
+        });
+
+        // ==========================================
+        // 3. ARTIFICIAL INTELLIGENCE & DATA SCIENCE (AIDS)
+        // ==========================================
+        Subject aiIntro = getOrCreateSubject("AI101", "Computational Thinking & Python for Data Science", "Artificial Intelligence & Data Science", sem1, 4);
+        seedSubjectWithUnits(aiIntro, new String[][]{
+            {"Python Core Syntax, Data Structures & Control Flow", "EASY"},
+            {"Functional Programming, Comprehensions & Lambdas", "MEDIUM"},
+            {"Numerical Computing with NumPy Multi-Dimensional Arrays", "MEDIUM"},
+            {"Data Analysis & Manipulation with Pandas DataFrames", "HARD"},
+            {"Exploratory Data Visualization with Matplotlib & Seaborn", "MEDIUM"}
+        });
+
+        Subject aiStats = getOrCreateSubject("AI201", "Probability & Applied Statistics for Data Science", "Artificial Intelligence & Data Science", sem2, 4);
+        seedSubjectWithUnits(aiStats, new String[][]{
+            {"Probability Rules, Conditional Probability & Bayes' Theorem", "MEDIUM"},
+            {"Random Variables & Probability Distributions (Normal, Binomial)", "MEDIUM"},
+            {"Central Limit Theorem, Sampling & Hypothesis Testing", "HARD"},
+            {"Confidence Intervals & Maximum Likelihood Estimation", "HARD"},
+            {"Linear Regression Analysis, ANOVA & Correlation Metrics", "HARD"}
+        });
+
+        Subject oopJava = getOrCreateSubject("AI301", "Object-Oriented Programming with Java", "Artificial Intelligence & Data Science", sem3, 4);
+        seedSubjectWithUnits(oopJava, new String[][]{
+            {"Java Syntax, Class Design, Encapsulation & Polymorphism", "EASY"},
+            {"Inheritance, Abstract Classes & Interface Contracts", "MEDIUM"},
+            {"Java Collections Framework & Generic Data Structures", "MEDIUM"},
+            {"Exception Handling, Checked/Unchecked & Custom Errors", "MEDIUM"},
+            {"Java Stream API, Lambda Expressions & Parallel Streams", "HARD"}
+        });
+
+        Subject dataWrangling = getOrCreateSubject("AI302", "Data Wrangling & Feature Engineering", "Artificial Intelligence & Data Science", sem3, 4);
+        seedSubjectWithUnits(dataWrangling, new String[][]{
+            {"Data Quality Auditing, Missing Value & Outlier Imputation", "MEDIUM"},
+            {"Feature Transformations (Standardization, MinMax, Log)", "MEDIUM"},
+            {"Categorical Encoding Techniques & Target Encoding", "MEDIUM"},
+            {"Dimensionality Reduction with PCA & t-SNE", "HARD"},
+            {"Feature Selection Algorithms (Filter, Wrapper, Embedded)", "HARD"}
+        });
+
+        Subject aiSearch = getOrCreateSubject("AI401", "Artificial Intelligence & State Space Search", "Artificial Intelligence & Data Science", sem4, 4);
+        seedSubjectWithUnits(aiSearch, new String[][]{
+            {"Intelligent Agents & Problem Formulation", "EASY"},
+            {"Uninformed Search (BFS, DFS, Uniform Cost Search)", "MEDIUM"},
+            {"Heuristic Search Strategies (A*, Greedy Best-First)", "HARD"},
+            {"Game Playing, Minimax Algorithm & Alpha-Beta Pruning", "HARD"},
+            {"Constraint Satisfaction Problems & Forward Checking", "HARD"}
+        });
+
+        Subject analyticsDb = getOrCreateSubject("AI402", "Modern Database Systems for Analytics", "Artificial Intelligence & Data Science", sem4, 4);
+        seedSubjectWithUnits(analyticsDb, new String[][]{
+            {"Analytical SQL, Window Functions & CTEs", "MEDIUM"},
+            {"Columnar Storage Formats & OLAP Architectures", "HARD"},
+            {"Document Stores (MongoDB) & Aggregation Pipelines", "MEDIUM"},
+            {"Graph Databases (Neo4j) & Cypher Query Modeling", "HARD"},
+            {"Vector Databases & Similarity Search Indexing (HNSW)", "HARD"}
+        });
+
+        Subject ml = getOrCreateSubject("AI501", "Machine Learning & Statistical Modeling", "Artificial Intelligence & Data Science", sem5, 4);
+        seedSubjectWithUnits(ml, new String[][]{
+            {"Supervised Learning, Linear & Logistic Regression", "MEDIUM"},
+            {"Decision Trees, Random Forests & Ensemble Methods", "MEDIUM"},
+            {"Support Vector Machines & Kernel Methods", "HARD"},
+            {"Unsupervised Clustering & PCA Dimensionality Reduction", "MEDIUM"},
+            {"Model Evaluation Metrics, Cross-Validation & Overfitting", "HARD"}
+        });
+
+        Subject dataMining = getOrCreateSubject("AI502", "Data Mining & Business Analytics", "Artificial Intelligence & Data Science", sem5, 4);
+        seedSubjectWithUnits(dataMining, new String[][]{
+            {"Data Warehouse Schemas (Star, Snowflake) & ETL Pipelines", "MEDIUM"},
+            {"Association Rule Mining (Apriori & FP-Growth Algorithms)", "HARD"},
+            {"Density-Based Clustering (DBSCAN) & Hierarchical Methods", "HARD"},
+            {"Anomaly Detection Algorithms & Isolation Forests", "HARD"},
+            {"Predictive Analytics Dashboards & Model Scoring", "MEDIUM"}
+        });
+
+        Subject nlp = getOrCreateSubject("AI601", "Natural Language Processing & Text Mining", "Artificial Intelligence & Data Science", sem6, 4);
+        seedSubjectWithUnits(nlp, new String[][]{
+            {"Text Normalization, Tokenization & Morphological Analysis", "EASY"},
+            {"N-gram Language Models & Part-of-Speech Tagging", "MEDIUM"},
+            {"Word Embeddings (Word2Vec, GloVe, FastText)", "HARD"},
+            {"Sequential Models with Recurrent Neural Networks & LSTMs", "HARD"},
+            {"Transformer Architecture & Self-Attention Mechanisms", "HARD"}
+        });
+
+        Subject cv = getOrCreateSubject("AI602", "Computer Vision & Image Analytics", "Artificial Intelligence & Data Science", sem6, 4);
+        seedSubjectWithUnits(cv, new String[][]{
+            {"Image Processing Basics, Spatial Filtering & Edge Detectors", "MEDIUM"},
+            {"Feature Descriptors (SIFT, SURF, ORB) & Image Matching", "HARD"},
+            {"Convolutional Neural Networks & Transfer Learning (ResNet)", "HARD"},
+            {"Object Detection Architectures (YOLO, Faster R-CNN)", "HARD"},
+            {"Semantic Segmentation (U-Net) & Vision Transformers", "HARD"}
+        });
+
+        Subject deepLearning = getOrCreateSubject("AI701", "Deep Learning & Natural Language Processing", "Artificial Intelligence & Data Science", sem7, 4);
+        seedSubjectWithUnits(deepLearning, new String[][]{
+            {"Multi-Layer Perceptrons, Activation Functions & Backpropagation", "MEDIUM"},
+            {"Deep Network Regularization (Dropout, BatchNorm, LayerNorm)", "MEDIUM"},
+            {"Advanced Optimization Algorithms (AdamW, RMSprop)", "HARD"},
+            {"Deep Generative Models, Autoencoders & GANs", "HARD"},
+            {"Pre-trained Large Language Models (BERT, GPT Architecture)", "HARD"}
+        });
+
+        Subject rl = getOrCreateSubject("AI702", "Reinforcement Learning & Decision Making", "Artificial Intelligence & Data Science", sem7, 4);
+        seedSubjectWithUnits(rl, new String[][]{
+            {"Markov Decision Processes & Bellman Optimality Equations", "MEDIUM"},
+            {"Dynamic Programming, Policy Iteration & Value Iteration", "HARD"},
+            {"Model-Free Prediction & Control (Q-Learning, SARSA)", "HARD"},
+            {"Deep Q-Networks (DQN) & Experience Replay", "HARD"},
+            {"Policy Gradient Algorithms (REINFORCE, PPO, TRPO)", "HARD"}
+        });
+
+        Subject genAi = getOrCreateSubject("AI801", "Generative AI & Foundation Models", "Artificial Intelligence & Data Science", sem8, 4);
+        seedSubjectWithUnits(genAi, new String[][]{
+            {"Transformer Decoder Architectures & Causal Language Modeling", "MEDIUM"},
+            {"Prompt Engineering, Chain-of-Thought & Few-Shot Learning", "MEDIUM"},
+            {"Parameter-Efficient Fine-Tuning (LoRA, QLoRA, Prefix Tuning)", "HARD"},
+            {"Retrieval-Augmented Generation (RAG) Systems & Vector Search", "HARD"},
+            {"Latent Diffusion Models & Multimodal Generative Systems", "HARD"}
+        });
+
+        Subject aiEthics = getOrCreateSubject("AI802", "AI Ethics, Governance & Explainability", "Artificial Intelligence & Data Science", sem8, 4);
+        seedSubjectWithUnits(aiEthics, new String[][]{
+            {"Algorithmic Bias, Fairness Metrics & Disparate Impact", "EASY"},
+            {"Explainable AI (SHAP Values, LIME & Integrated Gradients)", "HARD"},
+            {"AI Safety, Hallucination Mitigation & Output Alignment", "MEDIUM"},
+            {"Data Privacy Standards, Differential Privacy & Federated Learning", "HARD"},
+            {"Global AI Governance Frameworks, EU AI Act & Compliance", "MEDIUM"}
+        });
+
+        // ==========================================
+        // 4. ELECTRONICS & TELECOMMUNICATION (ENTC)
+        // ==========================================
+        Subject basicElec = getOrCreateSubject("ET101", "Basic Electrical Engineering", "Electronics & Telecommunication", sem1, 4);
+        seedSubjectWithUnits(basicElec, new String[][]{
+            {"DC Circuit Laws, Mesh & Nodal Analysis", "EASY"},
+            {"Network Theorems (Thevenin, Norton, Maximum Power)", "MEDIUM"},
+            {"Single-Phase AC Circuits & Resonance Phenomena", "MEDIUM"},
+            {"Three-Phase AC Balanced & Unbalanced Systems", "HARD"},
+            {"Magnetic Circuits, Inductance & Single-Phase Transformers", "MEDIUM"}
+        });
+
+        Subject edc = getOrCreateSubject("ET102", "Basic Electrical & Electronics", "Electronics & Telecommunication", sem2, 4);
+        seedSubjectWithUnits(edc, new String[][]{
+            {"PN Junction Diode Applications, Rectifiers & Filters", "EASY"},
+            {"Zener Diode Regulators & Special Diodes", "EASY"},
+            {"BJT Characteristics, Biasing Circuits & Amplification", "MEDIUM"},
+            {"JFET & MOSFET Operation & Switching Characteristics", "MEDIUM"},
+            {"Op-Amp Characteristics & Linear/Nonlinear Applications", "HARD"}
+        });
+
+        Subject deld = getOrCreateSubject("ET301", "Digital Electronics & Logic Design", "Electronics & Telecommunication", sem3, 4);
+        seedSubjectWithUnits(deld, new String[][]{
+            {"Karnaugh Maps Minimization & Quine-McCluskey Method", "MEDIUM"},
+            {"Combinational Design (Adders, Multiplexers, Decoders)", "MEDIUM"},
+            {"Sequential Logic, Flip-Flops & State Machine Design", "HARD"},
+            {"Registers, Synchronous Counters & Clocked Circuits", "HARD"},
+            {"Logic Families (TTL, CMOS) & Programmable Devices", "MEDIUM"}
+        });
+
+        Subject sigSys = getOrCreateSubject("ET303", "Signals & Systems", "Electronics & Telecommunication", sem3, 4);
+        seedSubjectWithUnits(sigSys, new String[][]{
+            {"Signal Classifications, Continuous & Discrete Time Operations", "EASY"},
+            {"Linear Time-Invariant (LTI) Systems & Convolution Integral", "MEDIUM"},
+            {"Continuous-Time Fourier Series & Fourier Transform", "HARD"},
+            {"Laplace Transform & System Transfer Function Analysis", "HARD"},
+            {"Z-Transform & Discrete-Time System Stability", "HARD"}
+        });
+
+        Subject analogComm = getOrCreateSubject("ET401", "Analog Communication & Modulation", "Electronics & Telecommunication", sem4, 4);
+        seedSubjectWithUnits(analogComm, new String[][]{
+            {"Amplitude Modulation (AM, DSB-SC, SSB, VSB) & Demodulators", "MEDIUM"},
+            {"Angle Modulation (FM, PM) & Carson's Rule", "MEDIUM"},
+            {"Noise in Analog Modulation & SNR Calculations", "HARD"},
+            {"Superheterodyne Receiver Architecture & AGC", "MEDIUM"},
+            {"Pulse Analog Modulation (PAM, PWM, PPM)", "MEDIUM"}
+        });
+
+        Subject emFields = getOrCreateSubject("ET402", "Electromagnetic Fields & Wave Theory", "Electronics & Telecommunication", sem4, 4);
+        seedSubjectWithUnits(emFields, new String[][]{
+            {"Vector Calculus & Electrostatic Fields (Gauss's Law)", "MEDIUM"},
+            {"Magnetostatic Fields & Ampere's Circuital Law", "MEDIUM"},
+            {"Maxwell's Equations in Differential & Integral Forms", "HARD"},
+            {"Uniform Plane Waves in Lossless & Lossy Media", "HARD"},
+            {"Transmission Line Theory, Impedance Matching & Smith Chart", "HARD"}
+        });
+
+        Subject iot = getOrCreateSubject("ET502", "Embedded Systems & IoT Architectures", "Electronics & Telecommunication", sem5, 4);
+        seedSubjectWithUnits(iot, new String[][]{
+            {"Embedded Microcontrollers & RISC/CISC Architectural Concepts", "EASY"},
+            {"ARM Cortex-M Programming & Peripheral Interfacing", "MEDIUM"},
+            {"IoT Protocols (MQTT, CoAP, HTTP REST)", "MEDIUM"},
+            {"Wireless Sensor Networks, BLE & LoRaWAN Technologies", "HARD"},
+            {"IoT Edge Gateways, Cloud Data Ingestion & Security", "HARD"}
+        });
+
+        Subject dsp = getOrCreateSubject("ET503", "Digital Signal Processing", "Electronics & Telecommunication", sem5, 4);
+        seedSubjectWithUnits(dsp, new String[][]{
+            {"Discrete Fourier Transform (DFT) & FFT Algorithms", "MEDIUM"},
+            {"IIR Digital Filter Design (Butterworth, Chebyshev)", "HARD"},
+            {"FIR Filter Design using Windowing Techniques", "HARD"},
+            {"Finite Word Length Effects & Filter Quantization Noise", "HARD"},
+            {"DSP Architecture & Real-Time Processing Implementations", "MEDIUM"}
+        });
+
+        Subject digitalComm = getOrCreateSubject("ET601", "Digital Communication & Coding Theory", "Electronics & Telecommunication", sem6, 4);
+        seedSubjectWithUnits(digitalComm, new String[][]{
+            {"Pulse Code Modulation (PCM), DPCM & Delta Modulation", "MEDIUM"},
+            {"Digital Modulation Formats (BPSK, QPSK, 16-QAM)", "HARD"},
+            {"Optimum Receivers, Matched Filters & Bit Error Rate", "HARD"},
+            {"Information Entropy & Shannon's Channel Capacity", "MEDIUM"},
+            {"Error Control Coding (Linear Block, Cyclic & Convolutional)", "HARD"}
+        });
+
+        Subject vlsi = getOrCreateSubject("ET602", "VLSI Design & Hardware Description Languages", "Electronics & Telecommunication", sem6, 4);
+        seedSubjectWithUnits(vlsi, new String[][]{
+            {"CMOS Inverter DC Transfer & Dynamic Switching Metrics", "MEDIUM"},
+            {"Static & Dynamic CMOS Logic Circuit Design", "HARD"},
+            {"Verilog HDL Syntax, Behavioral & Structural Modeling", "MEDIUM"},
+            {"FPGA Architecture, Look-Up Tables & Logic Blocks", "HARD"},
+            {"Design for Testability (DFT), Scan Chains & BIST", "HARD"}
+        });
+
+        Subject wsn = getOrCreateSubject("ET701", "Wireless Sensor Networks & Mobile Communication", "Electronics & Telecommunication", sem7, 4);
+        seedSubjectWithUnits(wsn, new String[][]{
+            {"Cellular Architecture, Frequency Reuse & Handover Strategies", "MEDIUM"},
+            {"4G LTE Radio Access Network & OFDMA Fundamentals", "HARD"},
+            {"5G NR Architecture, Massive MIMO & Beamforming", "HARD"},
+            {"Sensor Network Routing (LEACH, Directed Diffusion)", "HARD"},
+            {"Mobile Network Security & SIM/AKA Protocols", "MEDIUM"}
+        });
+
+        Subject microwave = getOrCreateSubject("ET702", "Microwave & Radar Engineering", "Electronics & Telecommunication", sem7, 4);
+        seedSubjectWithUnits(microwave, new String[][]{
+            {"Microwave Waveguides & Cavity Resonators", "HARD"},
+            {"Microwave Passive Components (Couplers, Circulators)", "MEDIUM"},
+            {"Solid State Microwave Devices (Gunn, IMPATT)", "HARD"},
+            {"Radar Equation, Continuous Wave & Pulsed Radar", "MEDIUM"},
+            {"Moving Target Indicator (MTI) Radar & Phased Arrays", "HARD"}
+        });
+
+        Subject satelliteComm = getOrCreateSubject("ET801", "Satellite Communication & Navigation Systems", "Electronics & Telecommunication", sem8, 4);
+        seedSubjectWithUnits(satelliteComm, new String[][]{
+            {"Orbital Mechanics, Look Angles & Satellite Trajectories", "MEDIUM"},
+            {"Satellite Transponder Subsystems & Earth Station Design", "MEDIUM"},
+            {"Satellite Link Budget Calculation & G/T Ratio", "HARD"},
+            {"Multiple Access Schemes (FDMA, TDMA, CDMA)", "HARD"},
+            {"GNSS Navigation (GPS, GLONASS, NavIC Architecture)", "MEDIUM"}
+        });
+
+        Subject opticalFiber = getOrCreateSubject("ET802", "Optical Fiber Communication Networks", "Electronics & Telecommunication", sem8, 4);
+        seedSubjectWithUnits(opticalFiber, new String[][]{
+            {"Optical Fiber Waveguides, Ray Theory & Acceptance Angle", "EASY"},
+            {"Attenuation Mechanisms & Chromatic/Polarization Dispersion", "MEDIUM"},
+            {"Optical Sources (Laser Diodes, LEDs) & Photodetectors (PIN, APD)", "HARD"},
+            {"Wavelength Division Multiplexing (WDM) & Optical Amplifiers", "HARD"},
+            {"Optical Network Topologies, SONET/SDH & Passive Optical Networks", "HARD"}
+        });
+
+        // ==========================================
+        // 5. ROBOTICS AND AUTOMATION (ROBO)
+        // ==========================================
+        Subject roboIntro = getOrCreateSubject("RO101", "Introduction to Robotics & Automation", "Robotics and Automation", sem1, 3);
+        seedSubjectWithUnits(roboIntro, new String[][]{
+            {"History, Laws of Robotics & Anatomical Structures", "EASY"},
+            {"Coordinate Systems, Work Envelopes & Degrees of Freedom", "EASY"},
+            {"End Effectors, Mechanical Grippers & Tooling Interfaces", "MEDIUM"},
+            {"Robotic Actuators (DC Servos, Stepper Motors, BLDC)", "MEDIUM"},
+            {"Industrial Safety Standards & Collaborative Workspaces", "EASY"}
+        });
+
+        Subject hydraulics = getOrCreateSubject("RO201", "Pneumatic & Hydraulic Automation Systems", "Robotics and Automation", sem2, 4);
+        seedSubjectWithUnits(hydraulics, new String[][]{
+            {"Fluid Power Fundamentals & Hydraulic Fluid Dynamics", "EASY"},
+            {"Hydraulic Pumps, Pressure Valves & Cylinders", "MEDIUM"},
+            {"Pneumatic Circuit Components, Compressors & FRL Units", "MEDIUM"},
+            {"Electro-Pneumatic & Electro-Hydraulic Sequence Circuits", "HARD"},
+            {"Proportional & Servo Valve Motion Control", "HARD"}
+        });
+
+        Subject sensors = getOrCreateSubject("RO301", "Sensors, Actuators & Signal Conditioning", "Robotics and Automation", sem3, 4);
+        seedSubjectWithUnits(sensors, new String[][]{
+            {"Sensor Characteristics, Linearity, Hysteresis & Sensitivity", "EASY"},
+            {"Position & Velocity Sensors (Optical Encoders, Resolvers, IMU)", "MEDIUM"},
+            {"Force, Torque & Tactile Sensors for Robotic Manipulation", "HARD"},
+            {"Signal Conditioning Op-Amps, Filters & ADC Conversion", "MEDIUM"},
+            {"Industrial Communication Busses (CAN, RS-485, IO-Link)", "MEDIUM"}
+        });
+
+        Subject controlSys = getOrCreateSubject("RO401", "Control Systems for Robotic Automation", "Robotics and Automation", sem4, 4);
+        seedSubjectWithUnits(controlSys, new String[][]{
+            {"Mathematical Modeling of Physical Systems & Block Diagrams", "MEDIUM"},
+            {"Time-Domain Transient Response & Steady-State Errors", "MEDIUM"},
+            {"Stability Criteria (Routh-Hurwitz, Nyquist & Bode Plots)", "HARD"},
+            {"PID Controller Design & Ziegler-Nichols Tuning", "HARD"},
+            {"State-Space Modeling, Controllability & Observability", "HARD"}
+        });
+
+        Subject embeddedRobo = getOrCreateSubject("RO402", "Microcontrollers & Real-Time Embedded Systems", "Robotics and Automation", sem4, 4);
+        seedSubjectWithUnits(embeddedRobo, new String[][]{
+            {"Embedded Controller Cores & Real-Time Scheduling (RTOS)", "MEDIUM"},
+            {"Timer Channels, PWM Waveform Generation & Motor Drivers", "MEDIUM"},
+            {"Encoder Counter Interfacing & Closed-Loop Motion Firmware", "HARD"},
+            {"Serial Bus Communication (SPI, I2C, Modbus Protocol)", "MEDIUM"},
+            {"Embedded C Motion Firmware & Fault Monitoring", "HARD"}
+        });
+
+        Subject kinematics = getOrCreateSubject("RO501", "Robot Kinematics & Dynamics", "Robotics and Automation", sem5, 4);
+        seedSubjectWithUnits(kinematics, new String[][]{
+            {"Spatial Transformations & Homogeneous Coordinates", "MEDIUM"},
+            {"Denavit-Hartenberg (D-H) Parameter Modeling", "HARD"},
+            {"Forward and Inverse Kinematics Solutions", "HARD"},
+            {"Jacobian Matrices & Singularity Analysis", "HARD"},
+            {"Trajectory Generation & Motion Planning", "MEDIUM"}
+        });
+
+        Subject plcScada = getOrCreateSubject("RO502", "Industrial Automation & PLC/SCADA Systems", "Robotics and Automation", sem5, 4);
+        seedSubjectWithUnits(plcScada, new String[][]{
+            {"PLC Hardware Architecture, CPU & I/O Modules", "EASY"},
+            {"Ladder Logic Programming & Structured Text (IEC 61131-3)", "MEDIUM"},
+            {"SCADA Architecture, Real-Time Tag Management & Alarms", "MEDIUM"},
+            {"HMI Interface Development & Operator Controls", "MEDIUM"},
+            {"Industrial Networking, Ethernet/IP, Modbus TCP & OPC-UA", "HARD"}
+        });
+
+        Subject machineVision = getOrCreateSubject("RO601", "Machine Vision & Industrial Robotic Inspection", "Robotics and Automation", sem6, 4);
+        seedSubjectWithUnits(machineVision, new String[][]{
+            {"Machine Vision Lighting Techniques, Lenses & Sensor Optics", "MEDIUM"},
+            {"Camera Calibration, Intrinsic/Extrinsic Parameters & Rectification", "HARD"},
+            {"2D Feature Extraction, Blob Analysis & Dimensional Metrology", "MEDIUM"},
+            {"Visual Servoing (Position-Based & Image-Based Robot Guidance)", "HARD"},
+            {"3D Laser Triangulation & Structured Light Scanners", "HARD"}
+        });
+
+        Subject rpaIndustry = getOrCreateSubject("RO602", "Robotic Process Automation & Industry 4.0", "Robotics and Automation", sem6, 4);
+        seedSubjectWithUnits(rpaIndustry, new String[][]{
+            {"Cyber-Physical Systems & RAMI 4.0 Architecture", "EASY"},
+            {"Digital Twins for Workcell Simulation (RoboDK / Gazebo)", "MEDIUM"},
+            {"Robotic Assembly, Material Handling & Automated Part Feeding", "MEDIUM"},
+            {"Predictive Health Monitoring with Vibration & Thermal Sensors", "HARD"},
+            {"Fleet Management for Autonomous Mobile Robots (AMRs)", "HARD"}
+        });
+
         Subject autoRobots = getOrCreateSubject("RO701", "Autonomous Mobile Robotics & Computer Vision", "Robotics and Automation", sem7, 4);
+        seedSubjectWithUnits(autoRobots, new String[][]{
+            {"Differential Drive, Omnidirectional & Ackermann Kinematics", "MEDIUM"},
+            {"Sensor Fusion with Extended Kalman Filter (EKF)", "HARD"},
+            {"Simultaneous Localization and Mapping (2D/3D SLAM)", "HARD"},
+            {"Local Obstacle Avoidance & Dynamic Window Approach", "HARD"},
+            {"ROS 2 Architecture, Nodes, Topics & Navigation2 Stack", "HARD"}
+        });
 
-        // Syllabus Units for Key Subjects
-        // CS301 (DSA)
-        getOrCreateTopic(dsa, 1, "Arrays, Structures & Pointer Arithmetic", "MEDIUM");
-        getOrCreateTopic(dsa, 2, "Stacks, Queues & Circular Buffers", "MEDIUM");
-        getOrCreateTopic(dsa, 3, "Trees, Binary Search Trees & AVL Balancing", "HARD");
-        getOrCreateTopic(dsa, 4, "Graphs, BFS/DFS & Shortest Path Algorithms", "HARD");
-        getOrCreateTopic(dsa, 5, "Dynamic Programming & Greedy Strategies", "HARD");
+        Subject pathPlanning = getOrCreateSubject("RO702", "Path Planning & Motion Optimization", "Robotics and Automation", sem7, 4);
+        seedSubjectWithUnits(pathPlanning, new String[][]{
+            {"Configuration Space, C-Obstacles & Distance Metrics", "MEDIUM"},
+            {"Graph-Based Search Planners (Dijkstra, A*, Lifelong Planning)", "MEDIUM"},
+            {"Sampling-Based Planners (RRT, RRT-Connect, Informed RRT*)", "HARD"},
+            {"Trajectory Optimization & Spline Interpolation under Constraints", "HARD"},
+            {"Multi-Robot Path Finding & Deadlock Prevention", "HARD"}
+        });
 
-        // CS501 (OS)
-        getOrCreateTopic(os, 1, "Process Synchronization, Mutex & Semaphores", "MEDIUM");
-        getOrCreateTopic(os, 2, "CPU Scheduling & Banker's Deadlock Avoidance", "MEDIUM");
-        getOrCreateTopic(os, 3, "Virtual Memory, Paging & Page Replacement", "HARD");
-        getOrCreateTopic(os, 4, "File Systems & Disk I/O Architecture", "MEDIUM");
-        getOrCreateTopic(os, 5, "Device Management & System Security", "MEDIUM");
+        Subject cobotics = getOrCreateSubject("RO801", "Human-Robot Collaboration & Cobotics", "Robotics and Automation", sem8, 4);
+        seedSubjectWithUnits(cobotics, new String[][]{
+            {"Collaborative Safety Standards (ISO 10218, ISO/TS 15066)", "EASY"},
+            {"Power & Force Limiting Joint Sensors & Compliance Control", "HARD"},
+            {"Lead-Through Programming & Kinesthetic Teaching Modes", "MEDIUM"},
+            {"Speed and Separation Monitoring with Safety LiDARs", "HARD"},
+            {"Industrial Cobot Workstation Design & Ergonomics", "MEDIUM"}
+        });
 
-        // CS502 (DevOps)
-        getOrCreateTopic(devops, 1, "Docker Containerization & Multi-Stage Builds", "MEDIUM");
-        getOrCreateTopic(devops, 2, "CI/CD Automation Pipelines with GitHub Actions", "MEDIUM");
-        getOrCreateTopic(devops, 3, "Kubernetes Architecture, Pods & Deployments", "HARD");
-        getOrCreateTopic(devops, 4, "Infrastructure as Code with Terraform", "HARD");
-        getOrCreateTopic(devops, 5, "Cloud Monitoring with Prometheus & Grafana", "MEDIUM");
+        Subject bioRobo = getOrCreateSubject("RO802", "Bio-Inspired Robotics & Swarm Intelligence", "Robotics and Automation", sem8, 4);
+        seedSubjectWithUnits(bioRobo, new String[][]{
+            {"Legged Locomotion, Central Pattern Generators & Gait Analysis", "HARD"},
+            {"Soft Robotics, Pneumatic Artificial Muscles & Elastic Actuators", "HARD"},
+            {"Swarm Robotics Collective Behaviors & Flocking Algorithms", "MEDIUM"},
+            {"Bio-Inspired Sensors (Whisker Sensors, Compound Eyes)", "MEDIUM"},
+            {"Aerial Micro-Robots, Flapping-Wing Drone Mechanics", "HARD"}
+        });
+    }
 
-        // IT302 (DBMS)
-        getOrCreateTopic(dbms, 1, "Relational Data Model & ER Diagrams", "EASY");
-        getOrCreateTopic(dbms, 2, "Complex SQL Queries, Subqueries & Joins", "MEDIUM");
-        getOrCreateTopic(dbms, 3, "Relational Normalization (1NF, 2NF, 3NF, BCNF)", "HARD");
-        getOrCreateTopic(dbms, 4, "Transaction ACID Properties & Concurrency Control", "HARD");
-        getOrCreateTopic(dbms, 5, "B-Trees & Hash Indexing Internals", "HARD");
-
-        // AI501 (Machine Learning)
-        getOrCreateTopic(ml, 1, "Supervised Learning, Linear & Logistic Regression", "MEDIUM");
-        getOrCreateTopic(ml, 2, "Decision Trees, Random Forests & Ensemble Methods", "MEDIUM");
-        getOrCreateTopic(ml, 3, "Support Vector Machines & Kernel Methods", "HARD");
-        getOrCreateTopic(ml, 4, "Unsupervised Clustering & PCA Dimensionality Reduction", "MEDIUM");
-        getOrCreateTopic(ml, 5, "Model Evaluation Metrics, Cross-Validation & Overfitting", "HARD");
-
-        // CS101 (Python)
-        getOrCreateTopic(pps, 1, "Python Syntax, Data Types & Control Structures", "EASY");
-        getOrCreateTopic(pps, 2, "Functions, Recursion & Modular Programming", "MEDIUM");
-        getOrCreateTopic(pps, 3, "Object-Oriented Programming & File I/O", "MEDIUM");
-
-        // MA101 (Engineering Mathematics I)
-        getOrCreateTopic(math1, 1, "Differential Calculus & Partial Derivatives", "MEDIUM");
-        getOrCreateTopic(math1, 2, "Matrices, Linear Systems & Eigenvalues", "HARD");
-        getOrCreateTopic(math1, 3, "Multiple Integrals & Vector Calculus", "HARD");
-
-        // CS302 (COA)
-        getOrCreateTopic(coa, 1, "Processor Architecture, ALU & Instruction Sets", "MEDIUM");
-        getOrCreateTopic(coa, 2, "Pipelining Hazards & Micro-Architecture", "HARD");
-        getOrCreateTopic(coa, 3, "Memory Hierarchy, Cache Mapping & Virtual Memory", "HARD");
-
-        // CS701 (Distributed Systems)
-        getOrCreateTopic(distSys, 1, "Distributed Systems Architecture & RPC", "MEDIUM");
-        getOrCreateTopic(distSys, 2, "Consensus Algorithms & Fault Tolerance", "HARD");
-        getOrCreateTopic(distSys, 3, "MapReduce, Distributed Storage & Cloud Computing", "HARD");
-
-        // RO501 (Robotics Kinematics)
-        getOrCreateTopic(kinematics, 1, "Spatial Transformations & Homogeneous Coordinates", "MEDIUM");
-        getOrCreateTopic(kinematics, 2, "Denavit-Hartenberg (D-H) Parameter Modeling", "HARD");
-        getOrCreateTopic(kinematics, 3, "Forward and Inverse Kinematics Solutions", "HARD");
-        getOrCreateTopic(kinematics, 4, "Jacobian Matrices & Singularity Analysis", "HARD");
-        getOrCreateTopic(kinematics, 5, "Trajectory Generation & Motion Planning", "MEDIUM");
+    private void seedSubjectWithUnits(Subject subject, String[][] units) {
+        for (int i = 0; i < units.length; i++) {
+            int unitNum = i + 1;
+            String title = units[i][0];
+            String diff = units[i].length > 1 ? units[i][1] : "MEDIUM";
+            getOrCreateTopic(subject, unitNum, title, diff);
+        }
     }
 
     private void seedAdmin(Role adminRole) {
@@ -300,6 +889,49 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
 
         seedFaculty("prof.joshi", "dr.joshi@jit.edu.in", "Dr. Vivek", "Joshi", "Robotics and Automation", "JIT-FAC-009", "Associate Professor & Robotics Lab Lead", facultyRole);
         seedFaculty("prof.chavan", "prof.chavan@jit.edu.in", "Prof. Priya", "Chavan", "Robotics and Automation", "JIT-FAC-010", "Assistant Professor & Automation Lead", facultyRole);
+    }
+
+    private void seedDepartmentAdmin(Role deptAdminRole) {
+        Department compDept = departmentRepository.findByCode("COMP").orElse(null);
+        if (compDept == null) return;
+
+        User deptAdminUser = userRepository.findByUsername("deptadmin_comp")
+                .orElseGet(() -> userRepository.save(User.builder()
+                        .username("deptadmin_comp")
+                        .email("deptadmin.comp@jit.edu.in")
+                        .passwordHash(passwordEncoder.encode("password123"))
+                        .firstName("Dr. Ramesh")
+                        .lastName("Kulkarni")
+                        .phoneNumber("+91 9800000042")
+                        .isActive(true)
+                        .roles(Set.of(deptAdminRole))
+                        .build()));
+
+        if (!departmentAdminAssignmentRepository.existsByUserIdAndDepartmentIdAndStatus(deptAdminUser.getId(), compDept.getId(), "ACTIVE")) {
+            departmentAdminAssignmentRepository.save(DepartmentAdminAssignment.builder()
+                    .user(deptAdminUser)
+                    .department(compDept)
+                    .status("ACTIVE")
+                    .build());
+            log.info("Seeded Department Admin: deptadmin_comp / password123 for Computer Engineering");
+        }
+    }
+
+    private void seedHodAppointments() {
+        Department compDept = departmentRepository.findByCode("COMP").orElse(null);
+        FacultyProfile faculty = facultyProfileRepository.findByEmployeeCode("JIT-FAC-001").orElse(null);
+        if (compDept != null && faculty != null) {
+            if (hodAppointmentRepository.findByDepartmentIdAndStatus(compDept.getId(), "ACTIVE").isEmpty()) {
+                hodAppointmentRepository.save(HodAppointment.builder()
+                        .department(compDept)
+                        .faculty(faculty)
+                        .startDate(LocalDate.of(2024, 7, 1))
+                        .status("ACTIVE")
+                        .remarks("Appointed as Head of Computer Engineering for 2024-2027 tenure")
+                        .build());
+                log.info("Appointed Dr. Ramesh Kulkarni as HOD of Computer Engineering");
+            }
+        }
     }
 
     private void seedStudents(Role studentRole) {
@@ -607,7 +1239,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     }
 
     private Subject getOrCreateSubject(String code, String name, String dept, Semester sem, int credits) {
-        return subjectRepository.findByCode(code)
+        Subject subject = subjectRepository.findByCode(code)
                 .orElseGet(() -> subjectRepository.save(Subject.builder()
                         .code(code)
                         .name(name)
@@ -616,6 +1248,104 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                         .credits(credits)
                         .isActive(true)
                         .build()));
+        ensurePublishedAssessmentScheme(subject);
+        return subject;
+    }
+
+    private void ensurePublishedAssessmentScheme(Subject subject) {
+        if (assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED").isPresent()) {
+            return;
+        }
+
+        AssessmentScheme scheme = assessmentSchemeRepository.save(AssessmentScheme.builder()
+                .subject(subject)
+                .schemeName("Autonomous Academic Assessment Scheme 2024-25")
+                .academicYear("AY 2025-2026")
+                .calculationMethod("RAW_SUM")
+                .totalMaxMarks(java.math.BigDecimal.valueOf(100.00))
+                .overallPassingPercentage(java.math.BigDecimal.valueOf(40.00))
+                .remediationThresholdPercentage(java.math.BigDecimal.valueOf(50.00))
+                .status("PUBLISHED")
+                .publishedAt(java.time.LocalDateTime.now())
+                .build());
+
+        assessmentComponentRepository.save(AssessmentComponent.builder()
+                .scheme(scheme)
+                .componentCode("UNIT_TEST_1")
+                .displayName("Unit Test 1 (UT-1)")
+                .category("THEORY_INTERNAL")
+                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
+                .weightagePercent(java.math.BigDecimal.valueOf(15.00))
+                .passingMarks(java.math.BigDecimal.valueOf(10.00))
+                .sequenceOrder(1)
+                .isMandatory(true)
+                .isActive(true)
+                .build());
+
+        assessmentComponentRepository.save(AssessmentComponent.builder()
+                .scheme(scheme)
+                .componentCode("IN_SEM")
+                .displayName("In-Semester Examination (In-Sem)")
+                .category("THEORY_INTERNAL")
+                .maxRawMarks(java.math.BigDecimal.valueOf(30.00))
+                .weightagePercent(java.math.BigDecimal.valueOf(30.00))
+                .passingMarks(java.math.BigDecimal.valueOf(12.00))
+                .sequenceOrder(2)
+                .isMandatory(true)
+                .isActive(true)
+                .build());
+
+        assessmentComponentRepository.save(AssessmentComponent.builder()
+                .scheme(scheme)
+                .componentCode("UNIT_TEST_2")
+                .displayName("Unit Test 2 (UT-2)")
+                .category("THEORY_INTERNAL")
+                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
+                .weightagePercent(java.math.BigDecimal.valueOf(15.00))
+                .passingMarks(java.math.BigDecimal.valueOf(10.00))
+                .sequenceOrder(3)
+                .isMandatory(true)
+                .isActive(true)
+                .build());
+
+        assessmentComponentRepository.save(AssessmentComponent.builder()
+                .scheme(scheme)
+                .componentCode("PRACTICAL")
+                .displayName("Practical Lab Examination")
+                .category("PRACTICAL_VIVA")
+                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
+                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
+                .passingMarks(java.math.BigDecimal.valueOf(10.00))
+                .sequenceOrder(4)
+                .isMandatory(true)
+                .isActive(true)
+                .build());
+
+        assessmentComponentRepository.save(AssessmentComponent.builder()
+                .scheme(scheme)
+                .componentCode("ORAL_VIVA")
+                .displayName("Oral / Viva Voce Examination")
+                .category("PRACTICAL_VIVA")
+                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
+                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
+                .passingMarks(java.math.BigDecimal.valueOf(10.00))
+                .sequenceOrder(5)
+                .isMandatory(true)
+                .isActive(true)
+                .build());
+
+        assessmentComponentRepository.save(AssessmentComponent.builder()
+                .scheme(scheme)
+                .componentCode("TERM_WORK")
+                .displayName("Term Work (TW)")
+                .category("TERM_WORK")
+                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
+                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
+                .passingMarks(java.math.BigDecimal.valueOf(10.00))
+                .sequenceOrder(6)
+                .isMandatory(true)
+                .isActive(true)
+                .build());
     }
 
     private SyllabusTopic getOrCreateTopic(Subject subject, int unit, String title, String diff) {

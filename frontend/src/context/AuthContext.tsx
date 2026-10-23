@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-export type UserRole = 'STUDENT' | 'FACULTY' | 'ADMIN';
+export type UserRole = 'STUDENT' | 'FACULTY' | 'ADMIN' | 'DEPT_ADMIN';
 
 export interface AuthUser {
   id: string;
@@ -51,6 +51,18 @@ export const DEMO_ADMIN: AuthUser = {
   titleOrYear: 'Super Administrator',
   rollOrEmpId: 'ADM-0001',
   avatarBg: '#A51E17'
+};
+
+export const DEMO_DEPT_ADMIN: AuthUser = {
+  id: 'usr_deptadm_0001',
+  name: 'Dr. Ramesh Kulkarni',
+  initials: 'RK',
+  email: 'deptadmin.comp@jit.edu.in',
+  role: 'DEPT_ADMIN',
+  department: 'Computer Engineering',
+  titleOrYear: 'Department Administrator',
+  rollOrEmpId: 'DA-COMP-01',
+  avatarBg: '#8B1812'
 };
 
 export interface RegisterStudentData {
@@ -155,6 +167,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (data.roles && Array.isArray(data.roles)) {
         if (data.roles.includes('ROLE_ADMIN')) {
           role = 'ADMIN';
+        } else if (data.roles.includes('ROLE_DEPT_ADMIN')) {
+          role = 'DEPT_ADMIN';
         } else if (data.roles.includes('ROLE_FACULTY')) {
           role = 'FACULTY';
         }
@@ -167,9 +181,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         email: data.email,
         role: role,
         department: data.department || (role === 'ADMIN' ? 'Office of Academic Affairs' : 'Computer Science & Engineering'),
-        titleOrYear: data.currentYearCode ? `${data.currentYearCode} (2025 - 26)` : (role === 'FACULTY' ? 'Associate Professor' : 'Super Administrator'),
-        rollOrEmpId: data.rollNumber || (role === 'FACULTY' ? 'JIT-FAC-042' : 'ADM-0001'),
-        avatarBg: role === 'STUDENT' ? '#353738' : role === 'FACULTY' ? '#285B36' : '#A51E17',
+        titleOrYear: data.currentYearCode ? `${data.currentYearCode} (2025 - 26)` : (role === 'DEPT_ADMIN' ? 'Department Administrator' : role === 'FACULTY' ? 'Associate Professor' : 'Super Administrator'),
+        rollOrEmpId: data.rollNumber || (role === 'DEPT_ADMIN' ? 'DA-0001' : role === 'FACULTY' ? 'JIT-FAC-042' : 'ADM-0001'),
+        avatarBg: role === 'STUDENT' ? '#353738' : role === 'FACULTY' ? '#285B36' : role === 'DEPT_ADMIN' ? '#8B1812' : '#A51E17',
         token: jwtToken,
         studentProfileId: data.studentProfileId
       };
@@ -287,6 +301,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     let base = DEMO_STUDENT;
     if (role === 'FACULTY') base = DEMO_FACULTY;
     if (role === 'ADMIN') base = DEMO_ADMIN;
+    if (role === 'DEPT_ADMIN') base = DEMO_DEPT_ADMIN;
 
     const loggedInUser: AuthUser = {
       ...base,
@@ -308,6 +323,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (role === 'STUDENT') setUser(DEMO_STUDENT);
     else if (role === 'FACULTY') setUser(DEMO_FACULTY);
     else if (role === 'ADMIN') setUser(DEMO_ADMIN);
+    else if (role === 'DEPT_ADMIN') setUser(DEMO_DEPT_ADMIN);
   };
 
   const getAuthHeaders = (): Record<string, string> => {

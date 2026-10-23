@@ -30,9 +30,24 @@ public class SyllabusTopic {
     @JoinColumn(name = "prerequisite_topic_id")
     private SyllabusTopic prerequisiteTopic; // Connects SE Pointers to TE Memory!
 
-    @Column(name = "difficulty_level", nullable = false, length = 20)
+    @Column(name = "difficulty_level", length = 20)
     @Builder.Default
     private String difficultyLevel = "MEDIUM"; // 'BASIC', 'MEDIUM', 'ADVANCED'
+
+    @Column(columnDefinition = "TEXT")
+    private String description; // Learning outcomes and topics breakdown
+
+    @Column(name = "planned_hours")
+    @Builder.Default
+    private Integer plannedHours = 8;
+
+    @Column(name = "version_tag", length = 30)
+    @Builder.Default
+    private String versionTag = "v1";
+
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
 
     public String getTopicName() {
         return this.title;

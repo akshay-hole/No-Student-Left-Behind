@@ -37,6 +37,8 @@ public class AuthServiceImpl implements AuthService {
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final StudentProfileRepository studentProfileRepository;
+    private final com.no_student_left_behind.backend.repository.FacultyProfileRepository facultyProfileRepository;
+    private final com.no_student_left_behind.backend.repository.DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
 
@@ -59,6 +61,20 @@ public class AuthServiceImpl implements AuthService {
 
         Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(userDetails.getId());
 
+        String department = studentOpt.map(StudentProfile::getBranch).orElse(null);
+        if (department == null) {
+            department = facultyProfileRepository.findByUserId(userDetails.getId())
+                    .map(com.no_student_left_behind.backend.entity.FacultyProfile::getDepartment)
+                    .orElse(null);
+        }
+        if (department == null) {
+            department = departmentAdminAssignmentRepository.findByUserIdAndStatus(userDetails.getId(), "ACTIVE")
+                    .stream()
+                    .findFirst()
+                    .map(a -> a.getDepartment().getName())
+                    .orElse(null);
+        }
+
         return AuthResponse.builder()
                 .token(jwt)
                 .type("Bearer")
@@ -69,7 +85,7 @@ public class AuthServiceImpl implements AuthService {
                 .roles(roles)
                 .studentProfileId(studentOpt.map(StudentProfile::getId).orElse(null))
                 .rollNumber(studentOpt.map(StudentProfile::getRollNumber).orElse(null))
-                .department(studentOpt.map(StudentProfile::getBranch).orElse(null))
+                .department(department)
                 .currentYearCode(studentOpt.map(StudentProfile::getCurrentYearCode).orElse(null))
                 .build();
     }

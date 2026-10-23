@@ -56,6 +56,24 @@ public class ExamAssessmentScore {
     @Builder.Default
     private String academicYear = "AY 2025-2026";
 
+    @Column(name = "is_absent")
+    @Builder.Default
+    private Boolean isAbsent = false;
+
+    @Column(name = "is_exempt")
+    @Builder.Default
+    private Boolean isExempt = false;
+
+    @Column(name = "status", length = 20)
+    @Builder.Default
+    private String status = "SUBMITTED"; // 'SUBMITTED', 'ABSENT', 'EXEMPT', 'PENDING'
+
+    @Column(name = "normalized_score")
+    private Double normalizedScore;
+
+    @Column(name = "weighted_score")
+    private Double weightedScore;
+
     @Column(length = 255)
     private String remarks;
 

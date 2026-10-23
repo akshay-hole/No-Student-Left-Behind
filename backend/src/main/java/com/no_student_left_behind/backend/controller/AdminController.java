@@ -6,6 +6,7 @@ import com.no_student_left_behind.backend.service.DepartmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -36,38 +37,94 @@ public class AdminController {
     }
 
     @PostMapping("/departments")
+    @org.springframework.security.access.prepost.PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DepartmentResponse> createDepartment(@Valid @RequestBody CreateDepartmentRequest request) {
         return ResponseEntity.ok(departmentService.createDepartment(request));
     }
 
     @GetMapping("/dashboard")
-    public ResponseEntity<AdminDashboardDto> getAdminDashboard() {
-        return ResponseEntity.ok(adminService.getDashboardStats());
+    public ResponseEntity<AdminDashboardDto> getAdminDashboard(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : null;
+        return ResponseEntity.ok(adminService.getDashboardStats(username));
     }
 
     @GetMapping("/users")
-    public ResponseEntity<List<AdminUserResponse>> getAllUsers() {
-        return ResponseEntity.ok(adminService.getAllUsers());
+    public ResponseEntity<List<AdminUserResponse>> getAllUsers(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : null;
+        return ResponseEntity.ok(adminService.getAllUsers(username));
     }
 
     @PostMapping("/users/faculty")
-    public ResponseEntity<AdminUserResponse> createFacultyEmployee(@Valid @RequestBody CreateFacultyRequest request) {
-        return ResponseEntity.ok(adminService.createFacultyEmployee(request));
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<AdminUserResponse> createFacultyEmployee(
+            @Valid @RequestBody CreateFacultyRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "admin";
+        return ResponseEntity.ok(adminService.createFacultyEmployee(request, username));
     }
 
     @PostMapping("/users/student")
-    public ResponseEntity<AdminUserResponse> createStudentUser(@Valid @RequestBody RegisterRequest request) {
-        return ResponseEntity.ok(adminService.createStudentUser(request));
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<AdminUserResponse> createStudentUser(
+            @Valid @RequestBody RegisterRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "admin";
+        return ResponseEntity.ok(adminService.createStudentUser(request, username));
+    }
+
+    @GetMapping("/users/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<AdminUserResponse> getUserById(
+            @PathVariable Long id,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "admin";
+        return ResponseEntity.ok(adminService.getUserById(id, username));
+    }
+
+    @PutMapping("/users/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<AdminUserResponse> updateUser(
+            @PathVariable Long id,
+            @Valid @RequestBody com.no_student_left_behind.backend.dto.UpdateUserRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "admin";
+        return ResponseEntity.ok(adminService.updateUser(id, request, username));
     }
 
     @PatchMapping("/users/{id}/status")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
     public ResponseEntity<Map<String, Object>> updateUserStatus(
             @PathVariable Long id,
-            @RequestBody Map<String, Object> body
+            @RequestBody Map<String, Object> body,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
     ) {
         boolean isActive = Boolean.parseBoolean(String.valueOf(body.getOrDefault("isActive", false)));
         String reason = String.valueOf(body.getOrDefault("reason", "Administrative action"));
-        adminService.updateUserStatus(id, isActive, reason);
+        String username = userDetails != null ? userDetails.getUsername() : "admin";
+        adminService.updateUserStatus(id, isActive, reason, username);
         return ResponseEntity.ok(Map.of("success", true, "userId", id, "isActive", isActive));
     }
+
+    @GetMapping("/department-admins")
+    public ResponseEntity<List<DepartmentAdminAssignmentResponse>> getAllDepartmentAdmins() {
+        return ResponseEntity.ok(departmentService.getAllDepartmentAdmins());
+    }
+
+    @PostMapping("/department-admins")
+    public ResponseEntity<DepartmentAdminAssignmentResponse> assignDepartmentAdmin(
+            @Valid @RequestBody DepartmentAdminAssignmentRequest request,
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String grantedBy = userDetails != null ? userDetails.getUsername() : "admin";
+        return ResponseEntity.ok(departmentService.assignDepartmentAdmin(request, grantedBy));
+    }
 }
+
