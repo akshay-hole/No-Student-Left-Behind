@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend.repository;
 
 import com.no_student_left_behind.backend.entity.SyllabusTopic;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -10,4 +11,7 @@ import java.util.List;
 public interface SyllabusTopicRepository extends JpaRepository<SyllabusTopic, Long> {
     List<SyllabusTopic> findBySubjectId(Long subjectId);
     List<SyllabusTopic> findByPrerequisiteTopicId(Long prerequisiteTopicId);
+
+    @Query("SELECT t FROM SyllabusTopic t LEFT JOIN FETCH t.subject")
+    List<SyllabusTopic> findAllWithSubject();
 }

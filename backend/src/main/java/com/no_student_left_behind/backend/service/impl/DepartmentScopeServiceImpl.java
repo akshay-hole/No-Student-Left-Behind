@@ -12,6 +12,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 
+import org.springframework.transaction.annotation.Transactional;
+
 import java.util.List;
 import java.util.Optional;
 import java.util.stream.Collectors;
@@ -19,6 +21,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 @Slf4j
+@Transactional(readOnly = true)
 public class DepartmentScopeServiceImpl implements DepartmentScopeService {
 
     private final UserRepository userRepository;
@@ -28,7 +31,7 @@ public class DepartmentScopeServiceImpl implements DepartmentScopeService {
     @Override
     public boolean isUserAuthorizedForDepartment(String username, Long departmentId) {
         if (username == null) return false;
-        Optional<User> userOpt = userRepository.findByUsername(username);
+        Optional<User> userOpt = userRepository.findByUsernameWithRoles(username);
         if (userOpt.isEmpty()) return false;
         User user = userOpt.get();
 
@@ -123,7 +126,7 @@ public class DepartmentScopeServiceImpl implements DepartmentScopeService {
     @Override
     public List<String> getUserAuthorizedDepartmentNames(String username) {
         if (username == null) return List.of();
-        Optional<User> userOpt = userRepository.findByUsername(username);
+        Optional<User> userOpt = userRepository.findByUsernameWithRoles(username);
         if (userOpt.isEmpty()) return List.of();
         User user = userOpt.get();
 

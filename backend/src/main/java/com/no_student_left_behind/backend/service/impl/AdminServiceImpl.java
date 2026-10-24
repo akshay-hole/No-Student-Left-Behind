@@ -46,20 +46,26 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional(readOnly = true)
     public AdminDashboardDto getDashboardStats(String username) {
+        log.info("getDashboardStats start: username={}", username);
         if (username != null) {
-            Optional<User> actingUser = userRepository.findByUsername(username);
+            Optional<User> actingUser = userRepository.findByUsernameWithRoles(username);
+            log.info("actingUser fetched: present={}", actingUser.isPresent());
             boolean isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
                     .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
+            log.info("isSuperAdmin={}", isSuperAdmin);
 
             if (!isSuperAdmin) {
                 List<String> authDepts = departmentScopeService.getUserAuthorizedDepartmentNames(username);
+                log.info("authDepts={}", authDepts);
                 if (!authDepts.isEmpty()) {
-                    List<StudentProfile> deptStudents = studentProfileRepository.findAll().stream()
+                    List<StudentProfile> deptStudents = studentProfileRepository.findAllWithUser().stream()
                             .filter(s -> isDepartmentMatch(s.getBranch(), authDepts))
                             .collect(Collectors.toList());
-                    List<FacultyProfile> deptFaculty = facultyProfileRepository.findAll().stream()
+                    log.info("deptStudents count={}", deptStudents.size());
+                    List<FacultyProfile> deptFaculty = facultyProfileRepository.findAllWithUser().stream()
                             .filter(f -> isDepartmentMatch(f.getDepartment(), authDepts))
                             .collect(Collectors.toList());
+                    log.info("deptFaculty count={}", deptFaculty.size());
 
                     long totalStudents = deptStudents.size();
                     long activeFaculty = deptFaculty.size();
@@ -68,9 +74,8 @@ public class AdminServiceImpl implements AdminService {
                     deptStudents.forEach(s -> { if (s.getUser() != null) userIds.add(s.getUser().getId()); });
                     deptFaculty.forEach(f -> { if (f.getUser() != null) userIds.add(f.getUser().getId()); });
 
-                    long deactivatedCount = userRepository.findAllById(userIds).stream()
-                            .filter(u -> !Boolean.TRUE.equals(u.getIsActive()))
-                            .count();
+                    long deactivatedCount = userIds.isEmpty() ? 0 : userRepository.countByIdInAndIsActiveFalse(userIds);
+                    log.info("deactivatedCount={}", deactivatedCount);
 
                     return AdminDashboardDto.builder()
                             .totalStudents(totalStudents)
@@ -83,10 +88,12 @@ public class AdminServiceImpl implements AdminService {
             }
         }
 
+        log.info("Fallback global counts start");
         long totalUsers = userRepository.count();
         long totalStudents = studentProfileRepository.count();
         long activeFaculty = facultyProfileRepository.count();
-        long deactivatedCount = userRepository.findAll().stream().filter(u -> !Boolean.TRUE.equals(u.getIsActive())).count();
+        long deactivatedCount = userRepository.countByIsActiveFalse();
+        log.info("Fallback counts done: users={}, students={}, faculty={}, deactivated={}", totalUsers, totalStudents, activeFaculty, deactivatedCount);
 
         return AdminDashboardDto.builder()
                 .totalStudents(totalStudents)
@@ -106,8 +113,16 @@ public class AdminServiceImpl implements AdminService {
     @Override
     @Transactional(readOnly = true)
     public List<AdminUserResponse> getAllUsers(String username) {
-        List<User> users = userRepository.findAll();
+        List<User> users = userRepository.findAllWithRoles();
         List<AdminUserResponse> result = new ArrayList<>();
+
+        Map<Long, FacultyProfile> facultyByUserId = facultyProfileRepository.findAllWithUser().stream()
+                .filter(f -> f.getUser() != null)
+                .collect(Collectors.toMap(f -> f.getUser().getId(), f -> f, (a, b) -> a));
+
+        Map<Long, StudentProfile> studentByUserId = studentProfileRepository.findAllWithUser().stream()
+                .filter(s -> s.getUser() != null)
+                .collect(Collectors.toMap(s -> s.getUser().getId(), s -> s, (a, b) -> a));
 
         List<String> authorizedDeptNames = (username != null) 
                 ? departmentScopeService.getUserAuthorizedDepartmentNames(username) 
@@ -115,7 +130,7 @@ public class AdminServiceImpl implements AdminService {
 
         boolean isSuperAdmin = true;
         if (username != null) {
-            Optional<User> actingUser = userRepository.findByUsername(username);
+            Optional<User> actingUser = userRepository.findByUsernameWithRoles(username);
             isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
                     .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(true);
         }
@@ -137,9 +152,8 @@ public class AdminServiceImpl implements AdminService {
                 identifier = "ADM-" + String.format("%04d", user.getId());
             } else if (isFaculty) {
                 roleName = "Faculty";
-                Optional<FacultyProfile> facOpt = facultyProfileRepository.findByUserId(user.getId());
-                if (facOpt.isPresent()) {
-                    FacultyProfile fac = facOpt.get();
+                FacultyProfile fac = facultyByUserId.get(user.getId());
+                if (fac != null) {
                     department = fac.getDepartment();
                     identifier = fac.getEmployeeCode();
                     designation = fac.getDesignation();
@@ -148,9 +162,8 @@ public class AdminServiceImpl implements AdminService {
                 }
             } else {
                 roleName = "Student";
-                Optional<StudentProfile> stuOpt = studentProfileRepository.findByUserId(user.getId());
-                if (stuOpt.isPresent()) {
-                    StudentProfile stu = stuOpt.get();
+                StudentProfile stu = studentByUserId.get(user.getId());
+                if (stu != null) {
                     department = stu.getBranch();
                     identifier = stu.getRollNumber();
                     currentSemester = stu.getCurrentSemester();

@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend.repository;
 
 import com.no_student_left_behind.backend.entity.StudentProfile;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -17,4 +18,7 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
     List<StudentProfile> findByCurrentSemester(Integer currentSemester);
     List<StudentProfile> findByBranchAndCurrentSemester(String branch, Integer currentSemester);
     List<StudentProfile> findByBranchAndCurrentYearCode(String branch, String currentYearCode);
+
+    @Query("SELECT s FROM StudentProfile s JOIN FETCH s.user")
+    List<StudentProfile> findAllWithUser();
 }

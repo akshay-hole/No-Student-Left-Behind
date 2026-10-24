@@ -19,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 @Service
@@ -34,8 +35,11 @@ public class SubjectServiceImpl implements SubjectService {
     @Override
     @Transactional(readOnly = true)
     public List<SubjectResponseDto> getAllSubjects() {
-        return subjectRepository.findAll().stream()
-                .map(this::mapToDto)
+        Map<Long, List<SyllabusTopic>> topicsBySubjectId = syllabusTopicRepository.findAllWithSubject().stream()
+                .filter(t -> t.getSubject() != null)
+                .collect(Collectors.groupingBy(t -> t.getSubject().getId()));
+        return subjectRepository.findAllWithSemesterAndYear().stream()
+                .map(s -> mapToDto(s, topicsBySubjectId.getOrDefault(s.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
@@ -43,9 +47,11 @@ public class SubjectServiceImpl implements SubjectService {
     @Transactional(readOnly = true)
     public List<SubjectResponseDto> getSubjectsBySemester(Integer semesterNumber) {
         if (semesterNumber == null) return getAllSubjects();
-        return subjectRepository.findAll().stream()
-                .filter(s -> s.getSemester() != null && s.getSemester().getSemesterNumber().equals(semesterNumber))
-                .map(this::mapToDto)
+        Map<Long, List<SyllabusTopic>> topicsBySubjectId = syllabusTopicRepository.findAllWithSubject().stream()
+                .filter(t -> t.getSubject() != null)
+                .collect(Collectors.groupingBy(t -> t.getSubject().getId()));
+        return subjectRepository.findBySemesterNumberWithSemesterAndYear(semesterNumber).stream()
+                .map(s -> mapToDto(s, topicsBySubjectId.getOrDefault(s.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
@@ -53,8 +59,11 @@ public class SubjectServiceImpl implements SubjectService {
     @Transactional(readOnly = true)
     public List<SubjectResponseDto> getSubjectsByDepartment(String department) {
         if (department == null || department.isBlank()) return getAllSubjects();
-        return subjectRepository.findByDepartment(department).stream()
-                .map(this::mapToDto)
+        Map<Long, List<SyllabusTopic>> topicsBySubjectId = syllabusTopicRepository.findAllWithSubject().stream()
+                .filter(t -> t.getSubject() != null)
+                .collect(Collectors.groupingBy(t -> t.getSubject().getId()));
+        return subjectRepository.findByDepartmentWithSemesterAndYear(department).stream()
+                .map(s -> mapToDto(s, topicsBySubjectId.getOrDefault(s.getId(), Collections.emptyList())))
                 .collect(Collectors.toList());
     }
 
@@ -208,7 +217,11 @@ public class SubjectServiceImpl implements SubjectService {
     }
 
     private SubjectResponseDto mapToDto(Subject s) {
-        List<SyllabusTopicDto> topics = syllabusTopicRepository.findBySubjectId(s.getId()).stream()
+        return mapToDto(s, syllabusTopicRepository.findBySubjectId(s.getId()));
+    }
+
+    private SubjectResponseDto mapToDto(Subject s, List<SyllabusTopic> topicEntities) {
+        List<SyllabusTopicDto> topics = topicEntities.stream()
                 .map(t -> SyllabusTopicDto.builder()
                         .id(t.getId())
                         .unitNumber(t.getUnitNumber())

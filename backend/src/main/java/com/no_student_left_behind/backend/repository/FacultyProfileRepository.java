@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend.repository;
 
 import com.no_student_left_behind.backend.entity.FacultyProfile;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
 import org.springframework.stereotype.Repository;
 
 import java.util.Optional;
@@ -13,4 +14,7 @@ public interface FacultyProfileRepository extends JpaRepository<FacultyProfile, 
     Optional<FacultyProfile> findByUserUsername(String username);
     Optional<FacultyProfile> findByEmployeeCode(String employeeCode);
     List<FacultyProfile> findByDepartment(String department);
+
+    @Query("SELECT f FROM FacultyProfile f JOIN FETCH f.user")
+    List<FacultyProfile> findAllWithUser();
 }

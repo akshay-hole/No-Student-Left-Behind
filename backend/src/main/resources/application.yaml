@@ -12,9 +12,11 @@ spring:
     driver-class-name: org.postgresql.Driver
     hikari:
       connection-timeout: 30000 # 30s connection timeout for Neon serverless resume
-      maximum-pool-size: ${DB_POOL_SIZE:5} # Memory-efficient pool size for 512MB RAM free containers
-      minimum-idle: 1
-      max-lifetime: 1800000
+      maximum-pool-size: ${DB_POOL_SIZE:10} # Sufficient connections for concurrent UI requests
+      minimum-idle: 2
+      idle-timeout: 300000 # 5 min
+      max-lifetime: 600000 # 10 min (aligns with PgBouncer timeouts)
+      keepalive-time: 30000 # 30s ping keeps TCP connection fresh
 
   # Hibernate configuration (NO Flyway)
   jpa:
