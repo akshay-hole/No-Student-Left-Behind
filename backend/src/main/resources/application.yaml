@@ -20,7 +20,6 @@ spring:
 
   # Hibernate configuration (NO Flyway)
   jpa:
-    database-platform: org.hibernate.dialect.PostgreSQLDialect
     hibernate:
       ddl-auto: update
     show-sql: false
