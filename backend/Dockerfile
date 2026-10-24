@@ -39,17 +39,10 @@ USER spring:spring
 EXPOSE 8080
 
 # Environment variables & Low-Footprint JVM Options for 512MB Containers:
-# -Xms128m               : Start heap footprint small to prevent startup memory spikes
-# -Xmx384m               : Restrict max heap to 384MB, reserving 128MB for OS, metaspace, & thread stacks
-# -XX:+UseSerialGC       : Ultra-low overhead garbage collector ideal for single-core / low-memory containers
-# -Xss256k               : Reduce per-thread stack overhead from default 1MB
-# -XX:MaxMetaspaceSize=128m : Guard against Metaspace runaway memory leaks
-# -XX:+ExitOnOutOfMemoryError : Fast failure and restart rather than silent deadlocks
-# -Djava.security.egd=file:/dev/./urandom : Non-blocking entropy source for fast cryptographic startup
-ENV JAVA_OPTS="-Xms128m -Xmx384m -XX:+UseSerialGC -Xss256k -XX:MaxMetaspaceSize=128m -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom -Djava.net.preferIPv4Stack=true"
-
-# Healthcheck to verify Spring Boot is responding
-HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
-  CMD wget --no-verbose --tries=1 --spider http://localhost:${PORT:-8080}/api/v1/health || exit 1
+# -Xms64m  : Fast startup, modest initial memory
+# -Xmx320m : Safe heap limit leaving ample room for Metaspace and OS threads
+# -XX:+UseSerialGC : Minimal GC overhead on single-core containers
+# -Djava.net.preferIPv4Stack=true : Fast IPv4 DNS resolution for cloud DBs
+ENV JAVA_OPTS="-Xms64m -Xmx320m -XX:+UseSerialGC -Djava.security.egd=file:/dev/./urandom -Djava.net.preferIPv4Stack=true"
 
 ENTRYPOINT ["sh", "-c", "java $JAVA_OPTS -jar app.jar"]
