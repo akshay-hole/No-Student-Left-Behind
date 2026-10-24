@@ -42,6 +42,12 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     @PersistenceContext
     private EntityManager entityManager;
 
+    @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:true}")
+    private boolean seedEnabled;
+
+    @org.springframework.beans.factory.annotation.Value("${app.seed.force-reset:false}")
+    private boolean forceReset;
+
     @Override
     public void initializeData() {
         resetAndSeedAllData();
@@ -95,7 +101,20 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     @Override
     @Transactional
     public void run(String... args) {
-        log.info("Starting JIT Academic System Clean Data Reset & Initialization...");
+        if (!seedEnabled) {
+            log.info("Data initialization is disabled (app.seed.enabled=false).");
+            return;
+        }
+        if (forceReset) {
+            log.info("Forced data reset enabled (app.seed.force-reset=true). Re-seeding clean dataset...");
+            resetAndSeedAllData();
+            return;
+        }
+        if (userRepository.count() > 0) {
+            log.info("Database already contains existing records ({} users found). Preserving data on startup.", userRepository.count());
+            return;
+        }
+        log.info("Starting JIT Academic System Clean Data Reset & Initialization for initial setup...");
         resetAndSeedAllData();
     }
 
