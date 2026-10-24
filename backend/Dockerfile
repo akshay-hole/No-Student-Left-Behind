@@ -46,7 +46,7 @@ EXPOSE 8080
 # -XX:MaxMetaspaceSize=128m : Guard against Metaspace runaway memory leaks
 # -XX:+ExitOnOutOfMemoryError : Fast failure and restart rather than silent deadlocks
 # -Djava.security.egd=file:/dev/./urandom : Non-blocking entropy source for fast cryptographic startup
-ENV JAVA_OPTS="-Xms128m -Xmx384m -XX:+UseSerialGC -Xss256k -XX:MaxMetaspaceSize=128m -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom"
+ENV JAVA_OPTS="-Xms128m -Xmx384m -XX:+UseSerialGC -Xss256k -XX:MaxMetaspaceSize=128m -XX:+ExitOnOutOfMemoryError -Djava.security.egd=file:/dev/./urandom -Djava.net.preferIPv4Stack=true"
 
 # Healthcheck to verify Spring Boot is responding
 HEALTHCHECK --interval=30s --timeout=5s --start-period=45s --retries=3 \
