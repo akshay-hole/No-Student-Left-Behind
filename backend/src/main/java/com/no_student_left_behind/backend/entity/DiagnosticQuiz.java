@@ -1,5 +1,7 @@
 package com.no_student_left_behind.backend.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
@@ -16,6 +18,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class DiagnosticQuiz {
 
     @Id
@@ -25,8 +28,9 @@ public class DiagnosticQuiz {
     @Column(nullable = false, length = 200)
     private String title;
 
-    @ManyToOne(fetch = FetchType.LAZY)
+    @ManyToOne(fetch = FetchType.EAGER)
     @JoinColumn(name = "subject_id", nullable = false)
+    @JsonIgnoreProperties({"hibernateLazyInitializer", "handler", "syllabusTopics"})
     private Subject subject;
 
     @Column(name = "target_year_code", length = 10)
@@ -47,6 +51,7 @@ public class DiagnosticQuiz {
     @Builder.Default
     private Boolean isActive = true;
 
+    @JsonIgnore
     @OneToMany(mappedBy = "quiz", cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
     private List<DiagnosticQuestion> questions = new ArrayList<>();

@@ -1,6 +1,7 @@
 package com.no_student_left_behind.backend.service.impl;
 
 import com.no_student_left_behind.backend.entity.*;
+import com.no_student_left_behind.backend.entity.FacultyAssignment;
 import com.no_student_left_behind.backend.repository.*;
 import com.no_student_left_behind.backend.service.DataInitializerService;
 import jakarta.persistence.EntityManager;
@@ -37,6 +38,9 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private final AssessmentComponentRepository assessmentComponentRepository;
     private final HodAppointmentRepository hodAppointmentRepository;
     private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
+    private final DiagnosticQuizRepository diagnosticQuizRepository;
+    private final DiagnosticQuestionRepository diagnosticQuestionRepository;
+    private final FacultyAssignmentRepository facultyAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
 
     @PersistenceContext
@@ -112,6 +116,8 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         }
         if (userRepository.count() > 0) {
             log.info("Database already contains existing records ({} users found). Preserving data on startup.", userRepository.count());
+            seedFacultyQuestionBankIfEmpty();
+            seedFacultyAssignmentsIfEmpty();
             return;
         }
         log.info("Starting JIT Academic System Clean Data Reset & Initialization for initial setup...");
@@ -1563,4 +1569,328 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                 .remarks(remarks)
                 .build());
     }
+
+    public void seedFacultyQuestionBankIfEmpty() {
+        if (diagnosticQuestionRepository.count() >= 10) {
+            log.info("Faculty diagnostic question bank already seeded ({} questions found).", diagnosticQuestionRepository.count());
+            return;
+        }
+
+        log.info("Seeding faculty-uploaded diagnostic question banks for core subjects...");
+        List<Subject> allSubjects = subjectRepository.findAll();
+
+        for (Subject subject : allSubjects) {
+            String sName = subject.getName() != null ? subject.getName().toLowerCase() : "";
+            if (sName.contains("operating systems")) {
+                seedOsFacultyQuestions(subject);
+            } else if (sName.contains("computer network") || sName.contains("networks")) {
+                seedNetworksFacultyQuestions(subject);
+            } else if (sName.contains("database") || sName.contains("dbms")) {
+                seedDbmsFacultyQuestions(subject);
+            } else if (sName.contains("data structure") || sName.contains("algorithm")) {
+                seedDsaFacultyQuestions(subject);
+            }
+        }
+        log.info("Faculty diagnostic question banks seeded successfully.");
+    }
+
+    private void seedOsFacultyQuestions(Subject subject) {
+        DiagnosticQuiz quiz = diagnosticQuizRepository.save(DiagnosticQuiz.builder()
+                .title("Faculty CIE Diagnostic Bank: Operating Systems")
+                .subject(subject)
+                .targetYearCode("TE")
+                .description("Official faculty assessment question bank covering Kernel Architecture, Scheduling, Synchronization, and Memory Management.")
+                .durationMinutes(30)
+                .totalQuestions(10)
+                .isActive(true)
+                .build());
+
+        List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
+        SyllabusTopic topic = !topics.isEmpty() ? topics.get(0) : null;
+
+        String[][] osQ = new String[][]{
+            {"What is the primary role of a Translation Lookaside Buffer (TLB)?", "To store page frames", "A hardware cache that speeds up virtual-to-physical address translation", "To allocate swap space on NVMe storage", "To coordinate interrupt request queues", "B", "The TLB caches recent virtual-to-physical translations, bypassing page table lookups."},
+            {"Which condition is NOT strictly required for a deadlock to occur (Coffman conditions)?", "Mutual Exclusion", "Hold and Wait", "Preemption of resources", "Circular Wait", "C", "Deadlocks require NO preemption. If resources can be preempted, circular wait can be broken."},
+            {"What problem does Belady's Anomaly describe?", "CPU registers starvation", "Page fault rate increases as physical page frames increase under FIFO", "A thread starvation state in priority inheritance", "Disk head trashing during elevator algorithm", "B", "Belady's anomaly shows that FIFO page replacement can counter-intuitively trigger more page faults with more frames."},
+            {"How does the Operating System switch execution context from User Mode to Kernel Mode?", "Via an ordinary subroutine call", "Through a hardware interrupt, trap instruction, or system call", "By overwriting the program counter with zero", "By resetting the MMU cache register", "B", "Traps and hardware interrupts generate a CPU trap that transitions privilege level to kernel ring 0."},
+            {"In the Banker's Algorithm, what characterizes a 'Safe State'?", "Deadlocks are impossible for the entire system uptime", "There exists at least one sequence of resource allocations where all processes can finish without deadlock", "All resource requests are granted immediately", "CPU utilization is above 90%", "B", "A safe state guarantees that a sequence exists that satisfies every process's maximum claim."},
+            {"What is the main drawback of round-robin scheduling when time quantum is set too small?", "Starvation of interactive processes", "Excessive context-switch overhead degrading throughput", "Convoy effect on I/O bound tasks", "Inability to support multithreading", "B", "A tiny time quantum causes the CPU to spend excessive clock cycles saving/restoring register state rather than executing code."},
+            {"Which memory allocation strategy suffers from external fragmentation?", "Paging with fixed-size frames", "Contiguous dynamic memory partitioning", "Demand segmentation with zero-offset indexing", "Virtual memory swap file expansion", "B", "Variable-sized partition allocation leaves unallocated slivers of memory between allocated blocks (external fragmentation)."},
+            {"What is a Race Condition in concurrent systems?", "When a process finishes before its parent terminates", "When the outcome depends on non-deterministic order of execution across concurrent threads", "When threads block permanently waiting for a mutex", "When two processes compete for the CPU clock", "B", "Race conditions occur when shared mutable state is accessed without proper synchronization semantics."},
+            {"What does the 'Dirty Bit' (Modified Bit) in a page table entry indicate?", "The page has been corrupted by a hardware fault", "The page has been written to and must be written back to swap disk before replacement", "The page is marked read-only", "The page belongs to kernel space", "B", "The dirty bit prevents redundant disk writes if the page in memory was never modified since being fetched."},
+            {"What is the primary objective of the Completely Fair Scheduler (CFS) in Linux?", "Strict first-come-first-served batch execution", "Proportional CPU time distribution using virtual runtime (vruntime) red-black trees", "Hardware round-robin ring buffer processing", "Static priority-based time-slice allocation", "B", "Linux CFS models an 'ideal multi-tasking CPU' by allocating time proportional to priority weight via vruntime tracked in a red-black tree."}
+        };
+
+        for (String[] q : osQ) {
+            diagnosticQuestionRepository.save(DiagnosticQuestion.builder()
+                    .quiz(quiz)
+                    .topic(topic)
+                    .questionText(q[0])
+                    .optionA(q[1])
+                    .optionB(q[2])
+                    .optionC(q[3])
+                    .optionD(q[4])
+                    .correctOption(q[5])
+                    .explanation(q[6])
+                    .difficultyLevel("MEDIUM")
+                    .build());
+        }
+    }
+
+    private void seedNetworksFacultyQuestions(Subject subject) {
+        DiagnosticQuiz quiz = diagnosticQuizRepository.save(DiagnosticQuiz.builder()
+                .title("Faculty CIE Diagnostic Bank: Computer Networks")
+                .subject(subject)
+                .targetYearCode("SE")
+                .description("Faculty curated question bank covering TCP/IP Protocol Suite, Congestion Control, Subnetting, and Routing.")
+                .durationMinutes(30)
+                .totalQuestions(10)
+                .isActive(true)
+                .build());
+
+        List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
+        SyllabusTopic topic = !topics.isEmpty() ? topics.get(0) : null;
+
+        String[][] netQ = new String[][]{
+            {"What is the primary function of the TCP Three-Way Handshake?", "To encrypt payload packets with symmetric keys", "To synchronize sequence numbers and establish full-duplex connection parameters", "To allocate router buffer queues along the transmission path", "To verify client DNS records", "B", "SYN, SYN-ACK, ACK establishes initial sequence numbers and validates bidirectional reachability."},
+            {"Which header field in an IPv4 packet prevents packets from looping infinitely in routing cycles?", "Fragment Offset", "Time to Live (TTL)", "Header Checksum", "Differentiated Services (DiffServ)", "B", "Every hop decrements the TTL field; when it reaches 0, the packet is discarded and an ICMP Time Exceeded is returned."},
+            {"How does TCP Congestion Avoidance respond upon detecting packet loss via 3 Duplicate ACKs?", "Resets congestion window (cwnd) to 1 MSS (Slow Start)", "Multiplicative decrease: halves cwnd and performs Fast Recovery", "Doubles retransmission timeout (RTO)", "Drops all unacknowledged packets immediately", "B", "Fast Retransmit/Fast Recovery assumes the network is still transferring packets, so cwnd is halved rather than dropped to 1."},
+            {"In CIDR notation, how many usable host IP addresses are provided by a /26 IPv4 subnet?", "64", "62", "30", "126", "B", "2^(32-26) = 64 total addresses; subtracting network and broadcast addresses leaves 62 usable host IPs."},
+            {"Which transport protocol does DNS primarily use for standard client name resolution queries?", "TCP port 80", "UDP port 53", "ICMP port 7", "TCP port 443", "B", "DNS uses lightweight UDP port 53 for low-latency queries and answers, falling back to TCP for zone transfers or responses > 512 bytes."},
+            {"What is the primary purpose of the Address Resolution Protocol (ARP)?", "Resolve domain names to IPv4 addresses", "Map an IP network-layer address to a physical MAC link-layer address", "Assign dynamic IP addresses automatically to newly connected hosts", "Route packets across autonomous systems", "B", "ARP broadcasts an IP query over the Ethernet broadcast domain to discover the recipient's 48-bit MAC address."},
+            {"Which routing protocol is an exterior gateway protocol (EGP) used to route between Autonomous Systems across the global Internet?", "OSPF", "BGP (Border Gateway Protocol)", "RIP v2", "IS-IS", "B", "BGP is the path-vector protocol that manages routing tables between separate autonomous networks and ISPs across the Internet."},
+            {"What does the TCP Sliding Window mechanism primarily control?", "Network router buffer saturation", "Flow control to prevent a fast sender from overwhelming a slow receiver", "Symmetric encryption key rotation", "DNS cache poisoning prevention", "B", "TCP flow control is governed by the Receiver Advertised Window (rwnd), throttling transmission to the receiver's available buffer capacity."},
+            {"Which layer of the OSI model does a standard Network Layer 3 Switch primarily operate at?", "Data Link Layer (Layer 2)", "Network Layer (Layer 3)", "Transport Layer (Layer 4)", "Application Layer (Layer 7)", "B", "Layer 3 switches inspect IP headers to make hardware-accelerated routing decisions alongside Layer 2 switching."},
+            {"What security mechanism does HTTPS introduce over standard HTTP?", "UDP Datagram Congestion Control", "TLS (Transport Layer Security) asymmetric authentication and symmetric encryption", "Automatic BGP path failover", "Zero-trust packet fragmentation", "B", "HTTPS wraps HTTP inside TLS/SSL, providing end-to-end privacy, data integrity, and server authentication."}
+        };
+
+        for (String[] q : netQ) {
+            diagnosticQuestionRepository.save(DiagnosticQuestion.builder()
+                    .quiz(quiz)
+                    .topic(topic)
+                    .questionText(q[0])
+                    .optionA(q[1])
+                    .optionB(q[2])
+                    .optionC(q[3])
+                    .optionD(q[4])
+                    .correctOption(q[5])
+                    .explanation(q[6])
+                    .difficultyLevel("MEDIUM")
+                    .build());
+        }
+    }
+
+    private void seedDbmsFacultyQuestions(Subject subject) {
+        DiagnosticQuiz quiz = diagnosticQuizRepository.save(DiagnosticQuiz.builder()
+                .title("Faculty CIE Diagnostic Bank: Database Management Systems")
+                .subject(subject)
+                .targetYearCode("SE")
+                .description("Faculty assessment bank covering Normalization, ACID Transactions, B+ Trees, and SQL Optimization.")
+                .durationMinutes(30)
+                .totalQuestions(10)
+                .isActive(true)
+                .build());
+
+        List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
+        SyllabusTopic topic = !topics.isEmpty() ? topics.get(0) : null;
+
+        String[][] dbmsQ = new String[][]{
+            {"In Boyce-Codd Normal Form (BCNF), for any non-trivial functional dependency X -> Y, what must X strictly be?", "A candidate key attribute", "A superkey of the relation", "A prime attribute", "A foreign key", "B", "BCNF eliminates all redundancy from functional dependencies: every determinant must be a superkey."},
+            {"Which ACID property guarantees that committed transaction changes survive system crashes or power failures?", "Atomicity", "Durability", "Isolation", "Consistency", "B", "Durability guarantees that once a transaction commits, its writes are persisted permanently in write-ahead logs (WAL)."},
+            {"Why are B+ Trees preferred over Binary Search Trees (BST) for relational database disk indexing?", "B+ trees require no sorting", "B+ trees have a high branching factor, minimizing costly disk block I/O operations", "B+ trees consume zero memory", "BST trees do not support range queries", "B", "High fanout keeps tree depth shallow (3-4 levels), allowing lookups with very few random disk I/Os."},
+            {"What anomaly does the SQL Isolation Level 'REPEATABLE READ' prevent?", "Dirty Reads and Non-Repeatable Reads", "Phantom Reads in standard 2PL", "Deadlocks", "Write skew across decoupled tables", "A", "Repeatable Read ensures that re-reading a row within a transaction returns the same value, preventing non-repeatable reads."},
+            {"What is the primary trade-off when decomposing a table into BCNF instead of 3NF?", "Risk of lossy join", "Possible loss of functional dependency preservation", "Loss of atomic scalar values", "Inability to use foreign keys", "B", "3NF preserves all functional dependencies; BCNF achieves zero redundancy but may not preserve some dependencies."},
+            {"In Write-Ahead Logging (WAL), when must log records be flushed to disk relative to dirty data pages?", "Log records must be written to disk BEFORE the dirty data page is written to disk", "Log records are written only after all dirty pages are flushed", "Log records and dirty pages are written simultaneously without ordering", "Log records are kept purely in volatile RAM", "A", "WAL rule ensures uncommitted transactions can be rolled back and committed transactions can be redone upon recovery."},
+            {"What is the time complexity of searching an index key in a balanced B+ Tree of order m containing N records?", "O(N)", "O(log_m N)", "O(1)", "O(N log N)", "B", "Searching a B+ tree takes logarithmic time proportional to the branching factor m."},
+            {"What does a Clustered Index determine in a relational database table?", "The secondary alphabetical order of non-key columns", "The physical storage order of table data rows on disk", "The foreign key constraint validation queue", "The hash distribution partition bucket", "B", "A table can have only one clustered index because leaf nodes store the actual physical data rows in sorted order."},
+            {"Which transaction lock type allows concurrent readers but blocks all writers?", "Exclusive Lock (X-Lock)", "Shared Lock (S-Lock)", "Intent Exclusive Lock (IX-Lock)", "Update Lock (U-Lock)", "B", "Multiple transactions can concurrently acquire Shared (S) locks to read, but an Exclusive (X) lock is required to write."},
+            {"What is the purpose of the SQL EXPLAIN command in query performance tuning?", "To execute the query and format output into JSON", "To display the query execution plan (index scans, hash joins, cost estimates) chosen by the optimizer", "To enforce strict query timeout limits", "To compile stored procedures into bytecode", "B", "EXPLAIN outputs the cost-based query execution plan, showing whether full table scans or index scans are utilized."}
+        };
+
+        for (String[] q : dbmsQ) {
+            diagnosticQuestionRepository.save(DiagnosticQuestion.builder()
+                    .quiz(quiz)
+                    .topic(topic)
+                    .questionText(q[0])
+                    .optionA(q[1])
+                    .optionB(q[2])
+                    .optionC(q[3])
+                    .optionD(q[4])
+                    .correctOption(q[5])
+                    .explanation(q[6])
+                    .difficultyLevel("MEDIUM")
+                    .build());
+        }
+    }
+
+    private void seedDsaFacultyQuestions(Subject subject) {
+        DiagnosticQuiz quiz = diagnosticQuizRepository.save(DiagnosticQuiz.builder()
+                .title("Faculty CIE Diagnostic Bank: Data Structures & Algorithms")
+                .subject(subject)
+                .targetYearCode("SE")
+                .description("Faculty question bank covering Trees, Graphs, Sorting, Dynamic Programming, and Complexity Analysis.")
+                .durationMinutes(30)
+                .totalQuestions(10)
+                .isActive(true)
+                .build());
+
+        List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
+        SyllabusTopic topic = !topics.isEmpty() ? topics.get(0) : null;
+
+        String[][] dsaQ = new String[][]{
+            {"What is the worst-case time complexity of QuickSort?", "O(n log n)", "O(n^2)", "O(n)", "O(log n)", "B", "QuickSort degrades to O(n^2) when poor pivots are chosen (e.g., partitioning an already sorted array with extreme elements)."},
+            {"Which data structure is primarily used to implement Breadth-First Search (BFS) traversal on a graph?", "Stack", "Queue (FIFO)", "Priority Queue", "Disjoint Set", "B", "BFS explores vertices level by level using a FIFO Queue."},
+            {"What are the two essential conditions required for a problem to be solved using Dynamic Programming?", "Greedy choice property and linear time", "Optimal substructure and overlapping subproblems", "Independent subproblems and divide-and-conquer", "Constant memory and sorted inputs", "B", "Dynamic programming memoizes or tabulates overlapping subproblems whose optimal solutions compose the global optimum."},
+            {"What is the amortized insertion time complexity in a Dynamic Array (e.g., Java ArrayList / C++ vector)?", "O(n)", "O(1)", "O(log n)", "O(n^2)", "B", "Doubling array capacity when full yields an amortized O(1) cost per insertion."},
+            {"Which graph algorithm is suitable for finding single-source shortest paths in a graph with non-negative edge weights?", "Bellman-Ford Algorithm", "Dijkstra's Algorithm", "Floyd-Warshall Algorithm", "Kruskal's Algorithm", "B", "Dijkstra's algorithm greedily extracts the minimum-distance vertex using a priority queue in O((V + E) log V)."},
+            {"What rotation is required to re-balance an AVL tree node exhibiting a Left-Right (LR) imbalance?", "Single Left Rotation", "Left Rotation on left child, then Right Rotation on node", "Single Right Rotation", "Double Right Rotation", "B", "An LR imbalance is balanced by first performing a left rotation on the left child, followed by a right rotation on the parent."},
+            {"What is the space complexity of Depth-First Search (DFS) on a tree of height h using recursion?", "O(n)", "O(h)", "O(1)", "O(n log n)", "B", "DFS memory usage is proportional to the maximum recursion depth, which is the height of the tree h."},
+            {"Which sorting algorithm is guaranteed to be stable and achieve O(n log n) worst-case time complexity?", "HeapSort", "MergeSort", "QuickSort", "SelectionSort", "B", "MergeSort divides arrays into halves and merges in-order, preserving equal elements' relative order in O(n log n)."},
+            {"What is the worst-case search complexity in an unbalanced Binary Search Tree (BST)?", "O(log n)", "O(n)", "O(1)", "O(n log n)", "B", "When a BST degenerates into a linear linked list (skewed tree), search time degrades to O(n)."},
+            {"Which data structure is used by Kruskal's algorithm to detect cycles efficiently when constructing a Minimum Spanning Tree (MST)?", "Adjacency Matrix", "Disjoint Set Union (Union-Find)", "Min-Heap", "Segment Tree", "B", "Union-Find with path compression and union by rank detects cycles in nearly O(1) amortized time."}
+        };
+
+        for (String[] q : dsaQ) {
+            diagnosticQuestionRepository.save(DiagnosticQuestion.builder()
+                    .quiz(quiz)
+                    .topic(topic)
+                    .questionText(q[0])
+                    .optionA(q[1])
+                    .optionB(q[2])
+                    .optionC(q[3])
+                    .optionD(q[4])
+                    .correctOption(q[5])
+                    .explanation(q[6])
+                    .difficultyLevel("MEDIUM")
+                    .build());
+        }
+    }
+
+    public void seedFacultyAssignmentsIfEmpty() {
+        if (facultyAssignmentRepository.count() > 0) {
+            log.info("Faculty assignments already seeded ({} found).", facultyAssignmentRepository.count());
+            return;
+        }
+
+        log.info("Seeding faculty-uploaded test assignments and general assignments...");
+        List<Subject> allSubjects = subjectRepository.findAll();
+        FacultyProfile faculty = facultyProfileRepository.findAll().stream().findFirst().orElse(null);
+
+        for (Subject subject : allSubjects) {
+            String sName = subject.getName() != null ? subject.getName().toLowerCase() : "";
+            if (sName.contains("operating systems") || sName.contains("computer network") || sName.contains("database") || sName.contains("data structure")) {
+                List<String> questions = new ArrayList<>();
+                if (sName.contains("operating systems")) {
+                    questions.add("1. Explain preemptive vs non-preemptive CPU scheduling with Gantt charts.");
+                    questions.add("2. What is the Translation Lookaside Buffer (TLB) and how does it speed up address translation?");
+                    questions.add("3. State and explain all four Coffman conditions necessary for deadlock occurrence.");
+                    questions.add("4. Walk through Banker's algorithm for deadlock avoidance with a 3-resource example.");
+                    questions.add("5. Explain demand paging, page faults, and the page fault handling sequence.");
+                    questions.add("6. Compare FIFO, LRU, and Optimal page replacement algorithms with an 8-page reference string.");
+                    questions.add("7. What causes thrashing in an operating system, and how does the working set model prevent it?");
+                    questions.add("8. Differentiate between user-level threads and kernel-level threads with architectural diagrams.");
+                    questions.add("9. Explain Peterson's solution for two-process mutual exclusion and prove its correctness.");
+                    questions.add("10. Describe Linux Virtual File System (VFS) architecture and inode structures.");
+                } else if (sName.contains("computer network") || sName.contains("networks")) {
+                    questions.add("1. Explain the complete TCP 3-way handshake and 4-way termination with packet flags.");
+                    questions.add("2. How does TCP sliding window flow control prevent receiver buffer overflows?");
+                    questions.add("3. Explain TCP Reno/Cubic: Slow Start, Congestion Avoidance, and Fast Recovery.");
+                    questions.add("4. Differentiate between Distance Vector (Bellman-Ford) and Link State (Dijkstra) routing.");
+                    questions.add("5. What is the count-to-infinity problem in RIP, and how does split horizon resolve it?");
+                    questions.add("6. Calculate subnets and broadcast addresses for CIDR block 192.168.10.0/26 across 4 subnets.");
+                    questions.add("7. Explain DNS resolution hierarchy: Root, TLD, Authoritative, and Recursive resolvers.");
+                    questions.add("8. How does Address Resolution Protocol (ARP) map IP addresses to MAC addresses?");
+                    questions.add("9. Compare IPv4 and IPv6 packet headers and explain IPv6 SLAAC auto-configuration.");
+                    questions.add("10. Explain TLS 1.3 cryptographic handshake and how forward secrecy is maintained.");
+                } else {
+                    questions.add("1. Analyze time and space complexity of Merge Sort vs Quick Sort with recurrence trees.");
+                    questions.add("2. Implement Dijkstra's Single Source Shortest Path algorithm using a min-heap.");
+                    questions.add("3. Explain the 0/1 Knapsack problem using Dynamic Programming tabulation.");
+                    questions.add("4. Compare Breadth-First Search (BFS) and Depth-First Search (DFS) traversals.");
+                    questions.add("5. Explain AVL Tree self-balancing rotations: LL, RR, LR, and RL with node balance factors.");
+                    questions.add("6. How does a Hash Table resolve collisions using Chaining versus Open Addressing?");
+                    questions.add("7. Explain Kruskal's and Prim's algorithms for Minimum Spanning Trees using DSU.");
+                    questions.add("8. Solve the Longest Common Subsequence (LCS) problem using Dynamic Programming.");
+                    questions.add("9. Explain Binary Search Tree (BST) deletion cases: leaf, one child, and two children.");
+                    questions.add("10. Analyze Amortized Time Complexity using the Aggregate method for dynamic arrays.");
+                }
+
+                String qJson = "[]";
+                try {
+                    qJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(questions);
+                } catch (Exception ignored) {}
+
+                FacultyAssignment ut1Assign = facultyAssignmentRepository.save(FacultyAssignment.builder()
+                        .title("Unit Test 1 Remedial Assignment: " + subject.getName())
+                        .subject(subject)
+                        .facultyProfile(faculty)
+                        .assignmentType("TEST_LINKED")
+                        .examType("UNIT_TEST_1")
+                        .description("Official remedial assignment for students scoring below 70% in Unit Test 1. Solve all 10 problem statements in your notebook and submit physically for faculty verification.")
+                        .questionsJson(qJson)
+                        .totalQuestions(10)
+                        .pointsReward(100)
+                        .dueDate(LocalDate.now().plusDays(5))
+                        .dueTimeStr("Within 5 days")
+                        .isActive(true)
+                        .build());
+
+                facultyAssignmentRepository.save(FacultyAssignment.builder()
+                        .title("In-Sem Remedial Assignment: " + subject.getName())
+                        .subject(subject)
+                        .facultyProfile(faculty)
+                        .assignmentType("TEST_LINKED")
+                        .examType("IN_SEM")
+                        .description("Remedial assignment for In-Semester Examination. Mandatory physical verification required.")
+                        .questionsJson(qJson)
+                        .totalQuestions(10)
+                        .pointsReward(100)
+                        .dueDate(LocalDate.now().plusDays(7))
+                        .dueTimeStr("Within 7 days")
+                        .isActive(true)
+                        .build());
+
+                facultyAssignmentRepository.save(FacultyAssignment.builder()
+                        .title("General Practice Assignment: " + subject.getName())
+                        .subject(subject)
+                        .facultyProfile(faculty)
+                        .assignmentType("GENERAL")
+                        .examType(null)
+                        .description("General coursework assignment covering core fundamental problems.")
+                        .questionsJson(qJson)
+                        .totalQuestions(10)
+                        .pointsReward(100)
+                        .dueDate(LocalDate.now().plusDays(10))
+                        .dueTimeStr("Within 10 days")
+                        .isActive(true)
+                        .build());
+
+                List<ExamAssessmentScore> ut1Scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subject.getId(), "UNIT_TEST_1");
+                for (ExamAssessmentScore score : ut1Scores) {
+                    if (score.getPercentage() != null && score.getPercentage() < 70.0) {
+                        StudentProfile st = score.getStudentProfile();
+                        if (st == null) continue;
+                        microTaskRepository.save(AssignedMicroTask.builder()
+                                .studentProfile(st)
+                                .subject(subject)
+                                .title(ut1Assign.getTitle())
+                                .description(ut1Assign.getDescription())
+                                .category("EXAM_REMEDIAL")
+                                .priority("HIGH")
+                                .dueDate(ut1Assign.getDueDate())
+                                .dueTimeStr(ut1Assign.getDueTimeStr())
+                                .pointsReward(100)
+                                .status("PENDING")
+                                .examType("UNIT_TEST_1")
+                                .examScorePercentage(score.getPercentage())
+                                .facultyAssignment(ut1Assign)
+                                .isPhysicallyVerified(false)
+                                .build());
+                    }
+                }
+            }
+        }
+        log.info("Faculty assignments seeded successfully.");
+    }
+
 }

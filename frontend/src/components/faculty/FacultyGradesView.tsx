@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
+  ClipboardCheck,
   FileSpreadsheet, 
   Download, 
   Printer, 
@@ -175,6 +176,18 @@ export const FacultyGradesView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+                    <button
+            type="button"
+            onClick={() => {
+              window.history.pushState({ tab: 'faculty-assignments' }, '', '/faculty/assignments');
+              window.dispatchEvent(new PopStateEvent('popstate', { state: { tab: 'faculty-assignments' } }));
+            }}
+            className="px-4 py-2 text-xs font-semibold rounded-xl bg-jit-red hover:bg-jit-red-dark text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Remedial Tracker (&lt; 70%) →</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setIsMarksModalOpen(true)}
@@ -367,6 +380,18 @@ export const FacultyGradesView: React.FC = () => {
 
         <div className="p-4 border-t border-[#E2E2DE] bg-[#FBFBFA] flex flex-wrap items-center justify-between text-xs text-[#737775] gap-2">
           <span>Official JIT Examination Cell Ledger Format · Subject to final University moderation</span>
+                    <button
+            type="button"
+            onClick={() => {
+              window.history.pushState({ tab: 'faculty-assignments' }, '', '/faculty/assignments');
+              window.dispatchEvent(new PopStateEvent('popstate', { state: { tab: 'faculty-assignments' } }));
+            }}
+            className="px-4 py-2 text-xs font-semibold rounded-xl bg-jit-red hover:bg-jit-red-dark text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Remedial Tracker (&lt; 70%) →</span>
+          </button>
+
           <button
             type="button"
             onClick={() => setIsMarksModalOpen(true)}

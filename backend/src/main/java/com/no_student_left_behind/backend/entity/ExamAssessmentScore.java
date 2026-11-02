@@ -30,7 +30,7 @@ public class ExamAssessmentScore {
     private Subject subject;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "syllabus_topic_id", nullable = false)
+    @JoinColumn(name = "syllabus_topic_id", nullable = true)
     private SyllabusTopic topic;
 
     @ManyToOne(fetch = FetchType.LAZY)

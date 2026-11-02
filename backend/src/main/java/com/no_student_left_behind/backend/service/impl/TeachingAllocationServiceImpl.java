@@ -572,11 +572,8 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
             String standing = (pct >= 50.0 && u1Val >= 15.0 && inVal >= 15.0) ? "Cleared CIE" : "Backlog Risk";
 
-            // Check if there is an unresolved weak topic for this subject
-            Optional<StudentWeakTopic> weakOpt = studentWeakTopicRepository
-                    .findByStudentProfileId(student.getId()).stream()
-                    .filter(w -> w.getSubject() != null && w.getSubject().getId().equals(subject.getId()) && !Boolean.TRUE.equals(w.getIsResolved()))
-                    .findFirst();
+            // Subject-level gap evaluation (< 70% threshold)
+            boolean isSubjectSkillGap = (pct < 70.0);
 
             Integer semNum = subject.getSemester() != null ? subject.getSemester().getSemesterNumber() : student.getCurrentSemester();
             String yr = student.getCurrentYearCode() != null ? student.getCurrentYearCode() : "TE";
@@ -603,13 +600,13 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                     .overallPercentage(pct)
                     .grade(grade)
                     .standing(standing)
-                    .weakTopicId(weakOpt.map(w -> w.getTopic() != null ? w.getTopic().getId() : null).orElse(null))
-                    .weakTopicName(weakOpt.map(w -> w.getTopic() != null ? w.getTopic().getTitle() : null).orElse(null))
-                    .remedialDrillRequired(weakOpt.isPresent())
+                    .weakTopicId(null)
+                    .weakTopicName(isSubjectSkillGap ? subject.getName() + " (< 70% Benchmark)" : null)
+                    .remedialDrillRequired(isSubjectSkillGap)
                     .build());
         }
 
-        long activeGaps = studentWeakTopicRepository.countByStudentProfileIdAndIsResolvedFalse(student.getId());
+        long activeGaps = courses.stream().filter(c -> c.getOverallPercentage() != null && c.getOverallPercentage() < 70.0).count();
         String academicStanding = activeGaps >= 2 ? "Critical At-Risk" : (activeGaps == 1 ? "Attention Needed" : "Good Standing");
 
         return StudentTranscriptDto.builder()

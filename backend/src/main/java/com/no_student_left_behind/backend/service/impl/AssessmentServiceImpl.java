@@ -1,7 +1,10 @@
 package com.no_student_left_behind.backend.service.impl;
 
+import com.no_student_left_behind.backend.dto.AiDiagnosticResponse;
+import com.no_student_left_behind.backend.dto.AiQuizQuestionDto;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.*;
+import com.no_student_left_behind.backend.service.AiService;
 import com.no_student_left_behind.backend.service.AssessmentService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -10,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +31,8 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final ReassessmentRecordRepository reassessmentRepository;
     private final AdvisoryPointsLedgerRepository pointsLedgerRepository;
     private final SyllabusTopicRepository syllabusTopicRepository;
+    private final SubjectRepository subjectRepository;
+    private final AiService aiService;
 
     @Override
     @Transactional(readOnly = true)
@@ -39,8 +45,52 @@ public class AssessmentServiceImpl implements AssessmentService {
 
     @Override
     @Transactional(readOnly = true)
+    public List<Map<String, Object>> getAvailableQuizzesDto(String yearCode) {
+        List<DiagnosticQuiz> quizzes = (yearCode != null && !yearCode.isBlank())
+                ? quizRepository.findByTargetYearCode(yearCode)
+                : quizRepository.findByIsActiveTrue();
+
+        return quizzes.stream().map(q -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", q.getId());
+            map.put("title", q.getTitle());
+            map.put("description", q.getDescription());
+            map.put("durationMinutes", q.getDurationMinutes());
+            map.put("totalQuestions", q.getTotalQuestions());
+            map.put("targetYearCode", q.getTargetYearCode());
+            if (q.getSubject() != null) {
+                Map<String, Object> subj = new HashMap<>();
+                subj.put("id", q.getSubject().getId());
+                subj.put("subjectName", q.getSubject().getSubjectName());
+                subj.put("code", q.getSubject().getCode());
+                map.put("subject", subj);
+            }
+            return map;
+        }).collect(java.util.stream.Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public List<DiagnosticQuestion> getQuizQuestions(Long quizId) {
         return questionRepository.findByQuizId(quizId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getQuizQuestionsDto(Long quizId) {
+        List<DiagnosticQuestion> questions = questionRepository.findByQuizId(quizId);
+        return questions.stream().map(q -> {
+            Map<String, Object> map = new HashMap<>();
+            map.put("id", q.getId());
+            map.put("questionText", q.getQuestionText());
+            map.put("optionA", q.getOptionA());
+            map.put("optionB", q.getOptionB());
+            map.put("optionC", q.getOptionC());
+            map.put("optionD", q.getOptionD());
+            map.put("difficultyLevel", q.getDifficultyLevel());
+            map.put("explanation", q.getExplanation());
+            return map;
+        }).collect(java.util.stream.Collectors.toList());
     }
 
     @Override
@@ -58,63 +108,77 @@ public class AssessmentServiceImpl implements AssessmentService {
 
         for (DiagnosticQuestion q : questions) {
             String submittedAns = answers.get(q.getId());
-            if (submittedAns != null && submittedAns.equalsIgnoreCase(q.getCorrectOption())) {
+            boolean isCorrect = submittedAns != null && submittedAns.equalsIgnoreCase(q.getCorrectOption());
+            if (isCorrect) {
                 correctCount++;
-            } else {
-                // Diagnose weak topic
-                SyllabusTopic topic = q.getTopic();
-                if (topic != null) {
-                    SyllabusTopic prereq = topic.getPrerequisiteTopic();
-                    String rootCause = (prereq != null)
-                            ? "Diagnosed root gap: " + prereq.getTopicName() + " (prerequisite)"
-                            : "Identified conceptual gap in " + topic.getTopicName();
-
-                    List<StudentWeakTopic> existingWeak = weakTopicRepository
-                            .findByStudentProfileIdAndTopicId(profile.getId(), topic.getId());
-                    StudentWeakTopic weakTopic = existingWeak.isEmpty()
-                            ? StudentWeakTopic.builder()
-                                    .studentProfile(profile)
-                                    .topic(topic)
-                                    .subject(quiz.getSubject())
-                                    .masteryScore(42.0)
-                                    .severity("HIGH")
-                                    .rootCauseSummary(rootCause)
-                                    .isResolved(false)
-                                    .identifiedDate(LocalDate.now())
-                                    .build()
-                            : existingWeak.get(0);
-
-                    weakTopicRepository.save(weakTopic);
-
-                    // Automatically generate assigned micro-task to close the loop
-                    AssignedMicroTask task = AssignedMicroTask.builder()
-                            .studentProfile(profile)
-                            .subject(quiz.getSubject())
-                            .topic(topic)
-                            .title("Review & Practice: " + topic.getTopicName())
-                            .description(rootCause + ". Complete targeted interactive module.")
-                            .category("REVISION")
-                            .priority("HIGH")
-                            .dueDate(LocalDate.now().plusDays(2))
-                            .dueTimeStr("Tomorrow, 6:00 PM")
-                            .pointsReward(50)
-                            .status("PENDING")
-                            .build();
-
-                    taskRepository.save(task);
-                }
             }
         }
 
-        double scorePercentage = totalQuestions > 0 ? ((double) correctCount / totalQuestions) * 100.0 : 0.0;
+        double scorePercentage = totalQuestions > 0 ? Math.round(((double) correctCount / totalQuestions) * 1000.0) / 10.0 : 0.0;
+        boolean passed = scorePercentage >= 70.0; // Strictly 70.0% threshold as required
+
+        Subject subject = quiz.getSubject();
+        String subjectName = subject != null ? subject.getSubjectName() : "Core Subject";
+
+        boolean assignmentGenerated = false;
+        String assignmentTitle = null;
+        List<com.no_student_left_behind.backend.dto.AiQuizQuestionDto> remedialQuestions = new ArrayList<>();
+
+        // If student scores less than 70%, detect subject skill gap and auto-generate 10-Question Remedial Assignment
+        if (!passed && subject != null) {
+            log.info("Student {} scored {}% in subject {} (< 70% threshold). Generating 10-Question Remedial Assignment from faculty questions.",
+                    profile.getUser().getUsername(), scorePercentage, subjectName);
+
+            // Fetch questions uploaded by faculty for this subject
+            List<DiagnosticQuestion> facultyQuestions = questionRepository.findByQuizSubjectId(subject.getId());
+
+            // AI curates / complements to form a complete 10-Question Assignment
+            remedialQuestions = aiService.generateRemedialAssignment(subjectName, facultyQuestions, 10);
+
+            assignmentTitle = "10-Question Remedial Assignment: " + subjectName;
+
+            // Check if there is already an active pending remedial assignment for this subject
+            boolean alreadyHasPending = taskRepository.findByStudentProfileIdAndStatus(profile.getId(), "PENDING")
+                    .stream()
+                    .anyMatch(t -> t.getSubject() != null && t.getSubject().getId().equals(subject.getId())
+                            && t.getTitle() != null && t.getTitle().startsWith("10-Question Remedial Assignment"));
+
+            if (!alreadyHasPending) {
+                AssignedMicroTask remedialTask = AssignedMicroTask.builder()
+                        .studentProfile(profile)
+                        .subject(subject)
+                        .title(assignmentTitle)
+                        .description(String.format("Auto-generated 10-Question Assignment based on faculty question bank because your test score was %.1f%% (< 70%% threshold). Complete this assignment to reinforce your %s mastery and clear this subject skill gap.",
+                                scorePercentage, subjectName))
+                        .category("ASSIGNMENT")
+                        .priority("HIGH")
+                        .pointsReward(100)
+                        .status("PENDING")
+                        .dueDate(LocalDate.now().plusDays(3))
+                        .dueTimeStr("3 Days")
+                        .build();
+
+                taskRepository.save(remedialTask);
+                assignmentGenerated = true;
+            }
+        }
 
         Map<String, Object> result = new HashMap<>();
         result.put("quizId", quiz.getId());
         result.put("quizTitle", quiz.getTitle());
+        result.put("subjectName", subjectName);
         result.put("correctAnswers", correctCount);
         result.put("totalQuestions", totalQuestions);
         result.put("scorePercentage", scorePercentage);
-        result.put("passed", scorePercentage >= 60.0);
+        result.put("thresholdPercentage", 70.0);
+        result.put("passed", passed);
+        result.put("subjectSkillGap", !passed);
+        result.put("remedialAssignmentGenerated", assignmentGenerated);
+        result.put("assignmentTitle", assignmentTitle);
+        result.put("remedialQuestions", remedialQuestions);
+        result.put("message", passed
+                ? "Excellent! You achieved subject mastery with " + scorePercentage + "% (>= 70%)."
+                : "Your score was " + scorePercentage + "% (< 70% threshold). An automated 10-Question Remedial Assignment from the faculty question bank has been assigned to your dashboard to bridge this subject gap.");
 
         return result;
     }
@@ -186,12 +250,12 @@ public class AssessmentServiceImpl implements AssessmentService {
 
             if (isMastered) {
                 taskRepository.findByStudentProfileIdOrderByDueDateAsc(profile.getId()).stream()
-                        .filter(t -> t.getTopic() != null && t.getTopic().getId().equals(topicId))
-                        .forEach(t -> {
-                            t.setStatus("COMPLETED");
-                            taskRepository.save(t);
-                            log.info("Marked micro task '{}' as COMPLETED for student {}", t.getTitle(), profile.getRollNumber());
-                        });
+                    .filter(t -> t.getTopic() != null && t.getTopic().getId().equals(topicId))
+                    .forEach(t -> {
+                        t.setStatus("COMPLETED");
+                        taskRepository.save(t);
+                        log.info("Marked micro task '{}' as COMPLETED for student {}", t.getTitle(), profile.getRollNumber());
+                    });
             }
         }
 
@@ -209,6 +273,7 @@ public class AssessmentServiceImpl implements AssessmentService {
     @Override
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getRemedialQuestionsForTopic(Long topicId, String topicTitle) {
+        // 1. If explicit database diagnostic questions exist, use them
         List<DiagnosticQuestion> questions = topicId != null ? questionRepository.findByTopicId(topicId) : List.of();
         if (!questions.isEmpty()) {
             return questions.stream().map(q -> {
@@ -227,7 +292,41 @@ public class AssessmentServiceImpl implements AssessmentService {
             }).collect(java.util.stream.Collectors.toList());
         }
 
-        // Dynamic domain diagnostic questions for real engineering units
+        // 2. Resolve topic and subject details for AI generation
+        String subject = "Computer Engineering";
+        String topic = topicTitle != null ? topicTitle : "Core Concepts";
+        if (topicId != null) {
+            var optTopic = syllabusTopicRepository.findById(topicId);
+            if (optTopic.isPresent()) {
+                topic = optTopic.get().getTopicName();
+                if (optTopic.get().getSubject() != null) {
+                    subject = optTopic.get().getSubject().getSubjectName();
+                }
+            }
+        }
+
+        // 3. Generate dynamic assessment questions via Gemini AI
+        try {
+            List<AiQuizQuestionDto> aiQuestions = aiService.generateQuizQuestions(subject, topic, 3);
+            if (aiQuestions != null && !aiQuestions.isEmpty()) {
+                log.info("Successfully generated {} AI questions for {} / {}", aiQuestions.size(), subject, topic);
+                return aiQuestions.stream().map(aq -> {
+                    Map<String, Object> m = new HashMap<>();
+                    m.put("id", aq.getId() != null ? aq.getId() : (int) (Math.random() * 10000));
+                    m.put("question", aq.getQuestion());
+                    m.put("options", aq.getOptions());
+                    m.put("correctIndex", aq.getCorrectIndex() != null ? aq.getCorrectIndex() : 0);
+                    m.put("explanation", aq.getExplanation());
+                    m.put("difficulty", aq.getDifficulty() != null ? aq.getDifficulty() : "MEDIUM");
+                    m.put("aiGenerated", true);
+                    return m;
+                }).collect(java.util.stream.Collectors.toList());
+            }
+        } catch (Exception e) {
+            log.warn("AI Question generation failed, falling back to heuristics: {}", e.getMessage());
+        }
+
+        // 4. Deterministic fallback questions
         String title = topicTitle != null ? topicTitle.toLowerCase() : "";
         if (title.contains("virtual memory") || title.contains("paging")) {
             return List.of(
@@ -278,7 +377,6 @@ public class AssessmentServiceImpl implements AssessmentService {
                 )
             );
         } else {
-            // General Algorithm / Topic default questions
             return List.of(
                 Map.of(
                     "id", 301,
@@ -303,5 +401,50 @@ public class AssessmentServiceImpl implements AssessmentService {
                 )
             );
         }
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getRemedialQuestionsForSubject(Long subjectId, String subjectName) {
+        String resolvedName = subjectName != null && !subjectName.isBlank() ? subjectName : "Core Subject";
+        if (subjectId != null) {
+            var optSubj = subjectRepository.findById(subjectId);
+            if (optSubj.isPresent()) {
+                resolvedName = optSubj.get().getSubjectName();
+            }
+        } else if (subjectName != null && !subjectName.isBlank()) {
+            List<Subject> all = subjectRepository.findAll();
+            for (Subject s : all) {
+                if (s.getSubjectName().equalsIgnoreCase(subjectName.trim()) ||
+                    s.getSubjectName().toLowerCase().contains(subjectName.toLowerCase().trim()) ||
+                    subjectName.toLowerCase().contains(s.getSubjectName().toLowerCase().trim())) {
+                    subjectId = s.getId();
+                    resolvedName = s.getSubjectName();
+                    break;
+                }
+            }
+        }
+
+        List<DiagnosticQuestion> facultyQuestions = subjectId != null
+                ? questionRepository.findByQuizSubjectId(subjectId)
+                : List.of();
+
+        List<com.no_student_left_behind.backend.dto.AiQuizQuestionDto> questions = aiService.generateRemedialAssignment(
+                resolvedName,
+                facultyQuestions,
+                10
+        );
+
+        return questions.stream().map(q -> {
+            Map<String, Object> m = new HashMap<>();
+            m.put("id", q.getId() != null ? q.getId() : (int) (Math.random() * 10000));
+            m.put("question", q.getQuestion());
+            m.put("options", q.getOptions());
+            m.put("correctIndex", q.getCorrectIndex() != null ? q.getCorrectIndex() : 0);
+            m.put("explanation", q.getExplanation());
+            m.put("difficulty", q.getDifficulty() != null ? q.getDifficulty() : "MEDIUM");
+            m.put("isFacultySourced", !facultyQuestions.isEmpty());
+            return m;
+        }).collect(java.util.stream.Collectors.toList());
     }
 }

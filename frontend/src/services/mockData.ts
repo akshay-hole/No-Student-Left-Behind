@@ -212,21 +212,20 @@ export const MOCK_LEARNING_OPPORTUNITIES: LearningOpportunity[] = [
 ];
 
 export const MOCK_CAREER_RECOMMENDATION: CareerPathRecommendation = {
-  roleTitle: 'AI Systems & Backend Engineer',
-  matchPercentage: 91,
-  rationale: 'Demonstrated high aptitude in Database Systems (90%), Machine Learning (88%), and Algorithms (80%). Addressing the identified low-level memory management gap will complete competency for high-performance AI infra.',
+  roleTitle: 'Cloud Infrastructure & Distributed Systems Engineer',
+  matchPercentage: 92,
+  rationale: 'Demonstrated high aptitude across Database Systems (88%), Cloud Infrastructure (85%), and Algorithms (82%). Evaluated strictly by subject marks against the 70% mastery benchmark.',
   verifiedStrengths: [
-    'Relational Schema Design & Querying',
-    'Machine Learning Pipelines & Data Modeling',
-    'Algorithm Analysis & Complexity Reduction',
-    'High Micro-Task Completion Consistency (81%)'
+    'Database Management Systems (CS301) - 88.0% (O Grade)',
+    'Data Structures & Algorithms (CS201) - 82.0% (A+ Grade)',
+    'DevOps & Cloud Infrastructure (CS502) - 85.0% (A+ Grade)'
   ],
   skillGaps: [
-    'Virtual Memory & C/C++ Low-Level Systems Tuning',
-    'Distributed Concurrency & Locking Semantics'
+    'No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)'
   ],
   recommendedElectives: [
-    'High-Performance Computing (BE Elective I)',
-    'Cloud Systems & MLOps Architecture (BE Elective II)'
+    'High-Performance Computing & GPU Architecture (BE Elective I)',
+    'Cloud Systems & MLOps Architecture (BE Elective II)',
+    'Distributed Systems & Cloud Computing (BE Elective III)'
   ]
 };

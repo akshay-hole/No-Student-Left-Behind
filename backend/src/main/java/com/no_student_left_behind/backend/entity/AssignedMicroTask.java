@@ -41,7 +41,7 @@ public class AssignedMicroTask {
 
     @Column(length = 50)
     @Builder.Default
-    private String category = "PRACTICE"; // 'QUIZ', 'CODING', 'READING', 'REVISION'
+    private String category = "PRACTICE"; // 'QUIZ', 'CODING', 'READING', 'REVISION', 'EXAM_REMEDIAL', 'GENERAL_ASSIGNMENT'
 
     @Column(length = 20)
     @Builder.Default
@@ -59,7 +59,33 @@ public class AssignedMicroTask {
 
     @Column(nullable = false, length = 30)
     @Builder.Default
-    private String status = "PENDING"; // 'PENDING', 'IN_PROGRESS', 'COMPLETED'
+    private String status = "PENDING"; // 'PENDING', 'SUBMITTED_FOR_REVIEW', 'COMPLETED'
+
+    @Column(name = "exam_type", length = 50)
+    private String examType; // 'UNIT_TEST_1', 'IN_SEM', 'UNIT_TEST_2', 'PRELIM', etc.
+
+    @Column(name = "exam_score_percentage")
+    private Double examScorePercentage;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "faculty_assignment_id")
+    private FacultyAssignment facultyAssignment;
+
+    @Column(name = "is_physically_verified")
+    @Builder.Default
+    private Boolean isPhysicallyVerified = false;
+
+    @Column(name = "verified_by_faculty_name", length = 100)
+    private String verifiedByFacultyName;
+
+    @Column(name = "verification_remarks", length = 255)
+    private String verificationRemarks;
+
+    @Column(name = "student_submission_notes", columnDefinition = "TEXT")
+    private String studentSubmissionNotes;
+
+    @Column(name = "submitted_at")
+    private LocalDateTime submittedAt;
 
     @Column(name = "completed_at")
     private LocalDateTime completedAt;

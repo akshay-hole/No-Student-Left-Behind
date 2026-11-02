@@ -20,13 +20,13 @@ public class AssessmentController {
     private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
 
     @GetMapping("/quizzes")
-    public ResponseEntity<List<DiagnosticQuiz>> getQuizzes(@RequestParam(required = false) String yearCode) {
-        return ResponseEntity.ok(assessmentService.getAvailableQuizzes(yearCode));
+    public ResponseEntity<List<Map<String, Object>>> getQuizzes(@RequestParam(required = false) String yearCode) {
+        return ResponseEntity.ok(assessmentService.getAvailableQuizzesDto(yearCode));
     }
 
     @GetMapping("/quizzes/{quizId}/questions")
-    public ResponseEntity<List<DiagnosticQuestion>> getQuizQuestions(@PathVariable Long quizId) {
-        return ResponseEntity.ok(assessmentService.getQuizQuestions(quizId));
+    public ResponseEntity<List<Map<String, Object>>> getQuizQuestions(@PathVariable Long quizId) {
+        return ResponseEntity.ok(assessmentService.getQuizQuestionsDto(quizId));
     }
 
     @PostMapping("/quizzes/{quizId}/submit")
@@ -42,6 +42,13 @@ public class AssessmentController {
             @RequestParam(required = false) Long topicId,
             @RequestParam(required = false) String topicTitle) {
         return ResponseEntity.ok(assessmentService.getRemedialQuestionsForTopic(topicId, topicTitle));
+    }
+
+    @GetMapping("/subject-remedial-questions")
+    public ResponseEntity<List<Map<String, Object>>> getSubjectRemedialQuestions(
+            @RequestParam(required = false) Long subjectId,
+            @RequestParam(required = false) String subjectName) {
+        return ResponseEntity.ok(assessmentService.getRemedialQuestionsForSubject(subjectId, subjectName));
     }
 
     @PostMapping("/reassess")

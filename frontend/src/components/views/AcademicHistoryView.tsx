@@ -12,6 +12,7 @@ import {
   UserCheck
 } from 'lucide-react';
 import apiClient from '../../services/apiClient';
+import { StudentExamAssessmentsView } from '../student/StudentExamAssessmentsView';
 
 interface CourseMarks {
   subjectId: number;
@@ -57,8 +58,8 @@ interface AcademicHistoryViewProps {
   onNavigateTab?: (tab: string) => void;
 }
 
-export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavigateTab }) => {
-  const [activeTab, setActiveTab] = useState<'cie-marks' | 'four-year'>('cie-marks');
+export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavigateTab: _onNavigateTab }) => {
+  const [activeTab, setActiveTab] = useState<'exam-assessments' | 'cie-marks' | 'four-year'>('exam-assessments');
   const [transcript, setTranscript] = useState<StudentTranscript | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
@@ -226,7 +227,20 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
       )}
 
       {/* View Switcher Tabs */}
-      <div className="flex items-center gap-2 border-b border-[#E2E2DE] pb-2">
+      <div className="flex flex-wrap items-center gap-2 border-b border-[#E2E2DE] pb-2">
+        <button
+          type="button"
+          onClick={() => setActiveTab('exam-assessments')}
+          className={`px-4 py-2 text-xs font-bold rounded-xl transition-colors cursor-pointer flex items-center gap-2 ${
+            activeTab === 'exam-assessments'
+              ? 'bg-jit-red text-white shadow-xs'
+              : 'bg-white hover:bg-[#F0F0EC] text-[#454746] border border-[#E2E2DE]'
+          }`}
+        >
+          <FileSpreadsheet className="w-3.5 h-3.5" />
+          <span>Exam-Wise Marks & Remedial Assignments (&lt; 70%)</span>
+        </button>
+
         <button
           type="button"
           onClick={() => setActiveTab('cie-marks')}
@@ -237,7 +251,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
           }`}
         >
           <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span>Active Term Continuous Evaluation (CIE) Marksheet</span>
+          <span>Active Term CIE Marksheet</span>
         </button>
 
         <button
@@ -253,6 +267,13 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
           <span>4-Year Longitudinal Memory (FE → SE → TE → BE)</span>
         </button>
       </div>
+
+            {/* Tab 0: Exam-Wise Assessments & Remedial Assignments */}
+      {activeTab === 'exam-assessments' && (
+        <div className="space-y-4 animate-in fade-in">
+          <StudentExamAssessmentsView />
+        </div>
+      )}
 
       {/* Tab 1: CIE Marksheet */}
       {activeTab === 'cie-marks' && (
@@ -361,11 +382,11 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                               </span>
                               <button
                                 type="button"
-                                onClick={() => onNavigateTab ? onNavigateTab('diagnostics') : null}
+                                onClick={() => setActiveTab('exam-assessments')}
                                 className="inline-flex items-center gap-1 text-[10px] font-bold text-jit-red hover:underline cursor-pointer"
                               >
                                 <Sparkles className="w-3 h-3" />
-                                <span>Launch Remedial Quiz →</span>
+                                <span>View 10-Question Remedial Assignment →</span>
                               </button>
                             </div>
                           ) : (

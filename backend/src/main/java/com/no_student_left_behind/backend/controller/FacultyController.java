@@ -1,9 +1,11 @@
 package com.no_student_left_behind.backend.controller;
 
-import com.no_student_left_behind.backend.dto.AdminUserResponse;
-import com.no_student_left_behind.backend.dto.FacultyCohortStudentDto;
-import com.no_student_left_behind.backend.dto.RegisterRequest;
+import com.no_student_left_behind.backend.dto.*;
+import com.no_student_left_behind.backend.service.FacultyAssignmentService;
 import com.no_student_left_behind.backend.service.FacultyService;
+import com.no_student_left_behind.backend.service.TeachingAllocationService;
+import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
+import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +14,7 @@ import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/faculty")
@@ -20,12 +23,13 @@ import java.util.List;
 public class FacultyController {
 
     private final FacultyService facultyService;
-    private final com.no_student_left_behind.backend.service.TeachingAllocationService teachingAllocationService;
-    private final com.no_student_left_behind.backend.repository.FacultyProfileRepository facultyProfileRepository;
-    private final com.no_student_left_behind.backend.service.DepartmentScopeService departmentScopeService;
+    private final TeachingAllocationService teachingAllocationService;
+    private final FacultyAssignmentService facultyAssignmentService;
+    private final FacultyProfileRepository facultyProfileRepository;
+    private final DepartmentScopeService departmentScopeService;
 
     @GetMapping
-    public ResponseEntity<List<java.util.Map<String, Object>>> getAllFaculty(
+    public ResponseEntity<List<Map<String, Object>>> getAllFaculty(
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         String username = userDetails != null ? userDetails.getUsername() : null;
@@ -47,7 +51,7 @@ public class FacultyController {
 
         return ResponseEntity.ok(profiles.stream()
                 .map(f -> {
-                    java.util.Map<String, Object> map = new java.util.HashMap<>();
+                    Map<String, Object> map = new java.util.HashMap<>();
                     map.put("id", f.getId());
                     map.put("userId", f.getUser() != null ? f.getUser().getId() : null);
                     String fullName = f.getUser() != null ? (f.getUser().getFirstName() + " " + f.getUser().getLastName()).trim() : "Faculty " + f.getEmployeeCode();
@@ -76,7 +80,7 @@ public class FacultyController {
     }
 
     @GetMapping("/my-subjects")
-    public ResponseEntity<List<com.no_student_left_behind.backend.dto.FacultySubjectAssignmentDto>> getMyAssignedSubjects(
+    public ResponseEntity<List<FacultySubjectAssignmentDto>> getMyAssignedSubjects(
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
@@ -93,15 +97,15 @@ public class FacultyController {
     }
 
     @PostMapping("/assign-subject")
-    public ResponseEntity<com.no_student_left_behind.backend.dto.FacultySubjectAssignmentDto> assignSubject(
-            @Valid @RequestBody com.no_student_left_behind.backend.dto.AssignSubjectRequest request
+    public ResponseEntity<FacultySubjectAssignmentDto> assignSubject(
+            @Valid @RequestBody AssignSubjectRequest request
     ) {
         return ResponseEntity.ok(teachingAllocationService.assignSubject(request));
     }
 
     @PostMapping("/marks")
-    public ResponseEntity<java.util.Map<String, Object>> recordExamMarks(
-            @Valid @RequestBody com.no_student_left_behind.backend.dto.RecordMarksRequest request,
+    public ResponseEntity<Map<String, Object>> recordExamMarks(
+            @Valid @RequestBody RecordMarksRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
         String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
@@ -109,7 +113,7 @@ public class FacultyController {
     }
 
     @GetMapping("/marks")
-    public ResponseEntity<List<com.no_student_left_behind.backend.dto.StudentMarkEntryDto>> getExistingMarks(
+    public ResponseEntity<List<StudentMarkEntryDto>> getExistingMarks(
             @RequestParam Long subjectId,
             @RequestParam String examType,
             @RequestParam(required = false) Long topicId
@@ -118,9 +122,62 @@ public class FacultyController {
     }
 
     @GetMapping("/grade-sheet/{subjectId}")
-    public ResponseEntity<com.no_student_left_behind.backend.dto.CourseGradeSheetDto> getGradeSheet(
+    public ResponseEntity<CourseGradeSheetDto> getGradeSheet(
             @PathVariable Long subjectId
     ) {
         return ResponseEntity.ok(teachingAllocationService.getCourseGradeSheet(subjectId));
+    }
+
+    // --- NEW ASSIGNMENT & EXAM-WISE TRACKING ENDPOINTS ---
+
+    @PostMapping("/assignments")
+    public ResponseEntity<FacultyAssignmentDto> uploadAssignment(
+            @Valid @RequestBody FacultyAssignmentUploadRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        return ResponseEntity.ok(facultyAssignmentService.uploadAssignment(request, username));
+    }
+
+    @GetMapping("/assignments")
+    public ResponseEntity<List<FacultyAssignmentDto>> getAssignments(
+            @RequestParam(required = false) Long subjectId,
+            @RequestParam(required = false) String assignmentType
+    ) {
+        return ResponseEntity.ok(facultyAssignmentService.getAssignments(subjectId, assignmentType));
+    }
+
+    @GetMapping("/exam-tracker")
+    public ResponseEntity<List<ExamTrackerRowDto>> getExamTracker(
+            @RequestParam Long subjectId,
+            @RequestParam(defaultValue = "UNIT_TEST_1") String examType,
+            @RequestParam(required = false, defaultValue = "ALL") String statusFilter
+    ) {
+        return ResponseEntity.ok(facultyAssignmentService.getExamTracker(subjectId, examType, statusFilter));
+    }
+
+    @PostMapping("/assignments/{taskId}/verify-physical")
+    public ResponseEntity<Map<String, Object>> verifyPhysicalAssignment(
+            @PathVariable Long taskId,
+            @RequestBody(required = false) VerifyPhysicalAssignmentRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        String remarks = request != null ? request.getRemarks() : "Assignment checked physically.";
+        return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, remarks, username));
+    }
+
+    @PostMapping("/assignments/verify-physical")
+    public ResponseEntity<Map<String, Object>> verifyPhysicalAssignmentDirect(
+            @RequestBody(required = false) Map<String, Object> body,
+            @AuthenticationPrincipal UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        Long taskId = body != null && body.get("taskId") != null ? Long.valueOf(body.get("taskId").toString()) : null;
+        Long studentProfileId = body != null && body.get("studentProfileId") != null ? Long.valueOf(body.get("studentProfileId").toString()) : null;
+        Long subjectId = body != null && body.get("subjectId") != null ? Long.valueOf(body.get("subjectId").toString()) : null;
+        String examType = body != null && body.get("examType") != null ? body.get("examType").toString() : "UNIT_TEST_1";
+        String remarks = body != null && body.get("remarks") != null ? body.get("remarks").toString() : "Assignment checked physically.";
+        return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, studentProfileId, subjectId, examType, remarks, username));
     }
 }

@@ -127,14 +127,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   });
 
   useEffect(() => {
-    if (user && token) {
+    if (user) {
       localStorage.setItem('nslb_user', JSON.stringify(user));
-      localStorage.setItem('nslb_token', token);
     } else {
       localStorage.removeItem('nslb_user');
+    }
+  }, [user]);
+
+  useEffect(() => {
+    if (token) {
+      localStorage.setItem('nslb_token', token);
+    } else {
       localStorage.removeItem('nslb_token');
     }
-  }, [user, token]);
+  }, [token]);
 
   const loginWithCredentials = async (
     username: string,
@@ -171,6 +177,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         studentProfileId: data.studentProfileId
       };
 
+      localStorage.setItem('nslb_user', JSON.stringify(authUser));
+      localStorage.setItem('nslb_token', jwtToken);
       setToken(jwtToken);
       setUser(authUser);
 
@@ -204,6 +212,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         studentProfileId: resData.studentProfileId
       };
 
+      localStorage.setItem('nslb_user', JSON.stringify(authUser));
+      localStorage.setItem('nslb_token', jwtToken);
       setToken(jwtToken);
       setUser(authUser);
 
@@ -236,6 +246,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         token: jwtToken
       };
 
+      localStorage.setItem('nslb_user', JSON.stringify(authUser));
+      localStorage.setItem('nslb_token', jwtToken);
       setToken(jwtToken);
       setUser(authUser);
 
@@ -258,8 +270,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       ...customUser,
       role
     };
+    const demoToken = 'demo_mock_jwt_token';
+    localStorage.setItem('nslb_user', JSON.stringify(loggedInUser));
+    localStorage.setItem('nslb_token', demoToken);
+    setToken(demoToken);
     setUser(loggedInUser);
-    setToken('demo_mock_jwt_token');
   };
 
   const logout = () => {
@@ -270,10 +285,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const switchRole = (role: UserRole) => {
-    if (role === 'STUDENT') setUser(DEMO_STUDENT);
-    else if (role === 'FACULTY') setUser(DEMO_FACULTY);
-    else if (role === 'ADMIN') setUser(DEMO_ADMIN);
-    else if (role === 'DEPT_ADMIN') setUser(DEMO_DEPT_ADMIN);
+    let target = DEMO_STUDENT;
+    if (role === 'FACULTY') target = DEMO_FACULTY;
+    else if (role === 'ADMIN') target = DEMO_ADMIN;
+    else if (role === 'DEPT_ADMIN') target = DEMO_DEPT_ADMIN;
+    
+    const demoToken = 'demo_mock_jwt_token';
+    localStorage.setItem('nslb_user', JSON.stringify(target));
+    localStorage.setItem('nslb_token', demoToken);
+    setToken(demoToken);
+    setUser(target);
   };
 
   const getAuthHeaders = (): Record<string, string> => {

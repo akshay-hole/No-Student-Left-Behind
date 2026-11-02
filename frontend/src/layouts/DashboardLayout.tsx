@@ -12,17 +12,20 @@ import { FacultyDiagnosticsView } from '../components/faculty/FacultyDiagnostics
 import { FacultyInterventionsView } from '../components/faculty/FacultyInterventionsView';
 import { FacultyGradesView } from '../components/faculty/FacultyGradesView';
 import { FacultyLongitudinalView } from '../components/faculty/FacultyLongitudinalView';
+import { FacultyExamTrackerView } from '../components/faculty/FacultyExamTrackerView';
 import { TasksView } from '../components/views/TasksView';
 import { ProgressView } from '../components/views/ProgressView';
 import { ReassessmentView } from '../components/views/ReassessmentView';
 import { LearningHubView } from '../components/views/LearningHubView';
 import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
 import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
+import { StudentExamAssessmentsView } from '../components/student/StudentExamAssessmentsView';
 import { useAuth } from '../context/AuthContext';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
   'dashboard': '/student/dashboard',
+  'exam-assessments': '/student/exam-assessments',
   'diagnostics': '/student/diagnostics',
   'tasks': '/student/tasks',
   'progress': '/student/progress',
@@ -33,6 +36,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   // Faculty views
   'faculty-overview': '/faculty/overview',
   'faculty-students': '/faculty/students',
+  'faculty-assignments': '/faculty/assignments',
   'faculty-interventions': '/faculty/interventions',
   'faculty-grades': '/faculty/grades',
   // Admin & Department Admin views
@@ -84,15 +88,19 @@ export const DashboardLayout: React.FC = () => {
   const [facultyBatch, setFacultyBatch] = useState(() => {
     const dept = user?.department?.toLowerCase() || '';
     const deptCode = dept.includes('robot')
-      ? 'Robo'
+      ? 'Robotics'
       : dept.includes('it') || dept.includes('information')
       ? 'IT'
-      : dept.includes('ai')
+      : dept.includes('ai') || dept.includes('data')
       ? 'AIDS'
+      : dept.includes('mech')
+      ? 'Mech'
+      : dept.includes('civil')
+      ? 'Civil'
       : dept.includes('telecom') || dept.includes('entc')
       ? 'ENTC'
       : 'Comp';
-    return `TE ${deptCode} - Div B`;
+    return `TE ${deptCode} - Div A`;
   });
 
   // Updates the browser URL address bar dynamically as tabs change
@@ -121,31 +129,37 @@ export const DashboardLayout: React.FC = () => {
       validTab = (mappedTab && mappedTab.startsWith('admin-')) ? mappedTab : 'admin-overview';
     } else if (user.role === 'FACULTY') {
       validTab = (mappedTab && (mappedTab.startsWith('faculty-') || mappedTab === 'diagnostics' || mappedTab === 'academic-history'))
-        ? mappedTab
+        ? mappedTab 
         : 'faculty-students';
     } else {
-      validTab = (mappedTab && !mappedTab.startsWith('admin-') && !mappedTab.startsWith('faculty-'))
-        ? mappedTab
+      validTab = (mappedTab && !mappedTab.startsWith('admin-') && !mappedTab.startsWith('faculty-')) 
+        ? mappedTab 
         : 'dashboard';
     }
 
-    const validPath = TAB_TO_PATH[validTab];
-    if (currentPath !== validPath) {
-      window.history.replaceState({ tab: validTab }, '', validPath);
-    }
     setCurrentTab(validTab);
+    const targetPath = TAB_TO_PATH[validTab];
+    if (currentPath !== targetPath) {
+      window.history.replaceState({ tab: validTab }, '', targetPath);
+    }
 
-    const handlePopState = () => {
+    const handlePopState = (event: PopStateEvent) => {
       const path = window.location.pathname;
-      const mapped = PATH_TO_TAB[path];
-      if (mapped) {
+      const tabFromPath = PATH_TO_TAB[path];
+      if (tabFromPath) {
         if (user.role === 'ADMIN' || user.role === 'DEPT_ADMIN') {
-          setCurrentTab(mapped.startsWith('admin-') ? mapped : 'admin-overview');
+          if (tabFromPath.startsWith('admin-')) setCurrentTab(tabFromPath);
         } else if (user.role === 'FACULTY') {
-          setCurrentTab((mapped.startsWith('faculty-') || mapped === 'diagnostics' || mapped === 'academic-history') ? mapped : 'faculty-students');
+          if (tabFromPath.startsWith('faculty-') || tabFromPath === 'diagnostics' || tabFromPath === 'academic-history') {
+            setCurrentTab(tabFromPath);
+          }
         } else {
-          setCurrentTab(!mapped.startsWith('admin-') && !mapped.startsWith('faculty-') ? mapped : 'dashboard');
+          if (!tabFromPath.startsWith('admin-') && !tabFromPath.startsWith('faculty-')) {
+            setCurrentTab(tabFromPath);
+          }
         }
+      } else if (event.state?.tab) {
+        setCurrentTab(event.state.tab);
       }
     };
 
@@ -153,44 +167,36 @@ export const DashboardLayout: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user]);
 
-  React.useEffect(() => {
-    if (user?.titleOrYear) {
-      setSelectedYear(user.titleOrYear);
-    }
-    if (user?.department) {
-      const dept = user.department.toLowerCase();
-      const deptCode = dept.includes('robot')
-        ? 'Robo'
-        : dept.includes('it') || dept.includes('information')
-        ? 'IT'
-        : dept.includes('ai')
-        ? 'AIDS'
-        : dept.includes('telecom') || dept.includes('entc')
-        ? 'ENTC'
-        : 'Comp';
-      setFacultyBatch(`TE ${deptCode} - Div B`);
-    }
-  }, [user?.titleOrYear, user?.department]);
-
-  // If user is not authenticated, render Login Page
   if (!user) {
-    return <LoginPage onLoginSuccess={() => {}} />;
+    return (
+      <LoginPage
+        onLoginSuccess={() => {
+          const stored = localStorage.getItem('nslb_user');
+          if (stored) {
+            try {
+              const u = JSON.parse(stored);
+              const path = u.role === 'ADMIN' || u.role === 'DEPT_ADMIN'
+                ? '/admin/overview'
+                : u.role === 'FACULTY'
+                ? '/faculty/students'
+                : '/student/dashboard';
+              window.history.pushState({}, '', path);
+            } catch (ignored) {}
+          }
+        }}
+      />
+    );
   }
 
   const handleToggleTask = (taskId: string) => {
     setData((prev) => {
-      const updatedTasks = prev.upcomingTasks.map((t) => {
-        if (t.id === taskId) {
-          const nextStatus = t.status === 'Completed' ? 'Pending' : 'Completed';
-          return { ...t, status: nextStatus as 'Pending' | 'Completed' };
-        }
-        return t;
-      });
-
+      const updatedTasks = prev.upcomingTasks.map((t) =>
+        t.id === taskId
+          ? { ...t, status: (t.status === 'Completed' ? 'Pending' : 'Completed') as 'Pending' | 'Completed' }
+          : t
+      );
+      const isNowCompleted = updatedTasks.find((t) => t.id === taskId)?.status === 'Completed';
       const pendingCount = updatedTasks.filter((t) => t.status === 'Pending').length;
-      const completedCount = updatedTasks.filter((t) => t.status === 'Completed').length;
-      const baseMastered = 24;
-      const newTopicsMastered = Math.min(prev.metrics.totalTopics, baseMastered + completedCount);
 
       return {
         ...prev,
@@ -198,8 +204,7 @@ export const DashboardLayout: React.FC = () => {
         metrics: {
           ...prev.metrics,
           pendingTasksCount: pendingCount,
-          topicsMastered: newTopicsMastered,
-          overallProgressPercent: Math.round((newTopicsMastered / prev.metrics.totalTopics) * 100)
+          topicsMastered: isNowCompleted ? prev.metrics.topicsMastered + 1 : Math.max(0, prev.metrics.topicsMastered - 1)
         }
       };
     });
@@ -218,6 +223,8 @@ export const DashboardLayout: React.FC = () => {
               onBatchChange={setFacultyBatch}
             />
           );
+        case 'faculty-assignments':
+          return <FacultyExamTrackerView />;
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
         case 'faculty-interventions':
@@ -252,6 +259,8 @@ export const DashboardLayout: React.FC = () => {
     switch (currentTab) {
       case 'dashboard':
         return <DashboardPage searchQuery={searchQuery} />;
+      case 'exam-assessments':
+        return <StudentExamAssessmentsView />;
       case 'diagnostics':
         return <DiagnosticsView />;
       case 'tasks':
