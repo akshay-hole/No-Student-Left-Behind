@@ -8,7 +8,7 @@
 - Audit branch currently has 283 tracked files: the 279-file source baseline plus four audit documents.
 - This is a read-only source audit from GitHub. No local build, CI run, browser test, live API request, database query, or external AI call was executed by ChatGPT.
 - Historical test claims inside documents are not treated as independent evidence.
-- This project brain is a living system map. Review coverage is in FILE_INVENTORY.md; the audit is not accepted until every local and tracked file is semantically reviewed and runtime evidence exists.
+- This project brain is a living system map. Review coverage is in FILE_INVENTORY.md; the tracked text-source review is complete; the audit is not accepted until local untracked/ignored files are inventoried, binary artifacts are inspected, and runtime evidence exists.
 
 ## 2. Product purpose and non-negotiable principles
 
