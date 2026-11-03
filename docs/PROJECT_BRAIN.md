@@ -188,3 +188,7 @@ Latest shared-memory decision from 2026-11-02: weak-performance detection is sub
 - Curriculum seed contains 71 subjects and five units each (355 syllabus topics). The seeded assessment scheme has totalMaxMarks=100 and RAW_SUM, while component raw max values total 155 and component weightages total 120%. The remediation threshold is seeded as 50%.
 - Seeded exam scores are generated from CGPA-based ratios and persisted as ExamAssessmentScore records for all student/subject combinations; these are synthetic demonstration marks mixed into the same model as official marks. A special Ananya sample is hand-crafted. Seed assignment generation attaches all seeded assignments to the first faculty found.
 - `AdminServiceImpl`, `DataInitializerServiceImpl`, backend interfaces/DTOs/entities/repositories/security/controllers, application services, frontend pages/components/services, build/deployment config and scripts have been first-pass reviewed. See issue register below.
+
+## Specification-document review completed
+
+All 17 original specification documents were fetched and read for their full structural/content claims, and their material data-model, roles, API, academic, design, security, deployment and testing requirements were compared against implementation. The resulting conflicts are recorded in `DECISIONS_AND_GAPS.md`. Remaining questions are institutional policy/approval decisions and runtime tests—not unread specification files.
