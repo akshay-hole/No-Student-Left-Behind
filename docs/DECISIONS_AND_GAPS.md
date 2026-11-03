@@ -91,3 +91,7 @@
 - Each seeded scheme has 120% weightage, 155 raw max marks and totalMaxMarks 100 using RAW_SUM, with 50% remediation threshold. It cannot represent a valid sum/weight scheme until corrected.
 - All seeded marks are generated from CGPA ratios and stored in the normal exam-score table. Add explicit DEMO provenance/environment isolation; never mix with official marks.
 - `AdminServiceImpl` must fail closed if actor missing or unknown. Never default to super-admin. Explicitly classify Dept Admin, use department IDs, and scope every operation even when principal is null (reject instead).
+
+## Specification review status
+
+All 17 original specification documents have been content-reviewed. The main unresolved points are explicit owner/institution decisions and runtime verification. They are not silently treated as accepted requirements or implemented functionality.
