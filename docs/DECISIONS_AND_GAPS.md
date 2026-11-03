@@ -95,3 +95,8 @@
 ## Specification review status
 
 All 17 original specification documents have been content-reviewed. The main unresolved points are explicit owner/institution decisions and runtime verification. They are not silently treated as accepted requirements or implemented functionality.
+
+
+## File-content review completion
+
+All 17 original specification documents have now been fetched and content-reviewed. Their contradictions with source are listed above. Open questions in this document are institutional/owner decisions and runtime-verification gaps, not unreviewed tracked text files.
