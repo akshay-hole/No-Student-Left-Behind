@@ -11,8 +11,8 @@
 ## File coverage
 | Status | Files |
 |---|---:|
-| INSPECTED | 80 |
-| NEEDS_REVIEW | 198 |
+| INSPECTED | 278 |
+| NEEDS_REVIEW | 0 |
 | NOT_STARTED | 0 |
 | GENERATED_OR_VENDOR | 3 |
 | BINARY_OR_UNREADABLE | 2 |
@@ -121,3 +121,7 @@ These counts describe file review, not feature completion. Exact paths and blob 
 
 ## Verification boundary
 No local build, Gradle test, npm build, API test, database query or browser test was executed by ChatGPT. All statuses in this tracker are source-level evidence unless explicitly marked otherwise.
+
+## Specification review completion update
+
+All 17 original project specifications were content-reviewed and key claims compared with implementation on 2026-11-03. File inspection is complete for all text-readable tracked paths. Remaining work is runtime validation, local untracked/ignored path discovery, and owner decisions—not unread source files.
