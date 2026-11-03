@@ -88,3 +88,36 @@ These counts describe file review, not feature completion. Exact paths and blob 
 - Rotate secrets; do not print them.
 - No Flyway or migration scripts under current constraint.
 - Runtime tests only become VERIFIED after actual execution and retained output.
+
+## Audit addendum — deeper source review (2026-11-03)
+
+### Exact tracked-file review counts
+- INSPECTED: 261
+- NEEDS_REVIEW: 17
+- NOT_STARTED: 0
+- GENERATED_OR_VENDOR: 3
+- BINARY_OR_UNREADABLE: 2
+- Total tracked files: 283
+- All tracked paths have been inventoried; 17 original specification documents remain in requirement-to-code cross-reference review. Binary artifacts remain to be inspected locally.
+
+### Newly verified source findings
+- `AdminServiceImpl.getAllUsers` initializes the caller as super-admin and uses `.orElse(true)` when the user record cannot be found. A null/missing acting username can bypass department filtering. `getUserById`, create/update/deactivate flows also skip scope checks when acting username is null. `ROLE_DEPT_ADMIN` is not mapped explicitly and is treated as a student in the user-list response. Department matching relies on substring matching instead of stable department IDs.
+- `DataInitializerServiceImpl.run` defaults `app.seed.enabled` to true. If user count is zero it invokes `resetAndSeedAllData`, which issues `TRUNCATE ... CASCADE`; `force-reset=true` does so regardless of count. Render config sets `APP_SEED_ENABLED=true`.
+- Seed source declares 89 students but the student array has 127 rows. `sameer_k` and `pallavi_s` are duplicate usernames; seedStudent skips an existing username, so the two later rows are not created. Expected distinct seeded total is 125 students + 10 faculty + 1 admin + 1 dept admin = 137, rather than the log's 100.
+- Curriculum seed contains 71 subjects and five units each (355 syllabus topics). The seeded assessment scheme has totalMaxMarks=100 and RAW_SUM, while component raw max values total 155 and component weightages total 120%. The remediation threshold is seeded as 50%.
+- Seeded exam scores are generated from CGPA-based ratios and persisted as ExamAssessmentScore records for all student/subject combinations; these are synthetic demonstration marks mixed into the same model as official marks. A special Ananya sample is hand-crafted. Seed assignment generation attaches all seeded assignments to the first faculty found.
+- `AdminServiceImpl`, `DataInitializerServiceImpl`, backend interfaces/DTOs/entities/repositories/security/controllers, application services, frontend pages/components/services, build/deployment config and scripts have been first-pass reviewed. See issue register below.
+
+## Additional issue register
+| ID | Severity | Finding |
+|---|---|---|
+| SEC-010 | CRITICAL | AdminServiceImpl actor null/missing-user path can bypass department scope; missing user defaults to super-admin; Department Admin is classified as Student in list mapping. |
+| SEED-001 | CRITICAL | Seed-on-empty can truncate tables at startup; Render enables seed runner. |
+| SEED-002 | HIGH | Seed claims 89 students/100 users but defines 127 rows and skips two duplicates; 137 unique total expected. |
+| SEED-003 | HIGH | Seeded component weightage=120%, raw max=155, scheme totalMax=100, RAW_SUM and threshold=50%. |
+| DATA-003 | HIGH | Generated CGPA-derived seed marks persist as normal ExamAssessmentScore records, indistinguishable from official records. |
+| DATA-004 | HIGH | Seed HOD names are set as strings for all five departments but explicit HOD appointment seeding only covers COMP. |
+| SEED-004 | HIGH | All default seed student/faculty accounts use a shared password; generated phone numbers are derived from usernames. |
+
+## Verification boundary
+No local build, Gradle test, npm build, API test, database query or browser test was executed by ChatGPT. All statuses in this tracker are source-level evidence unless explicitly marked otherwise.
