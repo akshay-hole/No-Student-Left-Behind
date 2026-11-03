@@ -169,3 +169,22 @@ Latest shared-memory decision from 2026-11-02: weak-performance detection is sub
 - Confirm Department Admin permissions and faculty scope source (department, subject, division/cohort).
 - Define remedial attendance event, actor, evidence, correction/audit requirements.
 - Confirm Neon data is demo-only or real student data before any test/reset.
+
+## Audit addendum — deeper source review (2026-11-03)
+
+### Exact tracked-file review counts
+- INSPECTED: 261
+- NEEDS_REVIEW: 17
+- NOT_STARTED: 0
+- GENERATED_OR_VENDOR: 3
+- BINARY_OR_UNREADABLE: 2
+- Total tracked files: 283
+- All tracked paths have been inventoried; 17 original specification documents remain in requirement-to-code cross-reference review. Binary artifacts remain to be inspected locally.
+
+### Newly verified source findings
+- `AdminServiceImpl.getAllUsers` initializes the caller as super-admin and uses `.orElse(true)` when the user record cannot be found. A null/missing acting username can bypass department filtering. `getUserById`, create/update/deactivate flows also skip scope checks when acting username is null. `ROLE_DEPT_ADMIN` is not mapped explicitly and is treated as a student in the user-list response. Department matching relies on substring matching instead of stable department IDs.
+- `DataInitializerServiceImpl.run` defaults `app.seed.enabled` to true. If user count is zero it invokes `resetAndSeedAllData`, which issues `TRUNCATE ... CASCADE`; `force-reset=true` does so regardless of count. Render config sets `APP_SEED_ENABLED=true`.
+- Seed source declares 89 students but the student array has 127 rows. `sameer_k` and `pallavi_s` are duplicate usernames; seedStudent skips an existing username, so the two later rows are not created. Expected distinct seeded total is 125 students + 10 faculty + 1 admin + 1 dept admin = 137, rather than the log's 100.
+- Curriculum seed contains 71 subjects and five units each (355 syllabus topics). The seeded assessment scheme has totalMaxMarks=100 and RAW_SUM, while component raw max values total 155 and component weightages total 120%. The remediation threshold is seeded as 50%.
+- Seeded exam scores are generated from CGPA-based ratios and persisted as ExamAssessmentScore records for all student/subject combinations; these are synthetic demonstration marks mixed into the same model as official marks. A special Ananya sample is hand-crafted. Seed assignment generation attaches all seeded assignments to the first faculty found.
+- `AdminServiceImpl`, `DataInitializerServiceImpl`, backend interfaces/DTOs/entities/repositories/security/controllers, application services, frontend pages/components/services, build/deployment config and scripts have been first-pass reviewed. See issue register below.
