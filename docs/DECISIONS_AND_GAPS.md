@@ -73,3 +73,21 @@
 - Add syllabus versioning and published assessment scheme immutability.
 - Remove mock success/synthetic score from real environment.
 - Add meaningful backend/frontend tests to CI.
+
+## Additional issue register
+| ID | Severity | Finding |
+|---|---|---|
+| SEC-010 | CRITICAL | AdminServiceImpl actor null/missing-user path can bypass department scope; missing user defaults to super-admin; Department Admin is classified as Student in list mapping. |
+| SEED-001 | CRITICAL | Seed-on-empty can truncate tables at startup; Render enables seed runner. |
+| SEED-002 | HIGH | Seed claims 89 students/100 users but defines 127 rows and skips two duplicates; 137 unique total expected. |
+| SEED-003 | HIGH | Seeded component weightage=120%, raw max=155, scheme totalMax=100, RAW_SUM and threshold=50%. |
+| DATA-003 | HIGH | Generated CGPA-derived seed marks persist as normal ExamAssessmentScore records, indistinguishable from official records. |
+| DATA-004 | HIGH | Seed HOD names are set as strings for all five departments but explicit HOD appointment seeding only covers COMP. |
+| SEED-004 | HIGH | All default seed student/faculty accounts use a shared password; generated phone numbers are derived from usernames. |
+
+## Seed and administrative service concerns
+- `DataInitializerServiceImpl` startup runner can call truncation when no users exist; production seed flag is enabled. Disable seed runner in production and separate immutable demo data from institutional data.
+- Clean seed population count is inconsistent: 127 student rows, 2 duplicate usernames skipped, actual 125 unique students. Seed log claims 89 students/100 users.
+- Each seeded scheme has 120% weightage, 155 raw max marks and totalMaxMarks 100 using RAW_SUM, with 50% remediation threshold. It cannot represent a valid sum/weight scheme until corrected.
+- All seeded marks are generated from CGPA ratios and stored in the normal exam-score table. Add explicit DEMO provenance/environment isolation; never mix with official marks.
+- `AdminServiceImpl` must fail closed if actor missing or unknown. Never default to super-admin. Explicitly classify Dept Admin, use department IDs, and scope every operation even when principal is null (reject instead).
