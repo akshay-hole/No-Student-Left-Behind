@@ -1,46 +1,75 @@
 # Decisions, Conflicts, Risks and Open Questions
 
-## Existing constraints
-- Hibernate ddl-auto=update is the current DB strategy. Do not add Flyway or migration scripts.
-- Advisory points and AI guidance must never change official faculty-controlled grades.
-- Latest shared decision says subject-level gap below 70%, no micro-topic tracking, ten-question remediation per exam.
-- Institutional assessment rules must be confirmed before grade logic is considered production-safe.
+## Current constraints
+- Keep PostgreSQL + Hibernate ddl-auto=update. Do not introduce Flyway or migration scripts without explicit owner approval.
+- AI recommendations/advisory points never modify official grades.
+- Latest shared decision: subject-level weakness below 70%, ten-question remedial assignment, no micro-topic remediation trigger. Current source is inconsistent with that decision.
+- Rotate any credential committed to the repository; do not echo values in docs or logs.
 
-## Conflicts to resolve with evidence
-| Topic | Older docs / memory | Source observation | Status |
+## Documentation vs source conflict matrix
+| Topic | Docs/memory | Source observation | Resolution |
 |---|---|---|---|
-| React | README and shared memory say React 18 | package metadata says React 19.2.8 | Verify with lock/install/runtime |
-| Flyway | README/older project plan describe Flyway | Gradle build has no Flyway; database spec says no Flyway | Preserve no-Flyway decision |
-| Roles | README lists 3 primary roles | source includes DEPT_ADMIN | Update canonical role model after approval |
-| Routing | docs say React Router v6 | custom pushState navigation; no dependency seen | Docs stale |
-| Data fetching | docs mention TanStack Query | package metadata lacks it | Docs stale |
-| Diagnostic granularity | source-of-truth emphasizes topic weaknesses | latest decision removes micro-topic tracking; marks pipeline retains it | Owner decision required |
-| Remediation threshold | docs and code have 50% and 70% | quiz 70%; marks fallback 50% | One approved rule required |
-| AI fallback | shared memory says Groq fallback | Groq is selected only when provider=groq; no automatic fallback observed | Decide provider order |
-| PII | README claims identifiers removed | career prompt includes student name/profile | Privacy correction required |
-| Student data | docs imply actual academic metrics | source has demo/default CGPA/points/scores | Need production/demo boundary |
+| React | README/old memory: React 18 | React 19.2.8 in package.json | Validate lock/runtime and update docs |
+| React Router | docs: v6 | v7.18.4 dependency; DashboardLayout custom history; CareerGuidanceView uses Link | Describe actual hybrid or standardize |
+| TanStack Query | Architecture mentions it | No package dependency | Remove claim or approve adoption |
+| Flyway | README/project plan/architecture mention Flyway; Database Design title has migration section but header says no Flyway | Gradle build has no Flyway; ddl-auto update | Preserve no-Flyway requirement; remove stale sequence |
+| Roles | Dashboard docs say 3 roles | Source has Student, Faculty, Admin, Dept Admin | Standardize 4-role model and mocks |
+| Diagnostic granularity | Older specs use topics | latest decision is subject-level; marks pipeline still topic-centric | Decide whether topics only remain as provenance |
+| Thresholds | docs and code contain 50%, 65%, 70%, 75% | quiz 70%, mark fallback 50%, mastery rules vary | Institution-approved single central rule |
+| Dynamic assessment | docs require frozen published scheme | create defaults PUBLISHED; updates can mutate; marks fallback | Version and freeze schemes; require exact component |
+| Syllabus version | Data model includes syllabus_versions | No SyllabusVersion entity observed | Implement version or amend design |
+| AI failover | shared memory says Groq fallback | Groq only selected by config; no automatic failover | Decide provider policy |
+| AI privacy | requirement says anonymize | prompt includes student name/profile | Fix before real student use |
+| Audit logs | specs include audit_logs | No backend audit model/API; UI local mock | Implement persistent audit log |
+| Attendance | dashboard and specs mention attendance | aggregate scalar only; no remedial attendance endpoint | Define event model/workflow |
+| Transcripts | documents claim official 4-year history | synthetic CGPA-derived scores when marks absent | Only display persisted official data |
+| Tests | final report says ACCEPT/all pass | CI skips backend tests; only contextLoads test; scratch assertions weak | Re-run in isolated environment |
 
-## Critical risks
-- Secrets in Git history may be exposed.
-- Unauthenticated database reset and public admin provisioning.
-- Broken object-level authorization across student/task/assessment/faculty endpoints.
-- Student identity and academic information can reach external LLM prompts.
-- Mock fallbacks hide backend failures.
-- Backend test suite is not run by CI.
-- Grade calculations use double and inconsistent statuses/thresholds.
-- Advisory points ledger reversal/audit behavior needs review.
-- AI cache is in-memory and may become stale or inconsistent across instances.
+## Security and privacy risks
+1. Committed database/JWT/LLM defaults: rotate, move to required secret environment, review Git history.
+2. Broad permitAll: default-deny and authorize role, identity, ownership and resource scope per route.
+3. Public admin registration: remove or require already-authenticated superadmin.
+4. Public reset endpoint: remove from production surface; development-only isolated profile guard.
+5. BOLA across student/task/assessment/faculty ids: bind every resource lookup to JWT principal, department and assigned cohort/course.
+6. Answer-key exposure: keep correctIndex server-side until grading after submission.
+7. Career prompt sends personal student details: minimize/anonymize and obtain institution approval.
+8. Wildcard CORS with credentials: explicit origin allow-list.
+9. Shared default/demo passwords: force onboarding/reset; no reusable common password.
+10. Demo values shown as live: isolate by environment and label clearly.
+
+## Academic/data integrity risks
+- No persisted quiz-attempt history: store student, quiz/question-set version, answers, score, timestamp, attempt count and remediation outcome.
+- Each mark should reference exact assessment scheme/component version and academic year.
+- Use BigDecimal from DTO through persistence/calculation for marks and weightage.
+- Reject negative or over-max marks; do not clamp.
+- Model pending, absent, exempt, not conducted distinctly; institution defines denominator rules.
+- Verify student enrollment and faculty assignment for every mark change.
+- Make points awards idempotent and reversal entries explicit.
+- GET endpoints must not synthesize marks or create tasks.
+- Never infer official marks from CGPA.
+- Use relational IDs and server scope; no fuzzy names as access boundary.
+- Validate HOD faculty membership in department.
+- No versioned syllabus entity or history lock.
 
 ## Questions for product/institution owners
-1. Is 70% the universal remediation threshold or scheme-configurable?
-2. Are topic identifiers retained only as question provenance, or is all topic remediation removed?
-3. What exact assessment schemes apply per semester/course?
-4. How must absent, exempt, pending, and not-conducted assessments be aggregated?
-5. What personal/academic information may be sent to Gemini/Groq? Is external processing approved?
-6. Who may provision the first institutional admin?
-7. Is the Neon DB used with live student records or only synthetic demo records?
-8. What can Department Admin do: HOD appointments, assessment schemes, user administration?
-9. Does faculty authorization derive from department, course assignment, cohort, or all?
-10. What is the required student remedial attendance endpoint/data model?
+1. Is remediation threshold fixed at 70% or configurable by scheme/subject?
+2. Should topic IDs be kept only for question provenance, or removed from remedial state entirely?
+3. What assessment scheme and grade policy applies per curriculum year/course?
+4. How should absent/exempt/pending/not-conducted assessments aggregate?
+5. What does remedial attendance mean? Per session, remedial assignment, notebook review or lecture attendance?
+6. Who marks attendance and what proof/correction workflow is required?
+7. Is Gemini/Groq processing of identifiable student academic data approved?
+8. Who creates the first system admin? Is any public signup for admin role allowed?
+9. Which actions may Department Admin perform (HOD appointment, users, schemes, subject publishing)?
+10. What exactly defines faculty scope: department, assigned subject, division, cohort?
+11. Does Neon contain only synthetic demo records or real student data? Do not reset until confirmed.
+12. What legal/institutional audit retention and tamper-resistance is required?
 
-No conflict is resolved merely by selecting the newest-looking file or memory entry. Record the decision owner, date and supporting approval.
+## Outstanding engineering tasks
+- Build remedial attendance entity/service/controller/API after requirements approval.
+- Add persisted diagnostic attempt history and server-scored quiz flow.
+- Add audit event persistence, append-only semantics and admin-only read APIs.
+- Repair RBAC/BOLA and enforce default-deny.
+- Add syllabus versioning and published assessment scheme immutability.
+- Remove mock success/synthetic score from real environment.
+- Add meaningful backend/frontend tests to CI.
