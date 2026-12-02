@@ -6,6 +6,7 @@ import com.no_student_left_behind.backend.dto.CreateFacultyRequest;
 import com.no_student_left_behind.backend.dto.RegisterRequest;
 import com.no_student_left_behind.backend.dto.UpdateUserRequest;
 import com.no_student_left_behind.backend.entity.*;
+import com.no_student_left_behind.backend.repository.DepartmentAdminAssignmentRepository;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
 import com.no_student_left_behind.backend.repository.RoleRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
@@ -32,6 +33,7 @@ public class AdminServiceImpl implements AdminService {
     private final RoleRepository roleRepository;
     private final FacultyProfileRepository facultyProfileRepository;
     private final StudentProfileRepository studentProfileRepository;
+    private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final DepartmentScopeService departmentScopeService;
 
@@ -124,6 +126,10 @@ public class AdminServiceImpl implements AdminService {
                 .filter(s -> s.getUser() != null)
                 .collect(Collectors.toMap(s -> s.getUser().getId(), s -> s, (a, b) -> a));
 
+        Map<Long, List<DepartmentAdminAssignment>> assignmentsByUserId = departmentAdminAssignmentRepository.findAll().stream()
+                .filter(a -> "ACTIVE".equalsIgnoreCase(a.getStatus()) && a.getUser() != null)
+                .collect(Collectors.groupingBy(a -> a.getUser().getId()));
+
         List<String> authorizedDeptNames = (username != null) 
                 ? departmentScopeService.getUserAuthorizedDepartmentNames(username) 
                 : List.of();
@@ -138,6 +144,7 @@ public class AdminServiceImpl implements AdminService {
         for (User user : users) {
             String roleName = "Student";
             boolean isFaculty = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_FACULTY);
+            boolean isDeptAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_DEPT_ADMIN);
             boolean isAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN);
 
             String department = "Computer Science & Engineering";
@@ -150,6 +157,20 @@ public class AdminServiceImpl implements AdminService {
                 roleName = "Admin";
                 department = "Office of Academic Affairs";
                 identifier = "ADM-" + String.format("%04d", user.getId());
+            } else if (isDeptAdmin) {
+                roleName = "Dept Admin";
+                identifier = "DA-" + String.format("%04d", user.getId());
+                designation = "Department Administrator";
+                List<DepartmentAdminAssignment> userAssignments = assignmentsByUserId.get(user.getId());
+                if (userAssignments != null && !userAssignments.isEmpty() && userAssignments.get(0).getDepartment() != null) {
+                    department = userAssignments.get(0).getDepartment().getName();
+                } else if (facultyByUserId.containsKey(user.getId())) {
+                    FacultyProfile fac = facultyByUserId.get(user.getId());
+                    department = fac.getDepartment();
+                    if (fac.getEmployeeCode() != null) {
+                        identifier = fac.getEmployeeCode();
+                    }
+                }
             } else if (isFaculty) {
                 roleName = "Faculty";
                 FacultyProfile fac = facultyByUserId.get(user.getId());
@@ -215,6 +236,7 @@ public class AdminServiceImpl implements AdminService {
                 .orElseThrow(() -> new IllegalArgumentException("User not found with ID: " + userId));
 
         boolean isFaculty = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_FACULTY);
+        boolean isDeptAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_DEPT_ADMIN);
         boolean isAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN);
 
         String roleName = "Student";
@@ -228,6 +250,22 @@ public class AdminServiceImpl implements AdminService {
             roleName = "Admin";
             department = "Office of Academic Affairs";
             identifier = "ADM-" + String.format("%04d", user.getId());
+        } else if (isDeptAdmin) {
+            roleName = "Dept Admin";
+            identifier = "DA-" + String.format("%04d", user.getId());
+            designation = "Department Administrator";
+            List<DepartmentAdminAssignment> assignments = departmentAdminAssignmentRepository.findByUserIdAndStatus(user.getId(), "ACTIVE");
+            if (!assignments.isEmpty() && assignments.get(0).getDepartment() != null) {
+                department = assignments.get(0).getDepartment().getName();
+            } else {
+                Optional<FacultyProfile> facOpt = facultyProfileRepository.findByUserId(user.getId());
+                if (facOpt.isPresent()) {
+                    department = facOpt.get().getDepartment();
+                    if (facOpt.get().getEmployeeCode() != null) {
+                        identifier = facOpt.get().getEmployeeCode();
+                    }
+                }
+            }
         } else if (isFaculty) {
             roleName = "Faculty";
             Optional<FacultyProfile> facOpt = facultyProfileRepository.findByUserId(user.getId());
@@ -484,6 +522,7 @@ public class AdminServiceImpl implements AdminService {
         Optional<FacultyProfile> facultyOpt = facultyProfileRepository.findByUserId(user.getId());
         boolean isStudent = studentOpt.isPresent();
         boolean isFaculty = facultyOpt.isPresent();
+        boolean isDeptAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_DEPT_ADMIN);
         boolean isAdmin = user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN);
 
         // Security check for acting user
@@ -494,8 +533,8 @@ public class AdminServiceImpl implements AdminService {
 
             if (!isSuperAdmin) {
                 // Acting user is a Department Admin
-                if (isAdmin) {
-                    throw new AccessDeniedException("Access Denied: Department Admin cannot edit System Administrator accounts.");
+                if (isAdmin || isDeptAdmin) {
+                    throw new AccessDeniedException("Access Denied: Department Admin cannot edit administrative accounts.");
                 }
 
                 String currentDept = isStudent ? studentOpt.get().getBranch() : (isFaculty ? facultyOpt.get().getDepartment() : "");
@@ -589,6 +628,14 @@ public class AdminServiceImpl implements AdminService {
             roleName = "Admin";
             department = "Office of Academic Affairs";
             identifier = "ADM-" + String.format("%04d", user.getId());
+        } else if (isDeptAdmin) {
+            roleName = "Dept Admin";
+            identifier = "DA-" + String.format("%04d", user.getId());
+            designation = "Department Administrator";
+            List<DepartmentAdminAssignment> assignments = departmentAdminAssignmentRepository.findByUserIdAndStatus(user.getId(), "ACTIVE");
+            if (!assignments.isEmpty() && assignments.get(0).getDepartment() != null) {
+                department = assignments.get(0).getDepartment().getName();
+            }
         }
 
         log.info("User ID={} updated successfully by acting user '{}'", user.getId(), actingUsername);

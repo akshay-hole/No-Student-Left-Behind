@@ -75,7 +75,10 @@ public class FacultyController {
             @Valid @RequestBody RegisterRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         return ResponseEntity.ok(facultyService.enrollStudent(request, username));
     }
 
@@ -83,7 +86,10 @@ public class FacultyController {
     public ResponseEntity<List<FacultySubjectAssignmentDto>> getMyAssignedSubjects(
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         return ResponseEntity.ok(teachingAllocationService.getMyAssignedSubjects(username));
     }
 
@@ -92,7 +98,10 @@ public class FacultyController {
             @PathVariable Long subjectId,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         return ResponseEntity.ok(teachingAllocationService.getStudentsBySubject(subjectId, username));
     }
 
@@ -108,7 +117,10 @@ public class FacultyController {
             @Valid @RequestBody RecordMarksRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         return ResponseEntity.ok(teachingAllocationService.recordExamMarks(request, username));
     }
 
@@ -135,7 +147,10 @@ public class FacultyController {
             @Valid @RequestBody FacultyAssignmentUploadRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         return ResponseEntity.ok(facultyAssignmentService.uploadAssignment(request, username));
     }
 
@@ -162,7 +177,10 @@ public class FacultyController {
             @RequestBody(required = false) VerifyPhysicalAssignmentRequest request,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         String remarks = request != null ? request.getRemarks() : "Assignment checked physically.";
         return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, remarks, username));
     }
@@ -172,7 +190,10 @@ public class FacultyController {
             @RequestBody(required = false) Map<String, Object> body,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : "prof.kulkarni";
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
+        }
+        String username = userDetails.getUsername();
         Long taskId = body != null && body.get("taskId") != null ? Long.valueOf(body.get("taskId").toString()) : null;
         Long studentProfileId = body != null && body.get("studentProfileId") != null ? Long.valueOf(body.get("studentProfileId").toString()) : null;
         Long subjectId = body != null && body.get("subjectId") != null ? Long.valueOf(body.get("subjectId").toString()) : null;

@@ -6,7 +6,7 @@ spring:
     name: no-student-left-behind-backend
 
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://ep-billowing-base-b4n3lkxe-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&prepareThreshold=0}
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://52.95.251.153:5432,52.14.39.200:5432,77.112.100.143:5432/neondb?sslmode=require&prepareThreshold=0&options=endpoint%3Dep-billowing-base-b4n3lkxe-pooler}
     username: ${SPRING_DATASOURCE_USERNAME:neondb_owner}
     password: ${SPRING_DATASOURCE_PASSWORD:npg_RJO1A6kYXfFo}
     driver-class-name: org.postgresql.Driver
@@ -47,5 +47,5 @@ app:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}
   seed:
-    enabled: ${APP_SEED_ENABLED:true}
+    enabled: ${APP_SEED_ENABLED:false}
     force-reset: ${APP_SEED_FORCE_RESET:false}

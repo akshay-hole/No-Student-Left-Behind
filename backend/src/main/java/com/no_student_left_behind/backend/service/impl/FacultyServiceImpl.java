@@ -65,8 +65,8 @@ public class FacultyServiceImpl implements FacultyService {
                     String username = u != null ? u.getUsername() : "";
                     boolean isActive = u != null && Boolean.TRUE.equals(u.getIsActive());
 
-                    Double cgpa = sp.getCurrentCgpa() != null ? sp.getCurrentCgpa() : 7.5;
-                    String riskLevel = cgpa < 6.5 ? "High" : (cgpa < 8.0 ? "Moderate" : "Low");
+                    Double cgpa = sp.getCurrentCgpa();
+                    String riskLevel = cgpa != null ? (cgpa < 6.5 ? "High" : (cgpa < 8.0 ? "Moderate" : "Low")) : "Unassessed";
 
                     return FacultyCohortStudentDto.builder()
                             .id(sp.getId())
@@ -76,7 +76,7 @@ public class FacultyServiceImpl implements FacultyService {
                             .department(sp.getBranch())
                             .currentYearCode(sp.getCurrentYearCode())
                             .currentSemester(sp.getCurrentSemester())
-                            .division(sp.getDivision() != null ? sp.getDivision() : "A")
+                            .division(sp.getDivision())
                             .currentCgpa(cgpa)
                             .advisoryPoints(sp.getTotalAdvisoryPoints() != null ? sp.getTotalAdvisoryPoints() : 0)
                             .riskLevel(riskLevel)
@@ -136,11 +136,11 @@ public class FacultyServiceImpl implements FacultyService {
                 .branch(department)
                 .currentYearCode(request.getCurrentYearCode() != null ? request.getCurrentYearCode() : "FE")
                 .currentSemester(request.getCurrentSemester() != null ? request.getCurrentSemester() : 1)
-                .division("A")
-                .admissionYear(2024)
-                .graduationYearExpected(2028)
-                .totalAdvisoryPoints(100)
-                .currentCgpa(8.00)
+                .division(request.getDivision())
+                .admissionYear(java.time.LocalDate.now().getYear())
+                .graduationYearExpected(java.time.LocalDate.now().getYear() + 4)
+                .totalAdvisoryPoints(0)
+                .currentCgpa(null)
                 .build();
 
         profile = studentProfileRepository.save(profile);

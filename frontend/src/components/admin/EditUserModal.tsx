@@ -44,7 +44,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
   const isDeptAdmin = currentUserRole === 'DEPT_ADMIN';
   const isStudent = user?.role === 'Student';
   const isFaculty = user?.role === 'Faculty';
-  const isAdmin = user?.role === 'Admin';
+  const isAdmin = user?.role === 'Admin' || user?.role === 'Dept Admin';
 
   // Populate state when modal opens or user changes
   useEffect(() => {
@@ -136,7 +136,7 @@ export const EditUserModal: React.FC<EditUserModalProps> = ({
         phoneNumber: resData.phoneNumber || phoneNumber.trim(),
         department: resData.department || targetDept,
         identifier: resData.identifier || (isStudent ? rollNumber.trim().toUpperCase() : employeeCode.trim().toUpperCase()),
-        role: (resData.role || user.role) as 'Student' | 'Faculty' | 'Admin',
+        role: (resData.role || user.role) as 'Student' | 'Faculty' | 'Admin' | 'Dept Admin',
         designation: resData.designation || designation.trim(),
         currentSemester: resData.currentSemester !== undefined ? resData.currentSemester : currentSemester,
         currentYearCode: resData.currentYearCode || currentYearCode,

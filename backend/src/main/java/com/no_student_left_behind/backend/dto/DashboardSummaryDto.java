@@ -18,6 +18,11 @@ public class DashboardSummaryDto {
     private String yearCode;
     private String academicYearLabel;
     private String currentDateBadge;
+    private Integer currentSemester;
+    private String division;
+    private Integer admissionYear;
+    private Integer graduationYearExpected;
+    private String academicYear;
 
     private Integer totalSubjects;
     private Integer masteredTopics;

@@ -87,6 +87,10 @@ public class AuthServiceImpl implements AuthService {
                 .rollNumber(studentOpt.map(StudentProfile::getRollNumber).orElse(null))
                 .department(department)
                 .currentYearCode(studentOpt.map(StudentProfile::getCurrentYearCode).orElse(null))
+                .currentSemester(studentOpt.map(StudentProfile::getCurrentSemester).orElse(null))
+                .division(studentOpt.map(StudentProfile::getDivision).orElse(null))
+                .admissionYear(studentOpt.map(StudentProfile::getAdmissionYear).orElse(null))
+                .academicYear("AY 2025-2026")
                 .build();
     }
 
@@ -123,12 +127,12 @@ public class AuthServiceImpl implements AuthService {
                 .user(user)
                 .rollNumber(registerRequest.getRollNumber() != null ? registerRequest.getRollNumber() : "23CS" + (1000 + user.getId()))
                 .branch(registerRequest.getBranch() != null ? registerRequest.getBranch() : "Computer Engineering")
-                .currentYearCode(registerRequest.getCurrentYearCode() != null ? registerRequest.getCurrentYearCode() : "TE")
-                .currentSemester(registerRequest.getCurrentSemester() != null ? registerRequest.getCurrentSemester() : 5)
+                .currentYearCode(registerRequest.getCurrentYearCode() != null ? registerRequest.getCurrentYearCode() : (registerRequest.getCurrentSemester() != null ? (registerRequest.getCurrentSemester() <= 2 ? "FE" : (registerRequest.getCurrentSemester() <= 4 ? "SE" : (registerRequest.getCurrentSemester() <= 6 ? "TE" : "BE"))) : "FE"))
+                .currentSemester(registerRequest.getCurrentSemester() != null ? registerRequest.getCurrentSemester() : 1)
                 .admissionYear(2023)
                 .graduationYearExpected(2027)
-                .totalAdvisoryPoints(680)
-                .currentCgpa(8.42)
+                .totalAdvisoryPoints(0)
+                .currentCgpa(null)
                 .build();
 
         profile = studentProfileRepository.save(profile);
@@ -147,6 +151,10 @@ public class AuthServiceImpl implements AuthService {
                 .rollNumber(profile.getRollNumber())
                 .department(profile.getBranch())
                 .currentYearCode(profile.getCurrentYearCode())
+                .currentSemester(profile.getCurrentSemester())
+                .division(profile.getDivision())
+                .admissionYear(profile.getAdmissionYear())
+                .academicYear("AY 2025-2026")
                 .build();
     }
 

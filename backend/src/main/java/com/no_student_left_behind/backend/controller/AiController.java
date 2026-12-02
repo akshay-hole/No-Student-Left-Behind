@@ -5,6 +5,8 @@ import com.no_student_left_behind.backend.dto.AiDiagnosticResponse;
 import com.no_student_left_behind.backend.dto.AiQuizQuestionDto;
 import com.no_student_left_behind.backend.dto.AiStudyGuideResponse;
 import com.no_student_left_behind.backend.dto.StudentTranscriptDto;
+import com.no_student_left_behind.backend.entity.StudentProfile;
+import com.no_student_left_behind.backend.security.StudentSecurityService;
 import com.no_student_left_behind.backend.service.AiService;
 import com.no_student_left_behind.backend.service.TeachingAllocationService;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +25,7 @@ public class AiController {
 
     private final AiService aiService;
     private final TeachingAllocationService teachingAllocationService;
+    private final StudentSecurityService studentSecurityService;
 
     @GetMapping("/diagnose")
     public ResponseEntity<AiDiagnosticResponse> diagnoseRootCause(
@@ -57,19 +60,12 @@ public class AiController {
             @RequestParam(defaultValue = "false") boolean refresh,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
-        String username = userDetails != null ? userDetails.getUsername() : null;
-        if (username == null) {
-            try {
-                org.springframework.security.core.Authentication auth =
-                        org.springframework.security.core.context.SecurityContextHolder.getContext().getAuthentication();
-                if (auth != null && auth.isAuthenticated() && !"anonymousUser".equals(auth.getPrincipal())) {
-                    username = auth.getName();
-                }
-            } catch (Exception ignored) {}
+        StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, studentProfileId);
+        if (profile == null) {
+            throw new IllegalArgumentException("Student profile required.");
         }
-
-        StudentTranscriptDto transcript = teachingAllocationService.getStudentTranscript(username, studentProfileId);
+        String studentUsername = profile.getUser() != null ? profile.getUser().getUsername() : null;
+        StudentTranscriptDto transcript = teachingAllocationService.getStudentTranscript(studentUsername, profile.getId());
         return ResponseEntity.ok(aiService.generateCareerRecommendation(transcript, refresh));
     }
 }
-

@@ -41,8 +41,7 @@ public class AuthController {
     public ResponseEntity<?> getCurrentUser(@AuthenticationPrincipal UserDetails userDetails) {
         if (userDetails == null) {
             return ResponseEntity.ok(Map.of(
-                    "authenticated", false,
-                    "defaultDemoUser", "ananya"
+                    "authenticated", false
             ));
         }
         return ResponseEntity.ok(Map.of(

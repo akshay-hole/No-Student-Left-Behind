@@ -42,6 +42,13 @@ apiClient.interceptors.response.use(
   (error: AxiosError<{ message?: string }>) => {
     if (error.response?.status === 401) {
       console.warn('[apiClient] 401 Unauthorized - user session may be expired.');
+      const isAuthEndpoint = error.config?.url?.includes('/auth/');
+      if (!isAuthEndpoint) {
+        localStorage.removeItem('nslb_token');
+        localStorage.removeItem('token');
+        localStorage.removeItem('nslb_user');
+        window.dispatchEvent(new Event('auth:unauthorized'));
+      }
     }
     return Promise.reject(error);
   }

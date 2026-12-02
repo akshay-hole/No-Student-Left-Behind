@@ -58,7 +58,7 @@ export const FacultyGradesView: React.FC = () => {
             studentId: r.studentProfileId,
             rollNumber: r.rollNumber,
             name: r.name,
-            division: r.division || 'Div A',
+            division: r.division || '—',
             unitTest1: r.unitTest1 ?? 0,
             inSem: r.inSem ?? 0,
             unitTest2: r.unitTest2 ?? 0,
@@ -107,15 +107,15 @@ export const FacultyGradesView: React.FC = () => {
     }
   }, [selectedSubjectId]);
 
-  const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || {
-    subjectId: 1,
-    subjectCode: 'CS502',
-    subjectName: 'Data Structures & Algorithms',
-    semesterCode: 'SEM_5',
-    semesterNumber: 5,
-    yearCode: 'TE',
-    division: 'Div A',
-    syllabusUnitsCount: 6
+  const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || subjects[0] || {
+    subjectId: 0,
+    subjectCode: '—',
+    subjectName: 'No subject selected',
+    semesterCode: '',
+    semesterNumber: 0,
+    yearCode: '',
+    division: '',
+    syllabusUnitsCount: 0
   };
 
   const filteredRows = gradeRows.filter(r => 

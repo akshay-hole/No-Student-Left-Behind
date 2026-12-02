@@ -6,8 +6,12 @@ import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.*;
 import com.no_student_left_behind.backend.service.FacultyAssignmentService;
+import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
+import com.no_student_left_behind.backend.entity.enums.*;
+
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +35,10 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     private final DiagnosticQuestionRepository diagnosticQuestionRepository;
     private final SubjectEnrollmentRepository subjectEnrollmentRepository;
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
+    private final AssessmentSchemeRepository assessmentSchemeRepository;
+    private final AssessmentComponentRepository assessmentComponentRepository;
+    private final InstitutionalPolicyProperties policyProperties;
+
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
@@ -44,7 +52,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             faculty = facultyProfileRepository.findByUserUsername(facultyUsername).orElse(null);
         }
         if (faculty == null) {
-            faculty = facultyProfileRepository.findAll().stream().findFirst().orElse(null);
+            throw new IllegalArgumentException("Authenticated faculty profile not found for username: " + facultyUsername);
         }
 
         String assignType = request.getAssignmentType() != null && !request.getAssignmentType().isBlank()
@@ -53,10 +61,10 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
         String examType = "TEST_LINKED".equalsIgnoreCase(assignType) ? request.getExamType() : null;
 
-        // Ensure 10 questions exist
+        // Ensure questions exist by querying database records
         List<String> questions = request.getQuestions();
         if (questions == null || questions.isEmpty()) {
-            questions = generateDefaultQuestionsForSubject(subject, examType);
+            questions = fetchPersistedQuestionsForSubject(subject, examType);
         }
 
         String questionsJson = "[]";
@@ -67,8 +75,8 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             questionsJson = String.join("\n", questions);
         }
 
-        LocalDate dueDate = request.getDueDate() != null ? request.getDueDate() : LocalDate.now().plusDays(5);
-        int points = request.getPointsReward() != null && request.getPointsReward() > 0 ? request.getPointsReward() : 100;
+        LocalDate dueDate = request.getDueDate() != null ? request.getDueDate() : LocalDate.now().plusDays(policyProperties.getDefaultRemedialDueDays());
+        int points = request.getPointsReward() != null && request.getPointsReward() > 0 ? request.getPointsReward() : policyProperties.getRemedialPhysicalVerificationPoints();
 
         FacultyAssignment assignment = FacultyAssignment.builder()
                 .title(request.getTitle())
@@ -101,7 +109,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     private void syncRemedialAssignmentsForExam(Subject subject, String examType, FacultyAssignment assignment) {
         List<ExamAssessmentScore> scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subject.getId(), examType);
         for (ExamAssessmentScore score : scores) {
-            if (score.getPercentage() != null && score.getPercentage() < 70.0 && !Boolean.TRUE.equals(score.getIsExempt())) {
+            if (score.getPercentage() != null && score.getPercentage() < policyProperties.getGapRemediationThresholdPercentage() && !Boolean.TRUE.equals(score.getIsExempt())) {
                 StudentProfile student = score.getStudentProfile();
                 if (student == null) continue;
 
@@ -148,7 +156,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         } else if (subjectId != null) {
             list = facultyAssignmentRepository.findBySubjectId(subjectId);
         } else {
-            list = facultyAssignmentRepository.findAll();
+            list = Collections.emptyList();
         }
 
         return list.stream().map(a -> {
@@ -158,23 +166,43 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     }
 
     @Override
-    @Transactional
+    @Transactional(readOnly = true)
     public List<ExamTrackerRowDto> getExamTracker(Long subjectId, String examType, String statusFilter) {
         Subject subject = subjectRepository.findById(subjectId)
                 .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + subjectId));
 
-        // Get all students enrolled in this subject or belonging to the department
-        List<StudentProfile> allStudents = subjectEnrollmentRepository.findBySubjectId(subject.getId()).stream()
+        // Get all students enrolled in this subject
+        List<SubjectEnrollment> enrollments = subjectEnrollmentRepository.findBySubjectId(subject.getId());
+        Map<Long, SubjectEnrollment> enrollmentMap = enrollments.stream()
+                .filter(e -> e.getStudentProfile() != null)
+                .collect(Collectors.toMap(e -> e.getStudentProfile().getId(), e -> e, (a, b) -> a));
+
+        List<StudentProfile> allStudents = enrollments.stream()
                 .map(SubjectEnrollment::getStudentProfile)
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toList());
 
-        if (allStudents.isEmpty()) {
-            allStudents = studentProfileRepository.findByBranch(subject.getDepartment());
+        // No arbitrary branch fallback; scope strictly to enrolled students
+
+        // Retrieve dynamic assessment component max marks from subject's published AssessmentScheme if present
+        Double compMax = null;
+        String compDisplayName = null;
+        Optional<AssessmentScheme> publishedScheme = assessmentSchemeRepository
+                .findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED");
+        if (publishedScheme.isPresent() && publishedScheme.get().getComponents() != null) {
+            for (AssessmentComponent c : publishedScheme.get().getComponents()) {
+                if (c.getComponentCode().equalsIgnoreCase(examType)) {
+                    if (c.getMaxRawMarks() != null) {
+                        compMax = c.getMaxRawMarks().doubleValue();
+                    }
+                    compDisplayName = c.getDisplayName();
+                    break;
+                }
+            }
         }
-        if (allStudents.isEmpty()) {
-            allStudents = studentProfileRepository.findAll();
+        if (compDisplayName == null) {
+            compDisplayName = formatDisplayName(examType);
         }
 
         // Get existing test assignments for this exam
@@ -195,22 +223,13 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             ExamAssessmentScore score = scoreMap.get(student.getId());
             AssignedMicroTask task = taskMap.get(student.getId());
 
-            Double maxMarks = score != null ? score.getMaxMarks() : 25.0;
+            Double maxMarks = (score != null && score.getMaxMarks() != null)
+                    ? score.getMaxMarks()
+                    : compMax;
             Double obtMarks = score != null ? score.getObtainedMarks() : null;
             Double percentage = score != null ? score.getPercentage() : null;
 
-            // If not recorded yet, default based on student CGPA for demonstration
-            if (percentage == null) {
-                if (student.getCurrentCgpa() != null && student.getCurrentCgpa() < 7.0) {
-                    obtMarks = 13.5;
-                    percentage = 54.0;
-                } else {
-                    obtMarks = 21.0;
-                    percentage = 84.0;
-                }
-            }
-
-            boolean scoredBelow70 = percentage < 70.0;
+            boolean scoredBelow70 = percentage != null && percentage < policyProperties.getGapRemediationThresholdPercentage();
             String assignmentStatus = "NOT_ASSIGNED";
             Boolean isVerified = false;
             String verifiedByName = null;
@@ -222,8 +241,30 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             List<String> questions = Collections.emptyList();
 
             if (scoredBelow70) {
-                if (task == null) {
-                    // Auto-instantiate the AssignedMicroTask record so taskId is guaranteed non-null
+                if (task != null) {
+                    taskId = task.getId();
+                    if (task.getFacultyAssignment() != null) {
+                        assignmentId = task.getFacultyAssignment().getId();
+                        assignmentTitle = task.getFacultyAssignment().getTitle();
+                        questions = parseQuestionsJson(task.getFacultyAssignment().getQuestionsJson());
+                    } else {
+                        assignmentTitle = task.getTitle();
+                        questions = fetchPersistedQuestionsForSubject(subject, examType);
+                    }
+                    dueDate = task.getDueDate();
+                    isVerified = Boolean.TRUE.equals(task.getIsPhysicallyVerified());
+                    verifiedByName = task.getVerifiedByFacultyName();
+                    remarks = task.getVerificationRemarks();
+
+                    if (isVerified) {
+                        assignmentStatus = "COMPLETED_VERIFIED";
+                    } else if ("SUBMITTED_FOR_REVIEW".equalsIgnoreCase(task.getStatus())) {
+                        assignmentStatus = "SUBMITTED_FOR_REVIEW";
+                    } else {
+                        assignmentStatus = "PENDING";
+                    }
+                } else {
+                    // Read operation does NOT mutate database; construct preview details
                     if (testAssignmentOpt.isPresent()) {
                         FacultyAssignment fa = testAssignmentOpt.get();
                         assignmentId = fa.getId();
@@ -232,38 +273,12 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         questions = parseQuestionsJson(fa.getQuestionsJson());
                     } else {
                         assignmentTitle = "Remedial Assignment: " + subject.getName() + " (" + examType + ")";
-                        dueDate = LocalDate.now().plusDays(5);
-                        questions = generateDefaultQuestionsForSubject(subject, examType);
+                        dueDate = LocalDate.now().plusDays(policyProperties.getDefaultRemedialDueDays());
+                        questions = fetchPersistedQuestionsForSubject(subject, examType);
                     }
-                    task = AssignedMicroTask.builder()
-                            .studentProfile(student)
-                            .subject(subject)
-                            .title(assignmentTitle)
-                            .description("10-Question Remedial Assignment for " + subject.getName() + " (" + examType + ")")
-                            .pointsReward(100)
-                            .dueDate(dueDate != null ? dueDate : LocalDate.now().plusDays(5))
-                            .priority("HIGH")
-                            .status("PENDING")
-                            .examType(examType)
-                            .examScorePercentage(percentage)
-                            .facultyAssignment(testAssignmentOpt.orElse(null))
-                            .isPhysicallyVerified(false)
-                            .build();
-                    task = assignedMicroTaskRepository.save(task);
-                }
-
-                taskId = task.getId();
-                assignmentId = task.getFacultyAssignment() != null ? task.getFacultyAssignment().getId() : assignmentId;
-                assignmentTitle = task.getTitle();
-                assignmentStatus = Boolean.TRUE.equals(task.getIsPhysicallyVerified())
-                        ? "COMPLETED_VERIFIED"
-                        : (task.getStatus() != null ? task.getStatus() : "PENDING");
-                isVerified = Boolean.TRUE.equals(task.getIsPhysicallyVerified());
-                verifiedByName = task.getVerifiedByFacultyName();
-                remarks = task.getVerificationRemarks();
-                dueDate = task.getDueDate() != null ? task.getDueDate() : dueDate;
-                if (task.getFacultyAssignment() != null) {
-                    questions = parseQuestionsJson(task.getFacultyAssignment().getQuestionsJson());
+                    assignmentStatus = "PENDING";
+                    isVerified = false;
+                    taskId = null;
                 }
             }
 
@@ -287,22 +302,50 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                     ? (student.getUser().getFirstName() + " " + student.getUser().getLastName()).trim()
                     : "Student " + student.getRollNumber();
 
+            String yearCode = student.getCurrentYearCode() != null
+                    ? student.getCurrentYearCode()
+                    : (student.getCurrentSemester() != null ? getYearCodeForSemester(student.getCurrentSemester()) : null);
+            Integer sem = student.getCurrentSemester() != null
+                    ? student.getCurrentSemester()
+                    : (subject.getSemester() != null ? subject.getSemester().getSemesterNumber() : null);
+
+            SubjectEnrollment enrollment = enrollmentMap.get(student.getId());
+            Double attendance = enrollment != null ? enrollment.getAttendancePercentage() : null;
+            boolean isEnrolled = enrollment != null;
+            String evalState;
+            if (!isEnrolled) {
+                evalState = "NOT_ENROLLED";
+            } else if (score != null && Boolean.TRUE.equals(score.getIsAbsent())) {
+                evalState = "ABSENT";
+            } else if (score != null && Boolean.TRUE.equals(score.getIsExempt())) {
+                evalState = "EXEMPT";
+            } else if (obtMarks != null) {
+                evalState = "RECORDED";
+            } else {
+                evalState = "NOT_RECORDED";
+            }
+
             rows.add(ExamTrackerRowDto.builder()
                     .studentProfileId(student.getId())
                     .rollNumber(student.getRollNumber())
                     .name(studentName)
-                    .currentYearCode(student.getCurrentYearCode() != null ? student.getCurrentYearCode() : "TE")
-                    .semester(student.getCurrentSemester() != null ? student.getCurrentSemester() : (subject.getSemester() != null ? subject.getSemester().getSemesterNumber() : 5))
+                    .currentYearCode(yearCode)
+                    .semester(sem)
                     .branch(student.getBranch() != null ? student.getBranch() : subject.getDepartment())
-                    .division(student.getDivision() != null ? student.getDivision() : "Div A")
+                    .division(student.getDivision())
                     .subjectId(subject.getId())
                     .subjectCode(subject.getCode())
                     .subjectName(subject.getName())
                     .examType(examType)
+                    .assessmentComponentName(compDisplayName)
                     .maxMarks(maxMarks)
                     .obtainedMarks(obtMarks)
                     .percentage(percentage)
+                    .attendance(attendance)
+                    .evaluationState(evalState)
+                    .isEnrolled(isEnrolled)
                     .scoredBelow70(scoredBelow70)
+                    .remedialEligible(scoredBelow70)
                     .taskId(taskId)
                     .assignmentId(assignmentId)
                     .assignmentTitle(assignmentTitle)
@@ -357,8 +400,8 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         .subject(subject)
                         .title(faOpt.map(FacultyAssignment::getTitle).orElse("Remedial Assignment: " + subject.getName() + " (" + et + ")"))
                         .description("10-Question Remedial Assignment for " + subject.getName() + " (" + et + ")")
-                        .pointsReward(100)
-                        .dueDate(LocalDate.now().plusDays(5))
+                        .pointsReward(policyProperties.getRemedialPhysicalVerificationPoints())
+                        .dueDate(LocalDate.now().plusDays(policyProperties.getDefaultRemedialDueDays()))
                         .priority("HIGH")
                         .status("PENDING")
                         .examType(et)
@@ -376,9 +419,12 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         if (facultyUsername != null) {
             faculty = facultyProfileRepository.findByUserUsername(facultyUsername).orElse(null);
         }
-        String facultyName = faculty != null && faculty.getUser() != null
+        if (faculty == null && facultyUsername == null) {
+            throw new IllegalArgumentException("Authenticated faculty profile required to verify physical assignment");
+        }
+        String facultyName = (faculty != null && faculty.getUser() != null)
                 ? faculty.getUser().getFirstName() + " " + faculty.getUser().getLastName()
-                : (facultyUsername != null ? facultyUsername : "Prof. Kulkarni (Course Faculty)");
+                : facultyUsername;
 
         task.setIsPhysicallyVerified(true);
         task.setStatus("COMPLETED");
@@ -389,7 +435,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 : "Assignment checked physically. All 10 problem statements solved and verified.");
 
         StudentProfile profile = task.getStudentProfile();
-        int pointsEarned = task.getPointsReward() != null ? task.getPointsReward() : 100;
+        int pointsEarned = task.getPointsReward() != null ? task.getPointsReward() : policyProperties.getRemedialPhysicalVerificationPoints();
 
         if (profile != null) {
             int currentPoints = profile.getTotalAdvisoryPoints() != null ? profile.getTotalAdvisoryPoints() : 0;
@@ -434,22 +480,21 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             student = studentProfileRepository.findByUserUsername(studentUsername).orElse(null);
         }
         if (student == null) {
-            student = studentProfileRepository.findAll().stream().findFirst().orElse(null);
-        }
-        if (student == null) {
             return Collections.emptyList();
         }
 
-        // Load active subjects for the student (up to current term's enrolled subjects)
-        List<Subject> enrolledSubjects = new ArrayList<>();
-        if (student.getCurrentSemester() != null) {
-            enrolledSubjects = subjectRepository.findByDepartmentAndSemesterSemesterNumber(student.getBranch(), student.getCurrentSemester());
-        }
-        if (enrolledSubjects.isEmpty()) {
-            enrolledSubjects = subjectRepository.findByDepartment(student.getBranch()).stream().limit(5).collect(Collectors.toList());
-        }
-        if (enrolledSubjects.isEmpty()) {
-            enrolledSubjects = subjectRepository.findAll().stream().limit(5).collect(Collectors.toList());
+        // 1. Load subjects from student's actual enrollments
+        List<SubjectEnrollment> enrollments = subjectEnrollmentRepository.findByStudentProfileId(student.getId());
+        List<Subject> enrolledSubjects;
+        if (!enrollments.isEmpty()) {
+            enrolledSubjects = enrollments.stream()
+                    .map(SubjectEnrollment::getSubject)
+                    .filter(Objects::nonNull)
+                    .distinct()
+                    .sorted(Comparator.comparing(s -> s.getSemester() != null ? s.getSemester().getSemesterNumber() : 1))
+                    .collect(Collectors.toList());
+        } else {
+            enrolledSubjects = Collections.emptyList();
         }
 
         // BATCH LOAD: Fetch all scores, tasks, assignments in 3 fast indexed queries
@@ -458,20 +503,21 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 .collect(Collectors.toMap(s -> s.getSubject().getId() + "_" + s.getExamType().toUpperCase(), s -> s, (a, b) -> a));
 
         Map<String, AssignedMicroTask> taskMap = assignedMicroTaskRepository.findByStudentProfileId(student.getId()).stream()
-                .filter(t -> t.getSubject() != null && t.getExamType() != null)
-                .collect(Collectors.toMap(t -> t.getSubject().getId() + "_" + t.getExamType().toUpperCase(), t -> t, (a, b) -> a));
+                .filter(t -> t.getSubject() != null)
+                .collect(Collectors.toMap(
+                        t -> t.getSubject().getId() + "_" + (t.getExamType() != null ? t.getExamType().toUpperCase() : "IN_SEM"),
+                        t -> t,
+                        (a, b) -> a
+                ));
 
         Map<String, FacultyAssignment> assignMap = facultyAssignmentRepository.findAll().stream()
                 .filter(fa -> fa.getSubject() != null && fa.getExamType() != null && "TEST_LINKED".equalsIgnoreCase(fa.getAssignmentType()))
                 .collect(Collectors.toMap(fa -> fa.getSubject().getId() + "_" + fa.getExamType().toUpperCase(), fa -> fa, (a, b) -> a));
 
-        String[] examTypes = new String[]{"UNIT_TEST_1", "IN_SEM", "UNIT_TEST_2", "PRELIM"};
-        Map<String, String> examDisplayNames = Map.of(
-                "UNIT_TEST_1", "Unit Test 1 (UT1)",
-                "IN_SEM", "In-Semester Examination",
-                "UNIT_TEST_2", "Unit Test 2 (UT2)",
-                "PRELIM", "Preliminary University Exam"
-        );
+        // Load published schemes for subjects
+        Map<Long, AssessmentScheme> publishedSchemeMap = assessmentSchemeRepository.findAll().stream()
+                .filter(s -> s.getSubject() != null && "PUBLISHED".equalsIgnoreCase(s.getStatus()))
+                .collect(Collectors.toMap(s -> s.getSubject().getId(), s -> s, (a, b) -> a));
 
         List<StudentExamAssessmentDto> list = new ArrayList<>();
 
@@ -483,31 +529,46 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 instructor = assignment.get().getFacultyProfile().getUser().getFirstName() + " " + assignment.get().getFacultyProfile().getUser().getLastName();
             }
 
-            for (String examType : examTypes) {
+            // Determine dynamic components for this subject from published AssessmentScheme
+            AssessmentScheme scheme = publishedSchemeMap.get(subject.getId());
+            List<ExamComponentDef> componentDefs = new ArrayList<>();
+
+            if (scheme != null && scheme.getComponents() != null && !scheme.getComponents().isEmpty()) {
+                scheme.getComponents().stream()
+                        .sorted(Comparator.comparing(c -> c.getSequenceOrder() != null ? c.getSequenceOrder() : 0))
+                        .forEach(c -> componentDefs.add(new ExamComponentDef(
+                                c.getComponentCode(),
+                                c.getDisplayName(),
+                                c.getMaxRawMarks() != null ? c.getMaxRawMarks().doubleValue() : null
+                        )));
+            }
+
+            // Include any scores recorded for exam types not covered in scheme
+            for (Map.Entry<String, ExamAssessmentScore> entry : scoreMap.entrySet()) {
+                if (entry.getKey().startsWith(subject.getId() + "_")) {
+                    String scoreExamType = entry.getValue().getExamType();
+                    if (componentDefs.stream().noneMatch(c -> c.examType.equalsIgnoreCase(scoreExamType))) {
+                        componentDefs.add(new ExamComponentDef(
+                                scoreExamType,
+                                formatDisplayName(scoreExamType),
+                                entry.getValue().getMaxMarks()
+                        ));
+                    }
+                }
+            }
+
+            // If neither published scheme nor existing scores exist, componentDefs remains empty (NOT_CONFIGURED)
+
+            for (ExamComponentDef compDef : componentDefs) {
+                String examType = compDef.examType;
                 String key = subject.getId() + "_" + examType.toUpperCase();
                 ExamAssessmentScore score = scoreMap.get(key);
 
-                Double maxMarks = 25.0;
-                Double obtMarks = null;
-                Double percentage = null;
+                Double maxMarks = (score != null && score.getMaxMarks() != null) ? score.getMaxMarks() : compDef.maxMarks;
+                Double obtMarks = score != null ? score.getObtainedMarks() : null;
+                Double percentage = score != null ? score.getPercentage() : null;
 
-                if (score != null) {
-                    maxMarks = score.getMaxMarks();
-                    obtMarks = score.getObtainedMarks();
-                    percentage = score.getPercentage();
-                } else {
-                    if (student.getCurrentCgpa() != null && student.getCurrentCgpa() < 7.0 && "UNIT_TEST_1".equals(examType)) {
-                        maxMarks = 25.0;
-                        obtMarks = 13.5;
-                        percentage = 54.0;
-                    } else {
-                        maxMarks = 25.0;
-                        obtMarks = 21.0;
-                        percentage = 84.0;
-                    }
-                }
-
-                boolean scoredBelow70 = percentage < 70.0;
+                boolean scoredBelow70 = percentage != null && percentage < policyProperties.getGapRemediationThresholdPercentage();
                 AssignedMicroTask task = taskMap.get(key);
                 FacultyAssignment fa = assignMap.get(key);
 
@@ -542,7 +603,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         } else if (fa != null) {
                             questions = parseQuestionsJson(fa.getQuestionsJson());
                         } else {
-                            questions = generateDefaultQuestionsForSubject(subject, examType);
+                            questions = fetchPersistedQuestionsForSubject(subject, examType);
                         }
                     } else if (fa != null) {
                         assignmentId = fa.getId();
@@ -550,29 +611,33 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         description = fa.getDescription();
                         points = fa.getPointsReward();
                         status = "PENDING";
+                        isPhysicallyVerified = false;
                         dueDate = fa.getDueDate();
                         questions = parseQuestionsJson(fa.getQuestionsJson());
                     } else {
-                        title = "Remedial 10-Question Assignment: " + subject.getName() + " (" + examType + ")";
-                        description = "Mandatory physical submission required since you scored below 70% in " + examDisplayNames.get(examType) + ". Complete all 10 questions and submit to " + instructor + ".";
+                        title = "10-Question Remedial Assignment: " + subject.getName() + " (" + examType + ")";
+                        description = "Mandatory physical handwritten assignment. Solve all 10 problem statements in notebook and submit to course faculty.";
+                        points = policyProperties.getRemedialPhysicalVerificationPoints();
                         status = "PENDING";
-                        dueDate = LocalDate.now().plusDays(5);
-                        questions = generateDefaultQuestionsForSubject(subject, examType);
+                        isPhysicallyVerified = false;
+                        dueDate = LocalDate.now().plusDays(policyProperties.getDefaultRemedialDueDays());
+                        questions = fetchPersistedQuestionsForSubject(subject, examType);
                     }
                 }
 
                 list.add(StudentExamAssessmentDto.builder()
+                        .studentProfileId(student.getId())
                         .subjectId(subject.getId())
                         .subjectCode(subject.getCode())
                         .subjectName(subject.getName())
                         .instructorName(instructor)
                         .examType(examType)
-                        .examDisplayName(examDisplayNames.get(examType))
+                        .examDisplayName(compDef.displayName)
                         .maxMarks(maxMarks)
                         .obtainedMarks(obtMarks)
                         .percentage(percentage)
                         .scoredBelow70(scoredBelow70)
-                        .remedialAssigned(scoredBelow70)
+                        .remedialRequired(scoredBelow70)
                         .taskId(taskId)
                         .assignmentId(assignmentId)
                         .assignmentTitle(title)
@@ -580,6 +645,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         .questions(questions)
                         .pointsReward(points)
                         .status(status)
+                        .evaluationState(score != null ? (score.getStatus() != null ? score.getStatus() : (Boolean.TRUE.equals(score.getIsAbsent()) ? "ABSENT" : (Boolean.TRUE.equals(score.getIsExempt()) ? "EXEMPT" : "RECORDED"))) : "PENDING")
                         .isPhysicallyVerified(isPhysicallyVerified)
                         .verifiedByFacultyName(verifiedBy)
                         .verificationRemarks(remarks)
@@ -591,11 +657,48 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         return list;
     }
 
+    private static class ExamComponentDef {
+        final String examType;
+        final String displayName;
+        final Double maxMarks;
+
+        ExamComponentDef(String examType, String displayName, Double maxMarks) {
+            this.examType = examType;
+            this.displayName = displayName;
+            this.maxMarks = maxMarks;
+        }
+    }
+
+    private static String formatDisplayName(String examType) {
+        if ("UNIT_TEST_1".equalsIgnoreCase(examType)) return "Unit Test 1 (UT1)";
+        if ("IN_SEM".equalsIgnoreCase(examType)) return "In-Semester Examination";
+        if ("UNIT_TEST_2".equalsIgnoreCase(examType)) return "Unit Test 2 (UT2)";
+        if ("TERM_WORK".equalsIgnoreCase(examType)) return "Term Work & Continuous Evaluation";
+        if ("PRELIM".equalsIgnoreCase(examType)) return "Preliminary University Exam";
+        return examType.replace("_", " ");
+    }
+
+    private static String getYearCodeForSemester(int sem) {
+        if (sem <= 2) return "FE";
+        if (sem <= 4) return "SE";
+        if (sem <= 6) return "TE";
+        return "BE";
+    }
+
     @Override
     @Transactional
     public Map<String, Object> markAssignmentSubmittedByStudent(Long taskId, String notes, String studentUsername) {
         AssignedMicroTask task = assignedMicroTaskRepository.findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Assignment task not found with ID: " + taskId));
+
+        if (studentUsername != null && task.getStudentProfile() != null && task.getStudentProfile().getUser() != null) {
+            String ownerUsername = task.getStudentProfile().getUser().getUsername();
+            if (!ownerUsername.equalsIgnoreCase(studentUsername)) {
+                log.warn("BOLA attempt blocked: Student {} attempted to submit task {} belonging to {}",
+                        studentUsername, taskId, ownerUsername);
+                throw new AccessDeniedException("Access denied: You do not own this assignment.");
+            }
+        }
 
         task.setStatus("SUBMITTED_FOR_REVIEW");
         task.setStudentSubmissionNotes(notes != null && !notes.isBlank() ? notes : "Handed in physically to course faculty.");
@@ -659,56 +762,29 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         }
     }
 
-    private List<String> generateDefaultQuestionsForSubject(Subject subject, String examType) {
-        String sName = subject != null && subject.getName() != null ? subject.getName().toLowerCase() : "";
-        List<String> list = new ArrayList<>();
+private List<String> fetchPersistedQuestionsForSubject(Subject subject, String examType) {
+        if (subject == null) return Collections.emptyList();
 
-        if (sName.contains("operating systems")) {
-            list.add("Explain the difference between preemptive and non-preemptive CPU scheduling with Gantt chart examples.");
-            list.add("What is the Translation Lookaside Buffer (TLB) and how does it speed up virtual address translation?");
-            list.add("State and explain all four Coffman conditions necessary for deadlock occurrence.");
-            list.add("How does Banker's algorithm achieve deadlock avoidance? Walk through a 3-resource example.");
-            list.add("Explain demand paging, page faults, and the step-by-step page fault handling sequence.");
-            list.add("Compare FIFO, LRU, and Optimal page replacement algorithms with an 8-page reference string.");
-            list.add("What causes thrashing in an operating system, and how does the working set model prevent it?");
-            list.add("Differentiate between user-level threads and kernel-level threads with architectural diagrams.");
-            list.add("Explain Peterson's solution for two-process mutual exclusion and prove its correctness.");
-            list.add("Describe the Linux Virtual File System (VFS) architecture and inode metadata structures.");
-        } else if (sName.contains("computer network") || sName.contains("networks")) {
-            list.add("Explain the complete TCP 3-way handshake and 4-way termination process with packet flags.");
-            list.add("How does TCP sliding window flow control prevent buffer overflows at the receiver?");
-            list.add("Explain TCP Reno and Cubic congestion control states: Slow Start, Congestion Avoidance, and Fast Recovery.");
-            list.add("Differentiate between Distance Vector (Bellman-Ford) and Link State (Dijkstra) routing algorithms.");
-            list.add("What is the count-to-infinity problem in RIP, and how does split horizon with poison reverse resolve it?");
-            list.add("Calculate subnets and broadcast addresses for CIDR block 192.168.10.0/26 across 4 departments.");
-            list.add("Explain DNS resolution hierarchy: Root, TLD, Authoritative, and Recursive resolvers.");
-            list.add("How does Address Resolution Protocol (ARP) map IP addresses to MAC addresses in a LAN broadcast domain?");
-            list.add("Compare IPv4 and IPv6 packet header structures and explain IPv6 SLAAC auto-configuration.");
-            list.add("Explain TLS 1.3 handshake cryptographic key exchange and how forward secrecy is maintained.");
-        } else if (sName.contains("database") || sName.contains("dbms")) {
-            list.add("Explain all four ACID properties of relational transactions with real-world banking failure scenarios.");
-            list.add("Differentiate between 1NF, 2NF, 3NF, and BCNF with functional dependencies and schema decompositions.");
-            list.add("Explain how B+ Tree indexing optimizes both point lookups and range scans compared to standard Binary Trees.");
-            list.add("Describe Conflict Serializability and prove how precedence graphs detect non-serializable schedules.");
-            list.add("Explain the Two-Phase Locking (2PL) protocol: Growing phase, Shrinking phase, and Strict 2PL.");
-            list.add("How does Write-Ahead Logging (WAL) and the ARIES recovery algorithm guarantee durability after crashes?");
-            list.add("Compare Clustered Index vs Non-Clustered Index and explain their internal storage on disk pages.");
-            list.add("Write complex SQL queries utilizing Window Functions (ROW_NUMBER, RANK, DENSE_RANK) with PARTITION BY.");
-            list.add("Explain deadlock detection techniques in DBMS (Wait-For Graph) and victim selection criteria.");
-            list.add("Compare Relational Database indexing with NoSQL document stores (LSM-Tree vs B-Tree tradeoffs).");
-        } else {
-            list.add("Analyze time and space complexity of Merge Sort vs Quick Sort with recurrence trees.");
-            list.add("Implement Dijkstra's Single Source Shortest Path algorithm using a min-heap priority queue.");
-            list.add("Explain the 0/1 Knapsack problem using Dynamic Programming and trace the state transition table.");
-            list.add("Compare Breadth-First Search (BFS) and Depth-First Search (DFS) traversal techniques and tree applications.");
-            list.add("Explain AVL Tree self-balancing rotations: LL, RR, LR, and RL with node balance factor examples.");
-            list.add("How does a Hash Table resolve hash collisions using Chaining versus Open Addressing (Quadratic Probing)?");
-            list.add("Explain Kruskal's and Prim's algorithms for Minimum Spanning Trees using Disjoint Set Union (DSU).");
-            list.add("Solve the Longest Common Subsequence (LCS) problem using Dynamic Programming tabulation.");
-            list.add("Explain Binary Search Tree (BST) deletion cases: leaf node, one child, and two children (inorder successor).");
-            list.add("Analyze Amortized Time Complexity using the Aggregate method and Banker's accounting method for dynamic arrays.");
+        // 1. Try to find persisted questions from DiagnosticQuestionRepository
+        List<DiagnosticQuestion> questions = diagnosticQuestionRepository.findQuestionsBySubjectId(subject.getId());
+        if (questions != null && !questions.isEmpty()) {
+            return questions.stream()
+                    .map(DiagnosticQuestion::getQuestionText)
+                    .filter(q -> q != null && !q.isBlank())
+                    .limit(policyProperties.getRemedialQuestionsCount())
+                    .collect(Collectors.toList());
         }
 
-        return list;
+        // 2. Try to find questions from an existing published faculty assignment for this subject
+        if (examType != null) {
+            Optional<FacultyAssignment> faOpt = facultyAssignmentRepository
+                    .findFirstBySubjectIdAndExamTypeAndAssignmentType(subject.getId(), examType, "TEST_LINKED");
+            if (faOpt.isPresent()) {
+                List<String> parsed = parseQuestionsJson(faOpt.get().getQuestionsJson());
+                if (!parsed.isEmpty()) return parsed;
+            }
+        }
+
+        return Collections.emptyList();
     }
 }

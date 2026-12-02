@@ -56,7 +56,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     auditLogs: []
   }));
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
-  const [userTableTab, setUserTableTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'INACTIVE'>('ALL');
+  const [userTableTab, setUserTableTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'DEPT_ADMIN' | 'INACTIVE'>('ALL');
   const [isResettingData, setIsResettingData] = useState(false);
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
@@ -93,22 +93,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       const dashStats = dashRes.data;
       const usersList: any[] = usersRes.data;
 
-      const mappedUsers: AdminUserRecord[] = usersList.map((u) => ({
-        id: String(u.id),
-        name: u.name,
-        firstName: u.firstName,
-        lastName: u.lastName,
-        email: u.email,
-        phoneNumber: u.phoneNumber,
-        role: (u.role === 'Admin' || u.role === 'Faculty' ? u.role : 'Student') as 'Student' | 'Faculty' | 'Admin',
-        department: u.department || 'Computer Engineering',
-        identifier: u.identifier || 'ADM-001',
-        designation: u.designation,
-        currentSemester: u.currentSemester,
-        currentYearCode: u.currentYearCode,
-        status: (u.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
-        registeredDate: u.registeredDate || 'Today'
-      }));
+      const mappedUsers: AdminUserRecord[] = usersList.map((u) => {
+        let role: AdminUserRecord['role'] = 'Student';
+        if (u.role === 'Admin') role = 'Admin';
+        else if (u.role === 'Dept Admin' || u.role === 'DEPT_ADMIN' || u.role === 'Department Admin') role = 'Dept Admin';
+        else if (u.role === 'Faculty') role = 'Faculty';
+        else role = 'Student';
+
+        return {
+          id: String(u.id),
+          name: u.name,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          email: u.email,
+          phoneNumber: u.phoneNumber,
+          role,
+          department: u.department || 'Computer Engineering',
+          identifier: u.identifier || (role === 'Dept Admin' ? `DA-${String(u.id).padStart(4, '0')}` : 'USR-001'),
+          designation: u.designation,
+          currentSemester: u.currentSemester,
+          currentYearCode: u.currentYearCode,
+          status: (u.status === 'Inactive' ? 'Inactive' : 'Active') as 'Active' | 'Inactive',
+          registeredDate: u.registeredDate || 'Today'
+        };
+      });
 
       const liveAuditLogs = usersList.slice(0, 10).map((u) => ({
         id: `audit_${u.id}`,
@@ -983,7 +991,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             onRestoreUser={handleRestoreUser}
             onEditUser={(u) => setUserToEdit(u)}
             activeTab="ALL"
-            allowedTabs={['ALL', 'STUDENT', 'FACULTY', 'INACTIVE']}
+            allowedTabs={['ALL', 'STUDENT', 'FACULTY', 'DEPT_ADMIN', 'INACTIVE']}
             searchQuery={searchQuery}
             userRole={user?.role}
             userDepartment={user?.department}

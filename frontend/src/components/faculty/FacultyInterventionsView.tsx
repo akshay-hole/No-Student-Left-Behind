@@ -189,9 +189,9 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
                     {alert.rollNumber}
                   </span>
                   <span className={`text-xs font-bold px-2 py-0.5 rounded ${
-                    alert.attendance < 75 ? 'bg-jit-red-light text-jit-red' : 'bg-academic-green-light text-academic-green-dark'
+                    alert.attendance != null && alert.attendance < 75 ? 'bg-jit-red-light text-jit-red' : 'bg-academic-green-light text-academic-green-dark'
                   }`}>
-                    Attendance: {alert.attendance}%
+                    Attendance: {alert.attendance != null ? `${alert.attendance}%` : '—'}
                   </span>
                 </div>
 

@@ -15,16 +15,21 @@ public class ExamTrackerRowDto {
     private String name;
     private String currentYearCode; // e.g. "FE", "SE", "TE", "BE"
     private Integer semester;       // e.g. 1, 3, 5, 7
-    private String branch;         // e.g. "Robotics and Automation"
+    private String branch;         // e.g. "Computer Engineering"
     private String division;
     private Long subjectId;
     private String subjectCode;
     private String subjectName;
     private String examType;
+    private String assessmentComponentName;
     private Double maxMarks;
     private Double obtainedMarks;
     private Double percentage;
+    private Double attendance;
+    private String evaluationState; // 'RECORDED', 'NOT_RECORDED', 'NOT_ENROLLED', 'ABSENT', 'EXEMPT', 'PENDING'
+    private Boolean isEnrolled;
     private Boolean scoredBelow70;
+    private Boolean remedialEligible;
     private Long taskId;
     private Long assignmentId;
     private String assignmentTitle;

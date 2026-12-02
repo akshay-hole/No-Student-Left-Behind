@@ -12,7 +12,7 @@ import org.springframework.context.annotation.Configuration;
 public class DataSourceSanitizerConfig implements BeanPostProcessor {
 
     private static final String DEFAULT_URL =
-            "jdbc:postgresql://ep-billowing-base-b4n3lkxe-pooler.c-6.us-east-2.aws.neon.tech/neondb?sslmode=require&prepareThreshold=0";
+            "jdbc:postgresql://52.95.251.153:5432,52.14.39.200:5432,77.112.100.143:5432/neondb?sslmode=require&prepareThreshold=0&options=endpoint%3Dep-billowing-base-b4n3lkxe-pooler";
     private static final String DEFAULT_USER = "neondb_owner";
     private static final String DEFAULT_PASS = "npg_RJO1A6kYXfFo";
 

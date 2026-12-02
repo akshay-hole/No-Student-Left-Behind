@@ -30,20 +30,11 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     @Transactional(readOnly = true)
     public DashboardSummaryDto getStudentDashboard(Long studentProfileId) {
-        StudentProfile profile = null;
-        if (studentProfileId != null) {
-            profile = studentProfileRepository.findById(studentProfileId).orElse(null);
+        if (studentProfileId == null) {
+            throw new IllegalArgumentException("Student profile ID cannot be null.");
         }
-
-        if (profile == null) {
-            // Fallback to primary demo student (e.g. rollNumber '23CS1042' Ananya Sharma)
-            profile = studentProfileRepository.findByRollNumber("23CS1042")
-                    .orElseGet(() -> studentProfileRepository.findAll().stream().findFirst().orElse(null));
-        }
-
-        if (profile == null) {
-            return buildFallbackDashboardDto();
-        }
+        StudentProfile profile = studentProfileRepository.findById(studentProfileId)
+                .orElseThrow(() -> new IllegalArgumentException("Student profile not found with ID: " + studentProfileId));
 
         return buildDashboardForProfile(profile);
     }
@@ -51,13 +42,17 @@ public class DashboardServiceImpl implements DashboardService {
     @Override
     @Transactional(readOnly = true)
     public DashboardSummaryDto getDashboardByUsername(String username) {
-        Optional<StudentProfile> profileOpt = studentProfileRepository.findByUserUsername(username);
-        return profileOpt.map(this::buildDashboardForProfile).orElseGet(this::buildFallbackDashboardDto);
+        if (username == null || username.isBlank()) {
+            throw new IllegalArgumentException("Username cannot be null or blank.");
+        }
+        StudentProfile profile = studentProfileRepository.findByUserUsername(username)
+                .orElseThrow(() -> new IllegalArgumentException("Student profile not found for username: " + username));
+        return buildDashboardForProfile(profile);
     }
 
     private DashboardSummaryDto buildDashboardForProfile(StudentProfile profile) {
         User user = profile.getUser();
-        String studentName = user != null ? (user.getFirstName() + " " + user.getLastName()) : "Ananya Sharma";
+        String studentName = user != null ? (user.getFirstName() + " " + user.getLastName()).trim() : ("Student " + profile.getRollNumber());
 
         // Pending tasks
         List<AssignedMicroTask> tasks = microTaskRepository.findByStudentProfileIdOrderByDueDateAsc(profile.getId());
@@ -150,8 +145,13 @@ public class DashboardServiceImpl implements DashboardService {
                 .rollNumber(profile.getRollNumber())
                 .department(profile.getBranch())
                 .yearCode(profile.getCurrentYearCode())
-                .academicYearLabel(profile.getCurrentYearCode() + " 2025-26")
+                .academicYearLabel(profile.getCurrentYearCode() != null ? profile.getCurrentYearCode() + " AY 2025-2026" : "AY 2025-2026")
                 .currentDateBadge("TODAY, ACTIVE SESSION")
+                .currentSemester(profile.getCurrentSemester())
+                .division(profile.getDivision())
+                .admissionYear(profile.getAdmissionYear())
+                .graduationYearExpected(profile.getGraduationYearExpected())
+                .academicYear("AY 2025-2026")
                 .totalSubjects(6)
                 .masteredTopics(masteredTopics)
                 .totalTopics(totalTopics)
@@ -167,28 +167,7 @@ public class DashboardServiceImpl implements DashboardService {
                 .build();
     }
 
-    private DashboardSummaryDto buildFallbackDashboardDto() {
-        return DashboardSummaryDto.builder()
-                .studentName("Ananya Sharma")
-                .rollNumber("23CS1042")
-                .department("Computer Science & Engineering")
-                .yearCode("TE")
-                .academicYearLabel("TE 2025-26")
-                .currentDateBadge("TODAY, ACTIVE SESSION")
-                .totalSubjects(6)
-                .masteredTopics(24)
-                .totalTopics(36)
-                .pendingTasksCount(4)
-                .totalAdvisoryPoints(680)
-                .pointsTarget(1000)
-                .pointsProgressPercentage(68.0)
-                .radarSkills(getCuratedRadarSkills())
-                .improvementAreas(getCuratedImprovementAreas())
-                .upcomingTasks(getCuratedTasks())
-                .opportunities(getCuratedOpportunities())
-                .recentActivities(getCuratedActivities())
-                .build();
-    }
+    
 
     private List<SubjectSkillDto> getRadarSkillsForProfile(StudentProfile profile) {
         String year = profile.getCurrentYearCode() != null ? profile.getCurrentYearCode().toUpperCase() : "FE";

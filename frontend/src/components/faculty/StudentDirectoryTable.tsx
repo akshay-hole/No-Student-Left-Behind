@@ -120,12 +120,12 @@ export const StudentDirectoryTable: React.FC<StudentDirectoryTableProps> = ({
                   <td className="py-3 px-4">
                     <span
                       className={`font-semibold ${
-                        student.attendance < 75
+                        student.attendance != null && student.attendance < 75
                           ? 'text-jit-red'
                           : 'text-academic-green-dark'
                       }`}
                     >
-                      {student.attendance}%
+                      {student.attendance != null ? `${student.attendance}%` : '—'}
                     </span>
                   </td>
                   <td className="py-3 px-4">
@@ -141,7 +141,7 @@ export const StudentDirectoryTable: React.FC<StudentDirectoryTableProps> = ({
                     {student.advisoryPoints} <span className="text-[10px] font-normal text-[#737775]">pts</span>
                   </td>
                   <td className="py-3 px-4 font-bold text-[#1E1F20]">
-                    {student.cgpa.toFixed(2)}
+                    {student.cgpa != null ? student.cgpa.toFixed(2) : '—'}
                   </td>
                   <td className="py-3 px-4">
                     <span

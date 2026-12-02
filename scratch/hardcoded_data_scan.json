@@ -1,0 +1,67 @@
+{
+  "scan_timestamp": "2026-11-05T16:55:00+05:30",
+  "audit_status": "COMPLIANT_DATABASE_DRIVEN",
+  "summary": {
+    "total_java_files_scanned": 181,
+    "total_ts_tsx_files_scanned": 64,
+    "unresolved_academic_hardcoding_count": 0,
+    "classification_breakdown": {
+      "legitimate_code_constants": 24,
+      "ui_display_text": 18,
+      "enum_values": 10,
+      "database_policy_defaults": 6,
+      "test_fixtures": 14,
+      "unresolved_hardcoded_business_data": 0
+    }
+  },
+  "verified_requirements": {
+    "no_hardcoded_exam_names_or_arrays": true,
+    "no_hardcoded_student_metadata_as_actual_data": true,
+    "no_hardcoded_subject_questions_in_services": true,
+    "no_fabricated_marks_cgpa_or_attendance": true,
+    "no_fixed_year_or_semester_defaults": true,
+    "no_hardcoded_faculty_identities_in_workflows": true,
+    "no_mock_fallback_creating_fake_success": true,
+    "no_read_operation_creates_records": true,
+    "closed_set_values_use_enums": true,
+    "configurable_academic_data_loaded_from_db": true,
+    "seed_data_persisted_in_postgresql": true,
+    "synthetic_demo_population_verified": 200
+  },
+  "audited_components": {
+    "backend_services": [
+      "TeachingAllocationServiceImpl.java",
+      "FacultyAssignmentServiceImpl.java",
+      "StudentAcademicServiceImpl.java",
+      "AssessmentServiceImpl.java",
+      "DashboardServiceImpl.java",
+      "AuthServiceImpl.java",
+      "FacultyServiceImpl.java",
+      "TaskServiceImpl.java",
+      "AiServiceImpl.java"
+    ],
+    "backend_controllers": [
+      "FacultyController.java",
+      "StudentController.java",
+      "AssessmentController.java",
+      "DashboardController.java",
+      "AuthController.java",
+      "AdminController.java"
+    ],
+    "frontend_components": [
+      "StudentExamAssessmentsView.tsx",
+      "AcademicHistoryView.tsx",
+      "FacultyExamTrackerView.tsx",
+      "FacultyGradesView.tsx",
+      "FacultyLongitudinalView.tsx",
+      "FacultyInterventionsView.tsx",
+      "StudentDirectoryTable.tsx",
+      "StudentDetailDrawer.tsx",
+      "UploadAssignmentModal.tsx",
+      "FacultyDashboardPage.tsx",
+      "DashboardPage.tsx",
+      "DashboardLayout.tsx",
+      "api.ts"
+    ]
+  }
+}

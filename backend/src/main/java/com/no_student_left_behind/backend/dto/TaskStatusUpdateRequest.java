@@ -1,6 +1,5 @@
 package com.no_student_left_behind.backend.dto;
 
-import jakarta.validation.constraints.NotBlank;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -11,6 +10,16 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor
 @AllArgsConstructor
 public class TaskStatusUpdateRequest {
-    @NotBlank
     private String status; // 'PENDING', 'IN_PROGRESS', 'COMPLETED'
+    private Boolean completed;
+
+    public String getResolvedStatus() {
+        if (status != null && !status.isBlank()) {
+            return status.toUpperCase();
+        }
+        if (completed != null) {
+            return completed ? "COMPLETED" : "PENDING";
+        }
+        return "PENDING";
+    }
 }

@@ -21,6 +21,7 @@ import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
 import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
 import { StudentExamAssessmentsView } from '../components/student/StudentExamAssessmentsView';
 import { useAuth } from '../context/AuthContext';
+import { apiService } from '../services/api';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
@@ -188,14 +189,17 @@ export const DashboardLayout: React.FC = () => {
     );
   }
 
-  const handleToggleTask = (taskId: string) => {
+  const handleToggleTask = async (taskId: string) => {
+    const task = data.upcomingTasks.find((t) => t.id === taskId);
+    const willBeCompleted = task?.status !== 'Completed';
+
     setData((prev) => {
       const updatedTasks = prev.upcomingTasks.map((t) =>
         t.id === taskId
-          ? { ...t, status: (t.status === 'Completed' ? 'Pending' : 'Completed') as 'Pending' | 'Completed' }
+          ? { ...t, status: (willBeCompleted ? 'Completed' : 'Pending') as 'Pending' | 'Completed' }
           : t
       );
-      const isNowCompleted = updatedTasks.find((t) => t.id === taskId)?.status === 'Completed';
+      const isNowCompleted = willBeCompleted;
       const pendingCount = updatedTasks.filter((t) => t.status === 'Pending').length;
 
       return {
@@ -208,6 +212,31 @@ export const DashboardLayout: React.FC = () => {
         }
       };
     });
+
+    try {
+      await apiService.toggleTaskCompletion(taskId, willBeCompleted);
+    } catch (err) {
+      console.error('Failed to sync task toggle with backend:', err);
+      // Revert on error
+      setData((prev) => {
+        const revertedTasks = prev.upcomingTasks.map((t) =>
+          t.id === taskId
+            ? { ...t, status: (!willBeCompleted ? 'Completed' : 'Pending') as 'Pending' | 'Completed' }
+            : t
+        );
+        const pendingCount = revertedTasks.filter((t) => t.status === 'Pending').length;
+
+        return {
+          ...prev,
+          upcomingTasks: revertedTasks,
+          metrics: {
+            ...prev.metrics,
+            pendingTasksCount: pendingCount,
+            topicsMastered: !willBeCompleted ? prev.metrics.topicsMastered + 1 : Math.max(0, prev.metrics.topicsMastered - 1)
+          }
+        };
+      });
+    }
   };
 
   const renderActiveView = () => {

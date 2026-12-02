@@ -4,13 +4,17 @@ import com.no_student_left_behind.backend.dto.TaskDto;
 import com.no_student_left_behind.backend.dto.TaskStatusUpdateRequest;
 import com.no_student_left_behind.backend.entity.AdvisoryPointsLedger;
 import com.no_student_left_behind.backend.entity.AssignedMicroTask;
+import com.no_student_left_behind.backend.entity.RoleName;
 import com.no_student_left_behind.backend.entity.StudentProfile;
+import com.no_student_left_behind.backend.entity.User;
 import com.no_student_left_behind.backend.repository.AdvisoryPointsLedgerRepository;
 import com.no_student_left_behind.backend.repository.AssignedMicroTaskRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
+import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.TaskService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,16 +30,15 @@ public class TaskServiceImpl implements TaskService {
     private final AssignedMicroTaskRepository microTaskRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final AdvisoryPointsLedgerRepository pointsLedgerRepository;
+    private final UserRepository userRepository;
 
     @Override
     @Transactional(readOnly = true)
     public List<TaskDto> getStudentTasks(Long studentProfileId) {
-        List<AssignedMicroTask> tasks;
-        if (studentProfileId != null) {
-            tasks = microTaskRepository.findByStudentProfileIdOrderByDueDateAsc(studentProfileId);
-        } else {
-            tasks = microTaskRepository.findAll();
+        if (studentProfileId == null) {
+            throw new IllegalArgumentException("studentProfileId must be specified.");
         }
+        List<AssignedMicroTask> tasks = microTaskRepository.findByStudentProfileIdOrderByDueDateAsc(studentProfileId);
 
         return tasks.stream().map(t -> TaskDto.builder()
                 .id(t.getId())
@@ -51,11 +54,34 @@ public class TaskServiceImpl implements TaskService {
     @Override
     @Transactional
     public TaskDto updateTaskStatus(Long taskId, TaskStatusUpdateRequest request) {
+        return updateTaskStatus(taskId, request, null);
+    }
+
+    @Override
+    @Transactional
+    public TaskDto updateTaskStatus(Long taskId, TaskStatusUpdateRequest request, String username) {
         AssignedMicroTask task = microTaskRepository.findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Task not found with ID: " + taskId));
 
+        // Ownership and authorization check
+        if (username != null && task.getStudentProfile() != null && task.getStudentProfile().getUser() != null) {
+            String ownerUsername = task.getStudentProfile().getUser().getUsername();
+            if (!ownerUsername.equalsIgnoreCase(username)) {
+                User caller = userRepository.findByUsername(username).orElse(null);
+                boolean isStaff = caller != null && caller.getRoles().stream()
+                        .anyMatch(r -> r.getName() == RoleName.ROLE_FACULTY ||
+                                       r.getName() == RoleName.ROLE_ADMIN ||
+                                       r.getName() == RoleName.ROLE_DEPT_ADMIN);
+                if (!isStaff) {
+                    log.warn("BOLA attempt blocked: User {} attempted to update task {} belonging to {}",
+                            username, taskId, ownerUsername);
+                    throw new AccessDeniedException("Access denied: You do not have permission to update this task.");
+                }
+            }
+        }
+
         String oldStatus = task.getStatus();
-        String newStatus = request.getStatus().toUpperCase();
+        String newStatus = request.getResolvedStatus();
         task.setStatus(newStatus);
 
         StudentProfile profile = task.getStudentProfile();
@@ -88,6 +114,17 @@ public class TaskServiceImpl implements TaskService {
                 int newBalance = Math.max(0, currentPoints - pointsDeducted);
                 profile.setTotalAdvisoryPoints(newBalance);
                 studentProfileRepository.save(profile);
+
+                AdvisoryPointsLedger reversalEntry = AdvisoryPointsLedger.builder()
+                        .studentProfile(profile)
+                        .pointsDelta(-pointsDeducted)
+                        .runningBalance(newBalance)
+                        .activityType("MICRO_TASK_REOPENED")
+                        .referenceId("TASK-" + task.getId())
+                        .description("Reopened micro-task: " + task.getTitle())
+                        .recordedAt(LocalDateTime.now())
+                        .build();
+                pointsLedgerRepository.save(reversalEntry);
             }
         }
 

@@ -15,6 +15,11 @@ export interface AuthUser {
   avatarBg?: string;
   token?: string;
   studentProfileId?: number | null;
+  currentYearCode?: string;
+  currentSemester?: number;
+  division?: string;
+  admissionYear?: number;
+  academicYear?: string;
 }
 
 export const DEMO_STUDENT: AuthUser = {
@@ -142,6 +147,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   }, [token]);
 
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      setToken(null);
+    };
+    window.addEventListener('auth:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('auth:unauthorized', handleUnauthorized);
+  }, []);
+
   const loginWithCredentials = async (
     username: string,
     password: string
@@ -174,7 +188,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         rollOrEmpId: data.rollNumber || (role === 'DEPT_ADMIN' ? 'DA-0001' : role === 'FACULTY' ? 'JIT-FAC-042' : 'ADM-0001'),
         avatarBg: role === 'STUDENT' ? '#353738' : role === 'FACULTY' ? '#285B36' : role === 'DEPT_ADMIN' ? '#8B1812' : '#A51E17',
         token: jwtToken,
-        studentProfileId: data.studentProfileId
+        studentProfileId: data.studentProfileId,
+        currentYearCode: data.currentYearCode,
+        currentSemester: data.currentSemester,
+        division: data.division,
+        admissionYear: data.admissionYear,
+        academicYear: data.academicYear
       };
 
       localStorage.setItem('nslb_user', JSON.stringify(authUser));
@@ -260,21 +279,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const login = (role: UserRole, customUser?: Partial<AuthUser>) => {
-    let base = DEMO_STUDENT;
-    if (role === 'FACULTY') base = DEMO_FACULTY;
-    if (role === 'ADMIN') base = DEMO_ADMIN;
-    if (role === 'DEPT_ADMIN') base = DEMO_DEPT_ADMIN;
+    let username = 'ananya';
+    if (role === 'FACULTY') username = 'prof.kulkarni';
+    else if (role === 'ADMIN') username = 'admin';
+    else if (role === 'DEPT_ADMIN') username = 'deptadmin_comp';
 
-    const loggedInUser: AuthUser = {
-      ...base,
-      ...customUser,
-      role
-    };
-    const demoToken = 'demo_mock_jwt_token';
-    localStorage.setItem('nslb_user', JSON.stringify(loggedInUser));
-    localStorage.setItem('nslb_token', demoToken);
-    setToken(demoToken);
-    setUser(loggedInUser);
+    // Authenticate with backend using seeded credential to obtain real JWT token
+    loginWithCredentials(username, 'password123').then((res) => {
+      if (!res.success) {
+        let base = DEMO_STUDENT;
+        if (role === 'FACULTY') base = DEMO_FACULTY;
+        if (role === 'ADMIN') base = DEMO_ADMIN;
+        if (role === 'DEPT_ADMIN') base = DEMO_DEPT_ADMIN;
+
+        const loggedInUser: AuthUser = {
+          ...base,
+          ...customUser,
+          role
+        };
+        setUser(loggedInUser);
+      }
+    });
   };
 
   const logout = () => {
@@ -285,16 +310,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const switchRole = (role: UserRole) => {
-    let target = DEMO_STUDENT;
-    if (role === 'FACULTY') target = DEMO_FACULTY;
-    else if (role === 'ADMIN') target = DEMO_ADMIN;
-    else if (role === 'DEPT_ADMIN') target = DEMO_DEPT_ADMIN;
-    
-    const demoToken = 'demo_mock_jwt_token';
-    localStorage.setItem('nslb_user', JSON.stringify(target));
-    localStorage.setItem('nslb_token', demoToken);
-    setToken(demoToken);
-    setUser(target);
+    let username = 'ananya';
+    if (role === 'FACULTY') username = 'prof.kulkarni';
+    else if (role === 'ADMIN') username = 'admin';
+    else if (role === 'DEPT_ADMIN') username = 'deptadmin_comp';
+
+    loginWithCredentials(username, 'password123');
   };
 
   const getAuthHeaders = (): Record<string, string> => {

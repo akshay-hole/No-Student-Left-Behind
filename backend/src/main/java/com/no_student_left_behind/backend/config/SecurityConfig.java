@@ -3,6 +3,7 @@ package com.no_student_left_behind.backend.config;
 import com.no_student_left_behind.backend.security.CustomUserDetailsService;
 import com.no_student_left_behind.backend.security.JwtAuthenticationEntryPoint;
 import com.no_student_left_behind.backend.security.JwtAuthenticationFilter;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -75,28 +76,44 @@ public class SecurityConfig {
         http
             .cors(cors -> cors.configurationSource(corsConfigurationSource()))
             .csrf(AbstractHttpConfigurer::disable)
-            .exceptionHandling(exception -> exception.authenticationEntryPoint(unauthorizedHandler))
+            .exceptionHandling(exception -> exception
+                .authenticationEntryPoint(unauthorizedHandler)
+                .accessDeniedHandler((request, response, accessDeniedException) -> {
+                    response.setContentType("application/json");
+                    response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                    response.getOutputStream().println("{ \"error\": \"Forbidden\", \"message\": \"" + accessDeniedException.getMessage() + "\" }");
+                })
+            )
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable)) // For H2 console
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/v1/health").permitAll()
                 .requestMatchers("/api/v1/auth/**").permitAll()
                 .requestMatchers("/api/v1/public/**").permitAll()
-                .requestMatchers("/api/v1/ai/**").permitAll()
                 .requestMatchers("/error").permitAll()
                 .requestMatchers("/h2-console/**").permitAll()
                 .requestMatchers("/actuator/**").permitAll()
-                // Allow read-only exploration and demo endpoints to run smoothly for frontend demo
-                .requestMatchers(HttpMethod.GET, "/api/v1/dashboard/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/tasks/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/assessments/**").permitAll()
-                .requestMatchers(HttpMethod.GET, "/api/v1/recommendations/**").permitAll()
-                .requestMatchers(HttpMethod.PATCH, "/api/v1/tasks/**").permitAll() // allow task toggles in demo
-                .requestMatchers("/api/v1/admin/**").permitAll()
-                .requestMatchers("/api/v1/faculty/**").permitAll()
-                .requestMatchers("/api/v1/departments/**").permitAll()
-                .requestMatchers("/api/v1/subjects/**").permitAll()
-                .requestMatchers("/api/v1/students/**").permitAll()
+
+                // Admin endpoints strictly restricted to ADMIN and DEPT_ADMIN
+                .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "DEPT_ADMIN")
+
+                // Faculty endpoints strictly restricted to FACULTY, ADMIN, DEPT_ADMIN (students forbidden)
+                .requestMatchers("/api/v1/faculty/**").hasAnyRole("FACULTY", "ADMIN", "DEPT_ADMIN")
+
+                // Department & Subject management
+                .requestMatchers(HttpMethod.GET, "/api/v1/departments/**").authenticated()
+                .requestMatchers("/api/v1/departments/**").hasAnyRole("ADMIN", "DEPT_ADMIN")
+                .requestMatchers(HttpMethod.GET, "/api/v1/subjects/**").authenticated()
+                .requestMatchers("/api/v1/subjects/**").hasAnyRole("ADMIN", "DEPT_ADMIN")
+
+                // Student self-service & academic endpoints
+                .requestMatchers("/api/v1/students/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/tasks/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/dashboard/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/assessments/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/recommendations/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/ai/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+
                 .anyRequest().authenticated()
             );
 

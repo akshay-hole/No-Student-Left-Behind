@@ -100,32 +100,32 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
       const cohortList = res.data;
         const mappedStudents: FacultyStudentItem[] = cohortList.map((s) => ({
           id: String(s.id),
-          rollNumber: s.rollNumber || `2025-STU-${s.id}`,
+          rollNumber: s.rollNumber || `STU-${s.id}`,
           name: s.name,
           email: s.email,
           branch: s.department || user?.department || 'Engineering',
-          year: s.currentYearCode || 'FE',
+          year: s.currentYearCode || '—',
           semester: s.currentSemester || 1,
-          division: s.division || 'Div A',
-          attendance: 88.5,
+          division: s.division || '—',
+          attendance: null,
           weakTopicsCount: s.riskLevel === 'High' ? 3 : s.riskLevel === 'Moderate' ? 1 : 0,
-          advisoryPoints: s.advisoryPoints || 140,
-          cgpa: s.currentCgpa || 8.0,
+          advisoryPoints: s.advisoryPoints != null ? s.advisoryPoints : 0,
+          cgpa: s.currentCgpa != null ? s.currentCgpa : 0.0,
           status: s.riskLevel === 'High' ? 'Critical At-Risk' : s.riskLevel === 'Moderate' ? 'Attention Needed' : 'Good Standing',
           diagnosticCompleted: true,
-          tasksPending: 1,
+          tasksPending: 0,
           longitudinalNotes: `Longitudinally tracked student in ${s.department || user?.department || 'Engineering'}.`,
           fourYearGaps: []
         }));
 
         const liveAlerts: AtRiskStudentAlert[] = mappedStudents
-          .filter((s) => s.status === 'Critical At-Risk' || s.cgpa < 7.0)
+          .filter((s) => s.status === 'Critical At-Risk' || (s.cgpa != null && s.cgpa < 7.0))
           .map((s) => ({
             id: `alert_${s.id}`,
             studentId: s.id,
             name: s.name,
             rollNumber: s.rollNumber,
-            attendance: 74.0,
+            attendance: s.attendance,
             weakTopicsCount: s.weakTopicsCount || 2,
             primaryRisk: 'Diagnostic Gap & Academic Attention Flag',
             persistentGap: `Fundamental concepts in ${s.branch}`,
@@ -254,10 +254,10 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
   // Compute metrics dynamically for the filtered batch
   const batchMetrics = React.useMemo(() => {
     const list = filteredStudents;
-    const atRisk = list.filter((s) => s.status === 'Critical At-Risk' || s.cgpa < 7.0).length;
+    const atRisk = list.filter((s) => s.status === 'Critical At-Risk' || (s.cgpa != null && s.cgpa < 7.0)).length;
     const avgAtt = list.length > 0
-      ? Math.round((list.reduce((acc, s) => acc + (s.attendance || 88.5), 0) / list.length) * 10) / 10
-      : 88.5;
+      ? Math.round((list.reduce((acc, s) => acc + (s.attendance || 0), 0) / (list.filter(s => s.attendance != null).length || 1)) * 10) / 10
+      : 0.0;
 
     return {
       totalMentees: list.length,

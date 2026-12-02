@@ -7,10 +7,10 @@ export interface FacultyStudentItem {
   year: string;
   semester: number;
   division: string;
-  attendance: number;
+  attendance: number | null;
   weakTopicsCount: number;
   advisoryPoints: number;
-  cgpa: number;
+  cgpa: number | null;
   status: 'Good Standing' | 'Attention Needed' | 'Critical At-Risk';
   diagnosticCompleted: boolean;
   tasksPending: number;
@@ -29,7 +29,7 @@ export interface AtRiskStudentAlert {
   studentId: string;
   name: string;
   rollNumber: string;
-  attendance: number;
+  attendance: number | null;
   weakTopicsCount: number;
   primaryRisk: string;
   persistentGap: string;

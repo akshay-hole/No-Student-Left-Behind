@@ -280,7 +280,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
               >
                 {subjects.map(s => (
                   <option key={s.subjectId} value={s.subjectId}>
-                    {s.subjectCode} - {s.subjectName} ({s.division || 'Div A'})
+                    {s.subjectCode} - {s.subjectName}{s.division ? ` (${s.division})` : ''}
                   </option>
                 ))}
               </select>

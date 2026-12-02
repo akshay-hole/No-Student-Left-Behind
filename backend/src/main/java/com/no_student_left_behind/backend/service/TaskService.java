@@ -8,4 +8,5 @@ import java.util.List;
 public interface TaskService {
     List<TaskDto> getStudentTasks(Long studentProfileId);
     TaskDto updateTaskStatus(Long taskId, TaskStatusUpdateRequest request);
+    TaskDto updateTaskStatus(Long taskId, TaskStatusUpdateRequest request, String username);
 }

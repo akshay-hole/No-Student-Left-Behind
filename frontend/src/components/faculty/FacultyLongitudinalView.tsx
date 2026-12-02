@@ -64,7 +64,7 @@ export const FacultyLongitudinalView: React.FC = () => {
     {
       year: 'Third Year (TE)',
       period: 'AY 2025 - 2026',
-      sgpa: `${currentStudent.cgpa.toFixed(2)}`,
+      sgpa: currentStudent.cgpa != null ? `${currentStudent.cgpa.toFixed(2)}` : '—',
       status: 'In Progress (Active Term)',
       notes: 'Advanced systems: Operating Systems, Computer Networks, Software Engineering.',
       events: [
@@ -168,12 +168,12 @@ export const FacultyLongitudinalView: React.FC = () => {
         <div className="flex items-center gap-4 text-center">
           <div className="px-3 py-1.5 bg-[#F7F7F4] rounded-xl border border-[#E2E2DE]">
             <span className="text-[10px] text-[#737775] block font-bold">CUMULATIVE CGPA</span>
-            <span className="text-base font-bold text-[#1E1F20]">{currentStudent.cgpa.toFixed(2)}</span>
+            <span className="text-base font-bold text-[#1E1F20]">{currentStudent.cgpa != null ? currentStudent.cgpa.toFixed(2) : '—'}</span>
           </div>
           <div className="px-3 py-1.5 bg-[#F7F7F4] rounded-xl border border-[#E2E2DE]">
             <span className="text-[10px] text-[#737775] block font-bold">ATTENDANCE</span>
-            <span className={`text-base font-bold ${currentStudent.attendance < 75 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
-              {currentStudent.attendance}%
+            <span className={`text-base font-bold ${currentStudent.attendance != null && currentStudent.attendance < 75 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
+              {currentStudent.attendance != null ? `${currentStudent.attendance}%` : '—'}
             </span>
           </div>
           <div className="px-3 py-1.5 bg-[#F7F7F4] rounded-xl border border-[#E2E2DE]">

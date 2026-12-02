@@ -21,6 +21,36 @@ public class AdminController {
     private final AdminService adminService;
     private final DepartmentService departmentService;
     private final com.no_student_left_behind.backend.service.DataInitializerService dataInitializerService;
+    private final com.no_student_left_behind.backend.service.DemoDataSeederService demoDataSeederService;
+
+    @GetMapping("/demo-seeder/preview")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<DemoSeedResultDto> previewDemoSeed() {
+        return ResponseEntity.ok(demoDataSeederService.previewDemoSeed());
+    }
+
+    @PostMapping("/demo-seeder/execute")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<DemoSeedResultDto> executeDemoSeed(
+            @RequestParam(defaultValue = "false") boolean dryRun
+    ) {
+        return ResponseEntity.ok(demoDataSeederService.executeDemoSeed(dryRun));
+    }
+
+    @GetMapping("/demo-seeder/verify")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<DemoSeedResultDto> verifyDemoSeed() {
+        return ResponseEntity.ok(demoDataSeederService.verifyDemoSeedData());
+    }
+
+    @PostMapping("/seed-student-scores/{username}")
+    public ResponseEntity<Map<String, Object>> seedStudentScores(@PathVariable String username) {
+        dataInitializerService.seedStudentExamScores(username);
+        return ResponseEntity.ok(Map.of(
+                "success", true,
+                "message", "Historical exam marks seeded across all 4 years for student: " + username
+        ));
+    }
 
     @PostMapping("/reset-and-seed")
     public ResponseEntity<Map<String, Object>> resetAndSeedAllData() {

@@ -33,9 +33,14 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
+    @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:false}")
+    private boolean seedEnabled = false;
+
     @PostConstruct
     public void init() {
-        seedInitialDepartmentsIfEmpty();
+        if (seedEnabled) {
+            seedInitialDepartmentsIfEmpty();
+        }
     }
 
     @Override

@@ -32,8 +32,9 @@ async function fetchWithFallback<T>(url: string, fallbackData: T): Promise<T> {
 }
 
 export const apiService = {
-  getStudentProfile: async (studentId: string = 'std_2024_081'): Promise<StudentProfile> => {
-    return fetchWithFallback<StudentProfile>(`/students/${studentId}`, CURRENT_STUDENT);
+  getStudentProfile: async (studentId?: string): Promise<StudentProfile> => {
+    const endpoint = studentId ? `/students/${studentId}` : '/students/profile';
+    return fetchWithFallback<StudentProfile>(endpoint, CURRENT_STUDENT);
   },
 
   getSemesterStats: async (semester: SemesterCode): Promise<StatSummary> => {
@@ -58,13 +59,10 @@ export const apiService = {
     return fetchWithFallback<MicroTask[]>(`/tasks${query}`, MOCK_UPCOMING_TASKS);
   },
 
-  toggleTaskCompletion: async (taskId: string, completed: boolean): Promise<{ success: boolean }> => {
-    try {
-      await apiClient.patch(`/tasks/${taskId}/status`, { completed });
-      return { success: true };
-    } catch {
-      return { success: true };
-    }
+  toggleTaskCompletion: async (taskId: string, completed: boolean): Promise<{ success: boolean; data?: any }> => {
+    const status = completed ? 'COMPLETED' : 'PENDING';
+    const res = await apiClient.patch(`/tasks/${taskId}/status`, { status, completed });
+    return { success: true, data: res.data };
   },
 
   getLearningOpportunities: async (): Promise<LearningOpportunity[]> => {
@@ -161,6 +159,22 @@ export const apiService = {
 
   submitPhysicalAssignmentByStudent: async (taskId: number, notes?: string): Promise<any> => {
     const res = await apiClient.post(`/students/assignments/${taskId}/submit-physical`, { notes });
+    return res.data;
+  },
+
+  // --- LONGITUDINAL ACADEMIC HISTORY & TRANSCRIPT ---
+  getAcademicHistory: async (studentProfileId?: number): Promise<any> => {
+    const query = studentProfileId ? `?studentProfileId=${studentProfileId}` : '';
+    const res = await apiClient.get(`/students/academic-history${query}`);
+    return res.data;
+  },
+
+  getTranscript: async (studentProfileId?: number, semesterNumber?: number): Promise<any> => {
+    const params = new URLSearchParams();
+    if (studentProfileId) params.append('studentProfileId', studentProfileId.toString());
+    if (semesterNumber) params.append('semesterNumber', semesterNumber.toString());
+    const query = params.toString() ? `?${params.toString()}` : '';
+    const res = await apiClient.get(`/students/transcript${query}`);
     return res.data;
   }
 };

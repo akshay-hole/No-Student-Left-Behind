@@ -9,6 +9,8 @@ import java.util.Optional;
 
 @Repository
 public interface AcademicRecordRepository extends JpaRepository<AcademicRecord, Long> {
+    List<AcademicRecord> findByStudentProfileId(Long studentProfileId);
     List<AcademicRecord> findByStudentProfileIdOrderBySemesterSemesterNumberAsc(Long studentProfileId);
     Optional<AcademicRecord> findByStudentProfileIdAndSemesterId(Long studentProfileId, Long semesterId);
+    Optional<AcademicRecord> findByStudentProfileIdAndSemesterSemesterNumber(Long studentProfileId, Integer semesterNumber);
 }

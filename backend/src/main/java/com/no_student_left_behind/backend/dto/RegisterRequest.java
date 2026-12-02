@@ -35,4 +35,5 @@ public class RegisterRequest {
     private String branch;
     private String currentYearCode;
     private Integer currentSemester;
+    private String division;
 }

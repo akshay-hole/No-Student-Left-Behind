@@ -120,7 +120,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                 </span>
               </div>
               <p className="text-xs text-[#737775]">
-                {student.branch} · {student.year} Division {student.division || 'A'}
+                {student.branch} · {student.year}{student.division ? ` Division ${student.division}` : ''}
               </p>
             </div>
           </div>
@@ -140,12 +140,12 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
           <div className="grid grid-cols-4 gap-3 bg-[#F7F7F4] p-3.5 rounded-xl border border-[#E2E2DE]">
             <div>
               <div className="text-[11px] text-[#737775]">CGPA</div>
-              <div className="text-lg font-bold text-[#1E1F20]">{currentCgpa.toFixed(2)}</div>
+              <div className="text-lg font-bold text-[#1E1F20]">{currentCgpa != null ? currentCgpa.toFixed(2) : '—'}</div>
             </div>
             <div>
               <div className="text-[11px] text-[#737775]">Attendance</div>
-              <div className={`text-lg font-bold ${student.attendance < 75 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
-                {student.attendance}%
+              <div className={`text-lg font-bold ${student.attendance != null && student.attendance < 75 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
+                {student.attendance != null ? `${student.attendance}%` : '—'}
               </div>
             </div>
             <div>

@@ -2,9 +2,13 @@ package com.no_student_left_behind.backend.controller;
 
 import com.no_student_left_behind.backend.entity.DiagnosticQuestion;
 import com.no_student_left_behind.backend.entity.DiagnosticQuiz;
+import com.no_student_left_behind.backend.entity.StudentProfile;
+import com.no_student_left_behind.backend.security.StudentSecurityService;
 import com.no_student_left_behind.backend.service.AssessmentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -17,7 +21,7 @@ import java.util.Map;
 public class AssessmentController {
 
     private final AssessmentService assessmentService;
-    private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
+    private final StudentSecurityService studentSecurityService;
 
     @GetMapping("/quizzes")
     public ResponseEntity<List<Map<String, Object>>> getQuizzes(@RequestParam(required = false) String yearCode) {
@@ -32,9 +36,14 @@ public class AssessmentController {
     @PostMapping("/quizzes/{quizId}/submit")
     public ResponseEntity<Map<String, Object>> submitQuiz(
             @PathVariable Long quizId,
-            @RequestParam(defaultValue = "1") Long studentProfileId,
-            @RequestBody Map<Long, String> answers) {
-        return ResponseEntity.ok(assessmentService.submitDiagnosticQuiz(quizId, studentProfileId, answers));
+            @RequestParam(required = false) Long studentProfileId,
+            @RequestBody Map<Long, String> answers,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, studentProfileId);
+        if (profile == null) {
+            throw new IllegalArgumentException("Student profile required.");
+        }
+        return ResponseEntity.ok(assessmentService.submitDiagnosticQuiz(quizId, profile.getId(), answers));
     }
 
     @GetMapping("/remedial-questions")
@@ -57,15 +66,11 @@ public class AssessmentController {
             @RequestParam(defaultValue = "1") Long topicId,
             @RequestParam Double preScore,
             @RequestParam Double postScore,
-            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails) {
-        Long targetId = studentProfileId;
-        if (targetId == null && userDetails != null) {
-            targetId = studentProfileRepository.findByUserUsername(userDetails.getUsername())
-                    .map(com.no_student_left_behind.backend.entity.StudentProfile::getId)
-                    .orElse(1L);
-        } else if (targetId == null) {
-            targetId = 1L;
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, studentProfileId);
+        if (profile == null) {
+            throw new IllegalArgumentException("Student profile required.");
         }
-        return ResponseEntity.ok(assessmentService.submitReassessment(targetId, topicId, preScore, postScore));
+        return ResponseEntity.ok(assessmentService.submitReassessment(profile.getId(), topicId, preScore, postScore));
     }
 }

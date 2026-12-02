@@ -34,6 +34,11 @@ interface TrackerRow {
   maxMarks: number;
   obtainedMarks: number;
   percentage: number;
+  attendance?: number | null;
+  isEnrolled?: boolean;
+  evaluationState?: string;
+  assessmentComponentName?: string;
+  remedialEligible?: boolean;
   scoredBelow70: boolean;
   taskId: number | null;
   assignmentId: number | null;
@@ -281,7 +286,7 @@ export const FacultyExamTrackerView: React.FC = () => {
             >
               {subjects.map(s => (
                 <option key={s.subjectId} value={s.subjectId}>
-                  {s.subjectCode} - {s.subjectName} ({s.division || 'Div A'})
+                  {s.subjectCode} - {s.subjectName}{s.division ? ` (${s.division})` : ''}
                 </option>
               ))}
             </select>
@@ -366,6 +371,7 @@ export const FacultyExamTrackerView: React.FC = () => {
             <thead className="bg-[#F7F7F4] border-b border-[#E2E2DE] text-[#454746]">
               <tr>
                 <th className="p-3.5 font-bold">Student</th>
+                <th className="p-3.5 font-bold text-center">Attendance</th>
                 <th className="p-3.5 font-bold text-center">Exam Score</th>
                 <th className="p-3.5 font-bold text-center">Score %</th>
                 <th className="p-3.5 font-bold">Remedial Status</th>
@@ -377,14 +383,14 @@ export const FacultyExamTrackerView: React.FC = () => {
             <tbody className="divide-y divide-[#E2E2DE]">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-xs text-[#737775]">
+                  <td colSpan={8} className="p-8 text-center text-xs text-[#737775]">
                     <div className="animate-spin w-5 h-5 border-2 border-jit-red border-t-transparent rounded-full mx-auto mb-2" />
                     Loading exam scores and remedial assignments...
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="p-8 text-center text-xs text-[#737775]">
+                  <td colSpan={8} className="p-8 text-center text-xs text-[#737775]">
                     No students match the selected filter criteria.
                   </td>
                 </tr>
@@ -398,10 +404,10 @@ export const FacultyExamTrackerView: React.FC = () => {
                       <div className="text-[11px] text-[#737775] font-mono mt-0.5">Roll: {r.rollNumber}</div>
                       <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-purple-100 text-purple-800 border border-purple-200">
-                          Class: {r.currentYearCode || 'TE'} (Sem {r.semester || 5})
+                          Class: {r.currentYearCode ? `${r.currentYearCode} (Sem ${r.semester})` : 'Unassigned'}
                         </span>
                         <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
-                          {r.division?.startsWith('Div') ? r.division : `Division ${r.division || 'A'}`}
+                          {r.division?.startsWith('Div') ? r.division : (r.division ? `Division ${r.division}` : '—')}
                         </span>
                         {r.branch && (
                           <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-gray-100 text-[#454746] border border-gray-200">
@@ -411,9 +417,14 @@ export const FacultyExamTrackerView: React.FC = () => {
                       </div>
                     </td>
 
+                    {/* Attendance */}
+                    <td className="p-3.5 text-center text-xs font-semibold text-[#1E1F20]">
+                      {r.attendance != null ? `${r.attendance.toFixed(1)}%` : '—'}
+                    </td>
+
                     {/* Marks Obtained */}
                     <td className="p-3.5 text-center font-bold text-[#1E1F20]">
-                      {r.obtainedMarks != null ? `${r.obtainedMarks} / ${r.maxMarks}` : 'Not Graded'}
+                      {r.isEnrolled === false ? <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-600 border border-gray-200">NOT_ENROLLED</span> : r.obtainedMarks != null ? `${r.obtainedMarks} / ${r.maxMarks != null ? r.maxMarks : '—'}` : <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">NOT_RECORDED</span>}
                     </td>
 
                     {/* Percentage & 70% Flag */}
@@ -667,7 +678,7 @@ export const FacultyExamTrackerView: React.FC = () => {
                 <div className="flex justify-between">
                   <span className="text-[#737775]">Class & Division:</span>
                   <span className="font-semibold text-purple-800">
-                    Class: {verifyingRow.currentYearCode || 'TE'} (Sem {verifyingRow.semester || 5}) · {verifyingRow.division?.startsWith('Div') ? verifyingRow.division : `Div ${verifyingRow.division || 'A'}`} ({verifyingRow.branch || 'Robotics'})
+                    Class: {verifyingRow.currentYearCode ? `${verifyingRow.currentYearCode} (Sem ${verifyingRow.semester})` : 'Unassigned'} · {verifyingRow.division ? (verifyingRow.division.startsWith('Div') ? verifyingRow.division : `Div ${verifyingRow.division}`) : '—'}{verifyingRow.branch ? ` (${verifyingRow.branch})` : ''}
                   </span>
                 </div>
                 <div className="flex justify-between">

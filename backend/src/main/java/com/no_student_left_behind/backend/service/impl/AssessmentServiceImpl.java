@@ -88,7 +88,6 @@ public class AssessmentServiceImpl implements AssessmentService {
             map.put("optionC", q.getOptionC());
             map.put("optionD", q.getOptionD());
             map.put("difficultyLevel", q.getDifficultyLevel());
-            map.put("explanation", q.getExplanation());
             return map;
         }).collect(java.util.stream.Collectors.toList());
     }
@@ -197,7 +196,7 @@ public class AssessmentServiceImpl implements AssessmentService {
             topic = syllabusTopicRepository.findById(topicId).orElse(null);
         }
         if (topic == null) {
-            topic = syllabusTopicRepository.findAll().stream().findFirst().orElse(null);
+            throw new IllegalArgumentException("Syllabus topic not found with ID: " + topicId);
         }
 
         ReassessmentRecord record = ReassessmentRecord.builder()
@@ -281,12 +280,6 @@ public class AssessmentServiceImpl implements AssessmentService {
                 m.put("id", q.getId());
                 m.put("question", q.getQuestionText());
                 m.put("options", List.of(q.getOptionA(), q.getOptionB(), q.getOptionC(), q.getOptionD()));
-                int correctIdx = 0;
-                if ("B".equalsIgnoreCase(q.getCorrectOption())) correctIdx = 1;
-                else if ("C".equalsIgnoreCase(q.getCorrectOption())) correctIdx = 2;
-                else if ("D".equalsIgnoreCase(q.getCorrectOption())) correctIdx = 3;
-                m.put("correctIndex", correctIdx);
-                m.put("explanation", q.getExplanation());
                 m.put("difficulty", q.getDifficultyLevel());
                 return m;
             }).collect(java.util.stream.Collectors.toList());
@@ -315,8 +308,6 @@ public class AssessmentServiceImpl implements AssessmentService {
                     m.put("id", aq.getId() != null ? aq.getId() : (int) (Math.random() * 10000));
                     m.put("question", aq.getQuestion());
                     m.put("options", aq.getOptions());
-                    m.put("correctIndex", aq.getCorrectIndex() != null ? aq.getCorrectIndex() : 0);
-                    m.put("explanation", aq.getExplanation());
                     m.put("difficulty", aq.getDifficulty() != null ? aq.getDifficulty() : "MEDIUM");
                     m.put("aiGenerated", true);
                     return m;
@@ -326,7 +317,7 @@ public class AssessmentServiceImpl implements AssessmentService {
             log.warn("AI Question generation failed, falling back to heuristics: {}", e.getMessage());
         }
 
-        // 4. Deterministic fallback questions
+        // 4. Deterministic fallback questions (answers stripped from client response)
         String title = topicTitle != null ? topicTitle.toLowerCase() : "";
         if (title.contains("virtual memory") || title.contains("paging")) {
             return List.of(
@@ -334,22 +325,19 @@ public class AssessmentServiceImpl implements AssessmentService {
                     "id", 101,
                     "question", "What causes thrashing in virtual memory systems?",
                     "options", List.of("Frequent context switches", "A process spending more time paging than executing instructions", "Excessive deadlocks", "Unused swap space"),
-                    "correctIndex", 1,
-                    "explanation", "Thrashing happens when the working set of pages cannot fit into physical memory, causing a flood of page faults."
+                    "difficulty", "MEDIUM"
                 ),
                 Map.of(
                     "id", 102,
                     "question", "Which page replacement algorithm is immune to Belady's Anomaly?",
                     "options", List.of("FIFO", "Second Chance Clock", "LRU (Least Recently Used)", "Random Replacement"),
-                    "correctIndex", 2,
-                    "explanation", "Stack algorithms like LRU and Optimal never increase page faults when physical page frames are added."
+                    "difficulty", "HARD"
                 ),
                 Map.of(
                     "id", 103,
                     "question", "If a logical address uses a 12-bit offset, what is the page size?",
                     "options", List.of("1 KB", "2 KB", "4 KB (2^12 bytes)", "8 KB"),
-                    "correctIndex", 2,
-                    "explanation", "An offset of 12 bits addresses 2^12 = 4096 bytes (4 KB) per page."
+                    "difficulty", "EASY"
                 )
             );
         } else if (title.contains("normalization") || title.contains("bcnf") || title.contains("dependency")) {
@@ -358,22 +346,19 @@ public class AssessmentServiceImpl implements AssessmentService {
                     "id", 201,
                     "question", "Which normal form strictly eliminates transitive functional dependencies?",
                     "options", List.of("1NF", "2NF", "3NF", "BCNF"),
-                    "correctIndex", 2,
-                    "explanation", "3NF requires a relation to be in 2NF and no non-prime attribute to be transitively dependent on any candidate key."
+                    "difficulty", "EASY"
                 ),
                 Map.of(
                     "id", 202,
                     "question", "In BCNF, for any non-trivial functional dependency X -> Y, what must X strictly be?",
                     "options", List.of("A prime attribute", "A superkey", "A candidate key attribute", "Foreign key"),
-                    "correctIndex", 1,
-                    "explanation", "BCNF is stronger than 3NF: the determinant X must strictly be a superkey of the relation."
+                    "difficulty", "MEDIUM"
                 ),
                 Map.of(
                     "id", 203,
                     "question", "What is the primary trade-off when decomposing a table into BCNF instead of 3NF?",
                     "options", List.of("Loss of atomicity", "Loss of dependency preservation", "Loss of lossless join property", "Increased disk space"),
-                    "correctIndex", 1,
-                    "explanation", "BCNF guarantees no redundancy from FDs, but does not guarantee preservation of all functional dependencies."
+                    "difficulty", "HARD"
                 )
             );
         } else {
@@ -382,22 +367,19 @@ public class AssessmentServiceImpl implements AssessmentService {
                     "id", 301,
                     "question", "What is the primary condition for applying Dynamic Programming?",
                     "options", List.of("Greedy choice and linear time", "Optimal substructure and overlapping subproblems", "Divide and conquer with independent subproblems", "Constant auxiliary memory"),
-                    "correctIndex", 1,
-                    "explanation", "Dynamic programming solves problems by caching solutions to overlapping subproblems exhibiting optimal substructure."
+                    "difficulty", "MEDIUM"
                 ),
                 Map.of(
                     "id", 302,
                     "question", "What is the worst-case lookup time in an unbalanced Binary Search Tree?",
                     "options", List.of("O(1)", "O(log n)", "O(n)", "O(n log n)"),
-                    "correctIndex", 2,
-                    "explanation", "When a BST degenerates into a linked list, worst-case search complexity degrades to O(n)."
+                    "difficulty", "MEDIUM"
                 ),
                 Map.of(
                     "id", 303,
                     "question", "Which tree rotation balances an AVL node with Left-Right imbalance?",
                     "options", List.of("Single Left Rotation", "Single Right Rotation", "Left Rotation on child followed by Right Rotation on node", "Double Left Rotation"),
-                    "correctIndex", 2,
-                    "explanation", "LR imbalance requires a left rotation on the left child, followed by a right rotation on the parent."
+                    "difficulty", "HARD"
                 )
             );
         }
@@ -440,8 +422,6 @@ public class AssessmentServiceImpl implements AssessmentService {
             m.put("id", q.getId() != null ? q.getId() : (int) (Math.random() * 10000));
             m.put("question", q.getQuestion());
             m.put("options", q.getOptions());
-            m.put("correctIndex", q.getCorrectIndex() != null ? q.getCorrectIndex() : 0);
-            m.put("explanation", q.getExplanation());
             m.put("difficulty", q.getDifficulty() != null ? q.getDifficulty() : "MEDIUM");
             m.put("isFacultySourced", !facultyQuestions.isEmpty());
             return m;

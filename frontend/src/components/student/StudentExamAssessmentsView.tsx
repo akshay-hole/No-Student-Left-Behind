@@ -95,8 +95,9 @@ export const StudentExamAssessmentsView: React.FC = () => {
   });
 
   // KPI Calculations
+  const recordedExams = assessments.filter(a => a.percentage != null);
   const totalExams = assessments.length;
-  const clearedCount = assessments.filter(a => !a.scoredBelow70).length;
+  const clearedCount = recordedExams.filter(a => !a.scoredBelow70).length;
   const remedialNeededCount = assessments.filter(a => a.scoredBelow70).length;
   const completedRemedials = assessments.filter(a => a.isPhysicallyVerified).length;
 
@@ -274,7 +275,22 @@ export const StudentExamAssessmentsView: React.FC = () => {
                     </h3>
                   </div>
 
-                  {item.scoredBelow70 ? (
+                  {(item as any).evaluationState === 'ABSENT' ? (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200 inline-flex items-center gap-1 shrink-0">
+                      <Clock className="w-3 h-3 text-amber-700" />
+                      <span>Absent</span>
+                    </span>
+                  ) : (item as any).evaluationState === 'EXEMPT' ? (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 border border-blue-200 inline-flex items-center gap-1 shrink-0">
+                      <CheckCircle2 className="w-3 h-3 text-blue-700" />
+                      <span>Exempt</span>
+                    </span>
+                  ) : item.percentage == null ? (
+                    <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-[#F0F0EC] text-[#737775] border border-[#E2E2DE] inline-flex items-center gap-1 shrink-0">
+                      <Clock className="w-3 h-3 text-[#737775]" />
+                      <span>Pending Evaluation</span>
+                    </span>
+                  ) : item.scoredBelow70 ? (
                     <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-jit-red-light text-jit-red border border-jit-red/20 inline-flex items-center gap-1 shrink-0">
                       <AlertTriangle className="w-3 h-3" />
                       <span>&lt; 70% Remedial</span>
@@ -292,14 +308,14 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[#737775] font-medium">Marks Obtained:</span>
                     <span className="font-bold text-[#1E1F20]">
-                      {item.obtainedMarks} / {item.maxMarks}
+                      {item.obtainedMarks != null ? `${item.obtainedMarks} / ${item.maxMarks != null ? item.maxMarks : '—'}` : <span className="text-amber-700 bg-amber-50 px-2 py-0.5 rounded text-[10px] font-bold border border-amber-200">NOT_RECORDED</span>}
                     </span>
                   </div>
 
                   <div className="flex items-center justify-between text-xs">
                     <span className="text-[#737775] font-medium">Percentage:</span>
-                    <span className={`font-bold ${item.scoredBelow70 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
-                      {item.percentage.toFixed(1)}%
+                    <span className={`font-bold ${item.percentage == null ? 'text-[#737775]' : item.scoredBelow70 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
+                      {item.percentage != null ? `${item.percentage.toFixed(1)}%` : 'Pending Evaluation'}
                     </span>
                   </div>
 
@@ -307,9 +323,9 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <div className="w-full bg-[#E2E2DE] rounded-full h-2 overflow-hidden">
                     <div 
                       className={`h-2 rounded-full transition-all duration-500 ${
-                        item.scoredBelow70 ? 'bg-jit-red' : 'bg-academic-green'
+                        item.percentage == null ? 'bg-transparent' : item.scoredBelow70 ? 'bg-jit-red' : 'bg-academic-green'
                       }`}
-                      style={{ width: `${Math.min(100, item.percentage)}%` }}
+                      style={{ width: `${item.percentage != null ? Math.min(100, Math.max(0, item.percentage)) : 0}%` }}
                     />
                   </div>
 
@@ -362,7 +378,12 @@ export const StudentExamAssessmentsView: React.FC = () => {
               {/* Status & Action Footer */}
               <div className="pt-3 border-t border-[#E2E2DE] flex items-center justify-between gap-2">
                 
-                {!item.scoredBelow70 ? (
+                {item.percentage == null ? (
+                  <span className="text-[11px] text-[#737775] font-medium flex items-center gap-1">
+                    <Clock className="w-3.5 h-3.5 text-[#737775]" />
+                    <span>Continuous internal assessment scheduled or pending entry.</span>
+                  </span>
+                ) : !item.scoredBelow70 ? (
                   <span className="text-[11px] text-academic-green-dark font-medium flex items-center gap-1">
                     <CheckCircle2 className="w-3.5 h-3.5 text-academic-green" />
                     <span>No assignment required. Keep up the great work!</span>
@@ -444,7 +465,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <span>Physical Notebook Submission Requirement</span>
                 </div>
                 <p className="text-[11px] text-amber-800">
-                  Because you scored {inspectItem.percentage.toFixed(1)}% in {inspectItem.examDisplayName} (below the 70% competency benchmark), solve all 10 problem statements below in your official assignment notebook. Faculty will physically inspect and sign off on completion.
+                  Because you scored {inspectItem.percentage != null ? `${inspectItem.percentage.toFixed(1)}%` : "below benchmark"} in {inspectItem.examDisplayName} (below the 70% competency benchmark), solve all 10 problem statements below in your official assignment notebook. Faculty will physically inspect and sign off on completion.
                 </p>
               </div>
 

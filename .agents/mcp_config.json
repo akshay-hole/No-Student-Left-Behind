@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "live-memory-sync": {
+      "serverUrl": "http://localhost:8000",
+      "timeoutSeconds": 60
+    }
+  }
+}
+
