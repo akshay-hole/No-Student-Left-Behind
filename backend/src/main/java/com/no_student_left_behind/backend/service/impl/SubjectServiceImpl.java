@@ -11,6 +11,7 @@ import com.no_student_left_behind.backend.repository.AcademicYearRepository;
 import com.no_student_left_behind.backend.repository.SemesterRepository;
 import com.no_student_left_behind.backend.repository.SubjectRepository;
 import com.no_student_left_behind.backend.repository.SyllabusTopicRepository;
+import com.no_student_left_behind.backend.service.AuditLogService;
 import com.no_student_left_behind.backend.service.SubjectService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,7 @@ public class SubjectServiceImpl implements SubjectService {
     private final SemesterRepository semesterRepository;
     private final AcademicYearRepository academicYearRepository;
     private final SyllabusTopicRepository syllabusTopicRepository;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -115,6 +117,15 @@ public class SubjectServiceImpl implements SubjectService {
             }
         }
 
+        auditLogService.record(
+                "SUBJECT_CREATED",
+                "Course: " + savedSubject.getCode() + " — " + savedSubject.getName(),
+                savedSubject.getDepartment(),
+                "Added Semester " + request.getSemesterNumber() + " course (" + savedSubject.getCredits() + " credits) in " + savedSubject.getDepartment() + ".",
+                "Info",
+                null
+        );
+
         return mapToDto(savedSubject);
     }
 
@@ -190,6 +201,14 @@ public class SubjectServiceImpl implements SubjectService {
         }
 
         Subject updated = subjectRepository.save(subject);
+        auditLogService.record(
+                "SUBJECT_UPDATED",
+                "Course: " + updated.getCode() + " — " + updated.getName(),
+                updated.getDepartment(),
+                "Updated course metadata and syllabus units for " + updated.getCode() + ".",
+                "Info",
+                null
+        );
         return mapToDto(updated);
     }
 
@@ -201,6 +220,14 @@ public class SubjectServiceImpl implements SubjectService {
         subject.setIsActive(false);
         subject.setStatus("ARCHIVED");
         subjectRepository.save(subject);
+        auditLogService.record(
+                "SUBJECT_ARCHIVED",
+                "Course: " + subject.getCode() + " — " + subject.getName(),
+                subject.getDepartment(),
+                "Archived course " + subject.getCode() + " in " + subject.getDepartment() + ".",
+                "Warning",
+                null
+        );
     }
 
     @Override

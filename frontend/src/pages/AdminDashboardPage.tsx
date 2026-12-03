@@ -10,7 +10,7 @@ import {
 } from 'lucide-react';
 import { Settings, RefreshCw, Server, Shield, Layers, BookOpen } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { type AdminDashboardData, type AdminUserRecord } from '../services/mockAdminData';
+import { type AdminDashboardData, type AdminUserRecord, type SystemAuditEvent } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
 import { UserManagementTable } from '../components/admin/UserManagementTable';
 import { AddFacultyModal } from '../components/admin/AddFacultyModal';
@@ -84,14 +84,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const fetchAdminLive = async () => {
     try {
-      const [dashRes, usersRes, deptsRes] = await Promise.all([
+      const [dashRes, usersRes, deptsRes, auditRes] = await Promise.all([
         apiClient.get('/admin/dashboard'),
         apiClient.get('/admin/users'),
-        apiClient.get('/departments')
+        apiClient.get('/departments'),
+        apiClient.get('/admin/audit-logs').catch(() => ({ data: [] }))
       ]);
 
       const dashStats = dashRes.data;
       const usersList: any[] = usersRes.data;
+      const auditList: any[] = Array.isArray(auditRes.data) ? auditRes.data : [];
 
       const mappedUsers: AdminUserRecord[] = usersList.map((u) => {
         let role: AdminUserRecord['role'] = 'Student';
@@ -118,15 +120,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         };
       });
 
-      const liveAuditLogs = usersList.slice(0, 10).map((u) => ({
-        id: `audit_${u.id}`,
-        timestamp: u.registeredDate || 'Today',
-        action: 'USER_CREATED' as const,
-        performedBy: 'admin',
-        targetResource: `${u.role}: ${u.name} (${u.identifier})`,
-        ipAddress: '192.168.1.1',
-        details: `Account provisioned with ${u.department} institutional privileges.`,
-        severity: 'Info' as const
+      const liveAuditLogs: SystemAuditEvent[] = auditList.map((a) => ({
+        id: String(a.id),
+        timestamp: a.timestamp || 'Just now',
+        action: a.action || 'SYSTEM_EVENT',
+        performedBy: a.performedBy || 'admin',
+        targetResource: a.targetResource || '',
+        ipAddress: a.ipAddress || '127.0.0.1',
+        details: a.details || '',
+        severity: (a.severity === 'Warning' || a.severity === 'Critical' ? a.severity : 'Info') as 'Info' | 'Warning' | 'Critical'
       }));
 
       const deptsList: DepartmentRecord[] = deptsRes.data;

@@ -3,6 +3,7 @@ package com.no_student_left_behind.backend.service.impl;
 import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.*;
+import com.no_student_left_behind.backend.service.AuditLogService;
 import com.no_student_left_behind.backend.service.DepartmentService;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +31,7 @@ public class DepartmentServiceImpl implements DepartmentService {
     private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
     private final SubjectRepository subjectRepository;
     private final com.no_student_left_behind.backend.repository.RoleRepository roleRepository;
+    private final AuditLogService auditLogService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
@@ -85,6 +87,15 @@ public class DepartmentServiceImpl implements DepartmentService {
         Department saved = departmentRepository.save(department);
         log.info("Created new department: {} ({})", saved.getName(), saved.getCode());
 
+        auditLogService.record(
+                "DEPARTMENT_CREATED",
+                "Department: " + saved.getName() + " (" + saved.getCode() + ")",
+                saved.getName(),
+                "Provisioned new engineering department with intake capacity " + saved.getIntakeCapacity() + ".",
+                "Info",
+                null
+        );
+
         if (faculty != null) {
             HodAppointment appointment = HodAppointment.builder()
                     .department(saved)
@@ -130,6 +141,14 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         Department updated = departmentRepository.save(department);
         log.info("Updated department details for ID {}: {}", id, updated.getName());
+        auditLogService.record(
+                "DEPARTMENT_UPDATED",
+                "Department: " + updated.getName() + " (" + updated.getCode() + ")",
+                updated.getName(),
+                "Updated department configuration (Intake: " + updated.getIntakeCapacity() + ").",
+                "Info",
+                null
+        );
         return mapToResponse(updated);
     }
 
@@ -147,6 +166,14 @@ public class DepartmentServiceImpl implements DepartmentService {
         department.setIsActive(false);
         Department saved = departmentRepository.save(department);
         log.info("Soft-archived department ID {}. Active subjects under this branch: {}", id, activeSubjects);
+        auditLogService.record(
+                "DEPARTMENT_ARCHIVED",
+                "Department: " + saved.getName() + " (" + saved.getCode() + ")",
+                saved.getName(),
+                "Soft-archived department. Active subjects retained: " + activeSubjects + ".",
+                "Warning",
+                null
+        );
         return mapToResponse(saved);
     }
 
@@ -193,6 +220,14 @@ public class DepartmentServiceImpl implements DepartmentService {
         departmentRepository.save(department);
 
         log.info("Successfully appointed {} as HOD of Department {}", hodFullName, department.getName());
+        auditLogService.record(
+                "HOD_APPOINTED",
+                "HOD: " + hodFullName + " (" + department.getCode() + ")",
+                department.getName(),
+                "Appointed " + hodFullName + " as Head of Department for " + department.getName() + ".",
+                "Info",
+                appointedByUsername
+        );
 
         return mapToHodResponse(saved);
     }
@@ -244,6 +279,14 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         DepartmentAdminAssignment saved = departmentAdminAssignmentRepository.save(assignment);
         log.info("Granted Department Admin access to User {} for Department {}", user.getUsername(), department.getName());
+        auditLogService.record(
+                "DEPT_ADMIN_ASSIGNED",
+                "Dept Admin: " + user.getUsername() + " (" + department.getCode() + ")",
+                department.getName(),
+                "Granted scoped Department Admin authority for " + department.getName() + ".",
+                "Info",
+                grantedByUsername
+        );
         return mapToDeptAdminResponse(saved);
     }
 

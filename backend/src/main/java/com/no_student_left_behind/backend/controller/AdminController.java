@@ -20,6 +20,7 @@ public class AdminController {
 
     private final AdminService adminService;
     private final DepartmentService departmentService;
+    private final com.no_student_left_behind.backend.service.AuditLogService auditLogService;
     private final com.no_student_left_behind.backend.service.DataInitializerService dataInitializerService;
     private final com.no_student_left_behind.backend.service.DemoDataSeederService demoDataSeederService;
 
@@ -155,6 +156,15 @@ public class AdminController {
     ) {
         String grantedBy = userDetails != null ? userDetails.getUsername() : "admin";
         return ResponseEntity.ok(departmentService.assignDepartmentAdmin(request, grantedBy));
+    }
+
+    @GetMapping("/audit-logs")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<List<SystemAuditLogResponse>> getAuditLogs(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        String username = userDetails != null ? userDetails.getUsername() : null;
+        return ResponseEntity.ok(auditLogService.getAuditLogs(username));
     }
 }
 

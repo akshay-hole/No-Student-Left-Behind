@@ -42,6 +42,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSemester, setSelectedSemester] = useState<number>(3);
   const [selectedDepartment, setSelectedDepartment] = useState<string>('ALL');
+  const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ARCHIVED' | 'ALL'>('ACTIVE');
   const [searchTerm, setSearchTerm] = useState('');
   const activeSearch = searchQuery || searchTerm;
   const [isLoading, setIsLoading] = useState(false);
@@ -195,11 +196,17 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
     }
   };
 
+  const isSubjectArchived = (s: SubjectItem) =>
+    s.isActive === false || (s.status || '').toUpperCase() === 'ARCHIVED';
+
   const filteredSubjects = subjects.filter((s) => {
     const matchesSem = selectedSemester === 0 || s.semesterNumber === selectedSemester;
     const matchesDept = selectedDepartment === 'ALL' || s.department.toLowerCase().includes(selectedDepartment.toLowerCase());
     const matchesSearch = s.code.toLowerCase().includes(activeSearch.toLowerCase()) || s.name.toLowerCase().includes(activeSearch.toLowerCase());
-    return matchesSem && matchesDept && matchesSearch;
+    const archived = isSubjectArchived(s);
+    const matchesStatus =
+      statusFilter === 'ALL' ? true : statusFilter === 'ARCHIVED' ? archived : !archived;
+    return matchesSem && matchesDept && matchesSearch && matchesStatus;
   });
 
   return (
@@ -276,7 +283,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
 
         {/* Filter Bar: Department & Search */}
         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <label className="text-xs font-bold text-[#454746]">Department:</label>
             <select
               value={selectedDepartment}
@@ -288,6 +295,23 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
                 <option key={d.id} value={d.name}>{d.name} ({d.code})</option>
               ))}
             </select>
+
+            <div className="inline-flex rounded-xl bg-[#F7F7F4] p-0.5 border border-[#E2E2DE]">
+              {(['ACTIVE', 'ARCHIVED', 'ALL'] as const).map((st) => (
+                <button
+                  key={st}
+                  type="button"
+                  onClick={() => setStatusFilter(st)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all cursor-pointer ${
+                    statusFilter === st
+                      ? 'bg-jit-red text-white shadow-2xs'
+                      : 'text-[#454746] hover:text-[#1E1F20]'
+                  }`}
+                >
+                  {st === 'ACTIVE' ? 'Active' : st === 'ARCHIVED' ? 'Archived' : 'All'}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="relative w-full sm:w-64">
@@ -339,7 +363,14 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
                       {sub.code}
                     </td>
                     <td className="py-3 px-4 font-semibold text-[#1E1F20]">
-                      <div>{sub.name}</div>
+                      <div className="flex items-center gap-2">
+                        <span>{sub.name}</span>
+                        {isSubjectArchived(sub) && (
+                          <span className="px-1.5 py-0.5 rounded bg-zinc-200 text-zinc-700 font-mono text-[9px] font-bold">
+                            ARCHIVED
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[10px] text-[#737775] font-normal">
                         Pattern: {sub.curriculumPattern || 'Autonomous 2024'}
                       </div>
@@ -383,14 +414,16 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
                         >
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => handleArchiveSubject(sub.id, sub.code)}
-                          className="p-1.5 rounded-lg text-[#737775] hover:text-jit-red hover:bg-jit-red/10 transition-colors cursor-pointer"
-                          title="Archive Course"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                        {!isSubjectArchived(sub) && (
+                          <button
+                            type="button"
+                            onClick={() => handleArchiveSubject(sub.id, sub.code)}
+                            className="p-1.5 rounded-lg text-[#737775] hover:text-jit-red hover:bg-jit-red/10 transition-colors cursor-pointer"
+                            title="Archive Course"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

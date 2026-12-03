@@ -20,7 +20,7 @@ export interface AdminUserRecord {
 export interface SystemAuditEvent {
   id: string;
   timestamp: string;
-  action: 'USER_CREATED' | 'ACCOUNT_DEACTIVATED' | 'ACCOUNT_RESTORED' | 'DIAGNOSTIC_COMPLETED' | 'GRADE_PUBLISHED' | 'ROLE_UPDATED';
+  action: string;
   performedBy: string;
   targetResource: string;
   ipAddress: string;

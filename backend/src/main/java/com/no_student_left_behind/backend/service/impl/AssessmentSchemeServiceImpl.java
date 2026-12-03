@@ -10,6 +10,7 @@ import com.no_student_left_behind.backend.repository.AssessmentSchemeRepository;
 import com.no_student_left_behind.backend.repository.SubjectRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.AssessmentSchemeService;
+import com.no_student_left_behind.backend.service.AuditLogService;
 import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
     private final SubjectRepository subjectRepository;
     private final UserRepository userRepository;
     private final DepartmentScopeService departmentScopeService;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -94,6 +96,15 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
 
         // Seed default foundational components if none exist
         seedDefaultComponentsForScheme(saved);
+
+        auditLogService.record(
+                "SCHEME_CREATED",
+                "Scheme: " + saved.getSchemeName() + " (" + subject.getCode() + ")",
+                subject.getDepartment(),
+                "Created assessment scheme (" + saved.getStatus() + ") for " + subject.getCode() + " - " + subject.getName() + ".",
+                "Info",
+                currentUsername
+        );
 
         return mapToResponse(saved);
     }
@@ -186,7 +197,16 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
 
         scheme.setStatus("PUBLISHED");
         scheme.setPublishedAt(LocalDateTime.now());
-        return mapToResponse(assessmentSchemeRepository.save(scheme));
+        AssessmentScheme saved = assessmentSchemeRepository.save(scheme);
+        auditLogService.record(
+                "SCHEME_PUBLISHED",
+                "Scheme: " + saved.getSchemeName() + " (" + saved.getSubject().getCode() + ")",
+                saved.getSubject().getDepartment(),
+                "Published assessment scheme for " + saved.getSubject().getCode() + ".",
+                "Info",
+                currentUsername
+        );
+        return mapToResponse(saved);
     }
 
     @Override
@@ -198,7 +218,16 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
         departmentScopeService.validateAccess(currentUsername, scheme.getSubject().getDepartment());
 
         scheme.setStatus("ARCHIVED");
-        return mapToResponse(assessmentSchemeRepository.save(scheme));
+        AssessmentScheme saved = assessmentSchemeRepository.save(scheme);
+        auditLogService.record(
+                "SCHEME_ARCHIVED",
+                "Scheme: " + saved.getSchemeName() + " (" + saved.getSubject().getCode() + ")",
+                saved.getSubject().getDepartment(),
+                "Archived assessment scheme for " + saved.getSubject().getCode() + ".",
+                "Warning",
+                currentUsername
+        );
+        return mapToResponse(saved);
     }
 
     @Override
@@ -238,6 +267,14 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 .build();
 
         AssessmentComponent saved = assessmentComponentRepository.save(component);
+        auditLogService.record(
+                "COMPONENT_ADDED",
+                "Component: " + saved.getDisplayName() + " (" + scheme.getSubject().getCode() + ")",
+                scheme.getSubject().getDepartment(),
+                "Added exam component " + saved.getComponentCode() + " (Max: " + saved.getMaxRawMarks() + ", Weight: " + saved.getWeightagePercent() + "%).",
+                "Info",
+                currentUsername
+        );
         return mapComponentToResponse(saved);
     }
 
@@ -281,6 +318,14 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
         }
 
         AssessmentComponent updated = assessmentComponentRepository.save(component);
+        auditLogService.record(
+                "COMPONENT_UPDATED",
+                "Component: " + updated.getDisplayName() + " (" + updated.getScheme().getSubject().getCode() + ")",
+                updated.getScheme().getSubject().getDepartment(),
+                "Updated component " + updated.getComponentCode() + " (Max: " + updated.getMaxRawMarks() + ", Weight: " + updated.getWeightagePercent() + "%).",
+                "Info",
+                currentUsername
+        );
         return mapComponentToResponse(updated);
     }
 
@@ -294,6 +339,14 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
 
         component.setIsActive(false);
         assessmentComponentRepository.save(component);
+        auditLogService.record(
+                "COMPONENT_REMOVED",
+                "Component: " + component.getDisplayName() + " (" + component.getScheme().getSubject().getCode() + ")",
+                component.getScheme().getSubject().getDepartment(),
+                "Deactivated assessment component " + component.getComponentCode() + ".",
+                "Warning",
+                currentUsername
+        );
     }
 
     private AssessmentSchemeResponse mapToResponse(AssessmentScheme scheme) {

@@ -12,6 +12,7 @@ import com.no_student_left_behind.backend.repository.RoleRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.AdminService;
+import com.no_student_left_behind.backend.service.AuditLogService;
 import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -36,6 +37,7 @@ public class AdminServiceImpl implements AdminService {
     private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final DepartmentScopeService departmentScopeService;
+    private final AuditLogService auditLogService;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("dd MMM yyyy");
 
@@ -394,6 +396,15 @@ public class AdminServiceImpl implements AdminService {
         profile = facultyProfileRepository.save(profile);
 
         log.info("Admin created new Faculty employee: {} ({})", user.getUsername(), profile.getEmployeeCode());
+        String facFullName = (user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : "")).trim();
+        auditLogService.record(
+                "USER_CREATED",
+                "Faculty: " + facFullName + " (" + profile.getEmployeeCode() + ")",
+                profile.getDepartment(),
+                "Provisioned new Faculty account in " + profile.getDepartment() + ".",
+                "Info",
+                actingUsername
+        );
 
         return AdminUserResponse.builder()
                 .id(user.getId())
@@ -463,6 +474,16 @@ public class AdminServiceImpl implements AdminService {
 
         profile = studentProfileRepository.save(profile);
 
+        String stuFullName = (user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : "")).trim();
+        auditLogService.record(
+                "USER_CREATED",
+                "Student: " + stuFullName + " (" + profile.getRollNumber() + ")",
+                profile.getBranch(),
+                "Enrolled new student into " + profile.getBranch() + " (" + profile.getCurrentYearCode() + ").",
+                "Info",
+                actingUsername
+        );
+
         return AdminUserResponse.builder()
                 .id(user.getId())
                 .name(user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : ""))
@@ -508,6 +529,18 @@ public class AdminServiceImpl implements AdminService {
 
         user.setIsActive(isActive);
         userRepository.save(user);
+
+        String targetDept = studentProfileRepository.findByUserId(user.getId()).map(StudentProfile::getBranch)
+                .orElseGet(() -> facultyProfileRepository.findByUserId(user.getId()).map(FacultyProfile::getDepartment).orElse(null));
+        String fullName = (user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : "")).trim();
+        auditLogService.record(
+                isActive ? "ACCOUNT_RESTORED" : "ACCOUNT_DEACTIVATED",
+                fullName + " (" + user.getUsername() + ")",
+                targetDept,
+                (isActive ? "Restored user access. " : "Soft-deactivated account. ") + "Reason: " + (reason != null ? reason : "Administrative action"),
+                isActive ? "Info" : "Warning",
+                actingUsername
+        );
 
         log.info("Admin updated user status: ID={}, Active={}, Reason={}, ActingUser={}", userId, isActive, reason, actingUsername);
     }
@@ -639,6 +672,15 @@ public class AdminServiceImpl implements AdminService {
         }
 
         log.info("User ID={} updated successfully by acting user '{}'", user.getId(), actingUsername);
+        String updatedName = (user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : "")).trim();
+        auditLogService.record(
+                "USER_UPDATED",
+                roleName + ": " + updatedName + " (" + identifier + ")",
+                department,
+                "Updated profile details for " + updatedName + " in " + department + ".",
+                "Info",
+                actingUsername
+        );
 
         String regDate = user.getCreatedAt() != null ? user.getCreatedAt().format(DATE_FORMATTER) : "Recent";
         return AdminUserResponse.builder()

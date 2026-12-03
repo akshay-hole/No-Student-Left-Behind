@@ -77,6 +77,11 @@
                                  "timestamp":  "2026-11-24T09:15:00Z",
                                  "decision":  "Explicit ROLE_DEPT_ADMIN Contract in Admin Services and UI Tables",
                                  "impact":  "Ensures Department Administrators are designated with role \u0027Dept Admin\u0027, identifier prefix \u0027DA-\u0027, and amber administrative badge, preventing them from contaminating student enrollment counts or rosters."
+                             },
+                             {
+                                 "timestamp":  "2026-12-02T12:00:00Z",
+                                 "decision":  "Persisted Audit Trail in PostgreSQL audit_logs Table",
+                                 "impact":  "Administrative actions (departments, HOD appointments, dept admins, users, courses, assessment schemes/components) are now persisted in PostgreSQL and scoped for Dept Admins rather than synthesized from usersList in React state."
                              }
                          ],
     "chatgpt_notes":  [
@@ -173,6 +178,12 @@
                                       "artifact":  "Department Admin Role Resolution \u0026 Student Body Segregation",
                                       "status":  "COMPLETED_AND_VERIFIED",
                                       "description":  "Resolved root cause where users with ROLE_DEPT_ADMIN were incorrectly defaulting to roleName \u0027Student\u0027 in AdminServiceImpl. Added explicit ROLE_DEPT_ADMIN mappings in getAllUsers, getUserById, and updateUser with DA-XXXX identifiers, and updated frontend AdminDashboardPage and UserManagementTable so Department Admins are accurately scoped and never aggregated into the Student Body Roster."
+                                  },
+                                  {
+                                      "timestamp":  "2026-12-02T12:00:00Z",
+                                      "artifact":  "Persisted System Audit Logging \u0026 Admin Audit Trail",
+                                      "status":  "COMPLETED",
+                                      "description":  "Added SystemAuditLog entity (audit_logs table), SystemAuditLogRepository, SystemAuditLogResponse, AuditLogService/AuditLogServiceImpl, and GET /api/v1/admin/audit-logs endpoint. Wired audit recording into DepartmentServiceImpl, AdminServiceImpl, SubjectServiceImpl, and AssessmentSchemeServiceImpl, and connected AdminDashboardPage.tsx to fetch real persisted audit logs."
                                   }
                               ]
 }
