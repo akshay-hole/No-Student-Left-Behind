@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   Stethoscope, 
   Users, 
@@ -11,8 +11,10 @@ import {
   Sparkles,
   BarChart3,
   X,
-  Clock
+  Clock,
+  Loader2
 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import { TopicClustersCard } from './TopicClustersCard';
 import type { TopicCluster } from '../../services/mockFacultyData';
 
@@ -48,132 +50,90 @@ interface DiagnosticQuizMeta {
   }[];
 }
 
-const FACULTY_DIAGNOSTICS_DATA: DiagnosticQuizMeta[] = [
-  {
-    id: 'diag-dbms-u3',
-    subjectCode: 'CS302',
-    subjectName: 'Database Management Systems',
-    semester: 'SE - Sem 3',
-    unitTitle: 'Unit 3: Relational Normalization & Functional Dependencies',
-    topicsCovered: ['Functional Dependencies', '2NF & 3NF', 'BCNF Decomposition', 'Lossless Joins'],
-    totalAssigned: 64,
-    completedCount: 58,
-    avgScorePercent: 54,
-    strugglingCount: 27,
-    difficulty: 'High',
-    status: 'Active',
-    questions: [
-      {
-        id: 1,
-        question: 'Which normal form eliminates partial functional dependencies on candidate keys?',
-        options: ['First Normal Form (1NF)', 'Second Normal Form (2NF)', 'Third Normal Form (3NF)', 'Boyce-Codd Normal Form (BCNF)'],
-        correctIndex: 1,
-        topic: '2NF & Functional Dependencies',
-        bloomTaxonomy: 'Analyze',
-        explanation: '2NF requires relation to be in 1NF and no non-prime attribute to be partially dependent on any candidate key.'
-      },
-      {
-        id: 2,
-        question: 'If a relation R has functional dependency X -> Y, for BCNF to hold, what must X strictly be?',
-        options: ['A prime attribute', 'A superkey of R', 'A foreign key', 'A candidate key with single attribute'],
-        correctIndex: 1,
-        topic: 'BCNF Decomposition',
-        bloomTaxonomy: 'Evaluate',
-        explanation: 'For any functional dependency X -> Y to hold in BCNF, X must strictly be a superkey.'
-      },
-      {
-        id: 3,
-        question: 'What is the primary trade-off when decomposing a relation into BCNF instead of 3NF?',
-        options: ['Loss of atomicity', 'Loss of dependency preservation', 'Loss of lossless join property', 'Increase in null values'],
-        correctIndex: 1,
-        topic: 'Dependency Preservation',
-        bloomTaxonomy: 'Analyze',
-        explanation: 'BCNF guarantees absence of redundancy from functional dependencies, but does not always preserve all dependencies.'
-      }
-    ],
-    studentSubmissions: [
-      { rollNumber: '2023-AIDS-018', name: 'Rohan Deshmukh', score: 35, total: 100, status: 'Remedial Required', submittedAt: 'Yesterday, 3:45 PM' },
-      { rollNumber: '2023-COMP-002', name: 'Ananya Joshi', score: 85, total: 100, status: 'Passed', submittedAt: '2 days ago' },
-      { rollNumber: '2023-COMP-001', name: 'Rohit Sharma', score: 40, total: 100, status: 'Remedial Required', submittedAt: 'Yesterday, 11:20 AM' },
-      { rollNumber: '2023-COMP-005', name: 'Vikram Malhotra', score: 70, total: 100, status: 'Passed', submittedAt: '3 days ago' },
-      { rollNumber: '2023-COMP-012', name: 'Pooja Nair', score: 45, total: 100, status: 'Remedial Required', submittedAt: 'Yesterday, 5:10 PM' }
-    ]
-  },
-  {
-    id: 'diag-os-u4',
-    subjectCode: 'CS401',
-    subjectName: 'Operating Systems',
-    semester: 'TE - Sem 5',
-    unitTitle: 'Unit 4: Virtual Memory Management & Page Replacement Algorithms',
-    topicsCovered: ['Page Tables', 'TLB Miss Latency', 'LRU & FIFO Algorithms', 'Thrashing Mitigation'],
-    totalAssigned: 64,
-    completedCount: 52,
-    avgScorePercent: 61,
-    strugglingCount: 24,
-    difficulty: 'Moderate',
-    status: 'Active',
-    questions: [
-      {
-        id: 1,
-        question: 'What phenomenon causes severe performance degradation when physical memory is overcommitted?',
-        options: ['Deadlock', 'Thrashing', 'Starvation', 'Internal Fragmentation'],
-        correctIndex: 1,
-        topic: 'Thrashing Mitigation',
-        bloomTaxonomy: 'Understand',
-        explanation: 'Thrashing occurs when the system spends more time servicing page faults than executing instructions.'
-      },
-      {
-        id: 2,
-        question: 'Which page replacement algorithm suffers from Belady’s Anomaly?',
-        options: ['Least Recently Used (LRU)', 'Optimal Page Replacement', 'FIFO (First-In, First-Out)', 'Second Chance Clock'],
-        correctIndex: 2,
-        topic: 'LRU & FIFO Algorithms',
-        bloomTaxonomy: 'Analyze',
-        explanation: 'Under FIFO, allocating more page frames can paradoxically increase the number of page faults (Belady’s anomaly).'
-      }
-    ],
-    studentSubmissions: [
-      { rollNumber: '2023-AIDS-018', name: 'Rohan Deshmukh', score: 42, total: 100, status: 'Remedial Required', submittedAt: 'Oct 15' },
-      { rollNumber: '2023-COMP-001', name: 'Rohit Sharma', score: 48, total: 100, status: 'Remedial Required', submittedAt: 'Oct 16' },
-      { rollNumber: '2023-COMP-002', name: 'Ananya Joshi', score: 92, total: 100, status: 'Passed', submittedAt: 'Oct 14' }
-    ]
-  },
-  {
-    id: 'diag-cn-u2',
-    subjectCode: 'CS502',
-    subjectName: 'Computer Networks',
-    semester: 'TE - Sem 5',
-    unitTitle: 'Unit 2: Data Link Layer & Transport Protocol Mechanics',
-    topicsCovered: ['Sliding Window Protocol', 'TCP Flow Control (Sliding Window)', 'UDP Datagrams', 'Congestion Avoidance'],
-    totalAssigned: 64,
-    completedCount: 60,
-    avgScorePercent: 68,
-    strugglingCount: 20,
-    difficulty: 'Moderate',
-    status: 'Active',
-    questions: [
-      {
-        id: 1,
-        question: 'In TCP flow control, who sets the Receive Window (rwnd) size advertise header?',
-        options: ['The Sender', 'The Receiver', 'The Gateway Router', 'DNS Resolver'],
-        correctIndex: 1,
-        topic: 'TCP Flow Control',
-        bloomTaxonomy: 'Apply',
-        explanation: 'The receiver advertises its available buffer space via rwnd to prevent sender buffer overrun.'
-      }
-    ],
-    studentSubmissions: [
-      { rollNumber: '2023-COMP-001', name: 'Rohit Sharma', score: 50, total: 100, status: 'Remedial Required', submittedAt: 'Oct 12' },
-      { rollNumber: '2023-COMP-002', name: 'Ananya Joshi', score: 88, total: 100, status: 'Passed', submittedAt: 'Oct 12' }
-    ]
-  }
-];
-
 export const FacultyDiagnosticsView: React.FC = () => {
-  const [diagnosticsList] = useState<DiagnosticQuizMeta[]>(FACULTY_DIAGNOSTICS_DATA);
+  const [diagnosticsList, setDiagnosticsList] = useState<DiagnosticQuizMeta[]>([]);
+  const [clusters, setClusters] = useState<TopicCluster[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [selectedQuiz, setSelectedQuiz] = useState<DiagnosticQuizMeta | null>(null);
   const [modalTab, setModalTab] = useState<'questions' | 'submissions'>('questions');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const loadLiveDiagnostics = async () => {
+    setIsLoading(true);
+    try {
+      const subRes = await apiClient.get<any[]>('/faculty/my-subjects');
+      const subjects = Array.isArray(subRes.data) ? subRes.data : [];
+
+      const sheetResponses = await Promise.all(
+        subjects.map((sub) =>
+          apiClient.get<any>(`/faculty/grade-sheet/${sub.subjectId}`).catch(() => ({ data: null }))
+        )
+      );
+
+      const builtDiagnostics: DiagnosticQuizMeta[] = [];
+      const builtClusters: TopicCluster[] = [];
+
+      subjects.forEach((sub, idx) => {
+        const sheet = sheetResponses[idx]?.data;
+        const rows: any[] = Array.isArray(sheet?.rows) ? sheet.rows : [];
+        const totalStudents = sheet?.totalStudents ?? rows.length;
+        const evaluatedRows = rows.filter((r) => r.totalScore != null && r.maxTotal != null && r.maxTotal > 0);
+        const atRiskCount = sheet?.atRiskCount ?? rows.filter((r) => r.isAtRisk).length;
+        const avgPct = sheet?.classAverage != null ? Math.round(sheet.classAverage) : 0;
+
+        builtDiagnostics.push({
+          id: `sub-${sub.subjectId}`,
+          subjectCode: sub.subjectCode || 'SUB',
+          subjectName: sub.subjectName || 'Subject',
+          semester: `${sub.yearCode || ''} · Sem ${sub.semesterNumber || 1}`.trim(),
+          unitTitle: `${sub.subjectName || 'Course'} — Subject-Level CIE & Remedial Diagnostics`,
+          topicsCovered: Array.isArray(sub.topics)
+            ? sub.topics.map((t: any) => t.title || `Unit ${t.unitNumber}`)
+            : [],
+          totalAssigned: totalStudents,
+          completedCount: evaluatedRows.length,
+          avgScorePercent: avgPct,
+          strugglingCount: atRiskCount,
+          difficulty: avgPct > 0 && avgPct < 60 ? 'High' : 'Moderate',
+          status: 'Active',
+          questions: [],
+          studentSubmissions: evaluatedRows.map((r) => ({
+            rollNumber: r.rollNumber || '—',
+            name: r.name || 'Student',
+            score: Math.round(r.totalScore ?? 0),
+            total: Math.round(r.maxTotal ?? 100),
+            status: r.isAtRisk ? 'Remedial Required' : 'Passed',
+            submittedAt: r.percentage != null ? `${Number(r.percentage).toFixed(1)}%` : 'Recorded'
+          }))
+        });
+
+        if (atRiskCount > 0 && totalStudents > 0) {
+          builtClusters.push({
+            id: sub.subjectId,
+            subject: sub.subjectCode || sub.subjectName,
+            topic: sub.subjectName,
+            failingPercentage: Math.round((atRiskCount / totalStudents) * 100),
+            strugglingStudentsCount: atRiskCount,
+            totalStudentsCount: totalStudents,
+            unit: `Sem ${sub.semesterNumber || 1} (< 70% threshold)`
+          });
+        }
+      });
+
+      setDiagnosticsList(builtDiagnostics);
+      setClusters(builtClusters);
+    } catch (err) {
+      console.warn('Could not load live faculty diagnostics:', err);
+      setDiagnosticsList([]);
+      setClusters([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadLiveDiagnostics();
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -181,38 +141,13 @@ export const FacultyDiagnosticsView: React.FC = () => {
   };
 
   const handleScheduleClinic = (quiz: DiagnosticQuizMeta) => {
-    showToast(`Remedial Clinic scheduled for ${quiz.subjectName} (${quiz.unitTitle}). Auto-notified ${quiz.strugglingCount} struggling students.`);
+    showToast(`Remedial Clinic scheduled for ${quiz.subjectName}. Auto-notified ${quiz.strugglingCount} struggling students.`);
   };
 
-  const mockClusters: TopicCluster[] = [
-    {
-      id: 1,
-      subject: 'DBMS',
-      topic: 'BCNF Decomposition & Dependency Preservation',
-      failingPercentage: 42,
-      strugglingStudentsCount: 27,
-      totalStudentsCount: 64,
-      unit: 'Unit 3: Normalization'
-    },
-    {
-      id: 2,
-      subject: 'Operating Systems',
-      topic: 'Virtual Memory & Page Replacement (Belady Anomaly)',
-      failingPercentage: 38,
-      strugglingStudentsCount: 24,
-      totalStudentsCount: 64,
-      unit: 'Unit 4: Memory Mgmt'
-    },
-    {
-      id: 3,
-      subject: 'Computer Networks',
-      topic: 'TCP Sliding Window & Flow Control',
-      failingPercentage: 31,
-      strugglingStudentsCount: 20,
-      totalStudentsCount: 64,
-      unit: 'Unit 2: Transport Layer'
-    }
-  ];
+  const totalAssignedAll = diagnosticsList.reduce((acc, q) => acc + q.totalAssigned, 0);
+  const totalCompletedAll = diagnosticsList.reduce((acc, q) => acc + q.completedCount, 0);
+  const completionPct = totalAssignedAll > 0 ? ((totalCompletedAll / totalAssignedAll) * 100).toFixed(1) : '0.0';
+  const totalAtRiskAll = diagnosticsList.reduce((acc, q) => acc + q.strugglingCount, 0);
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8 font-sans animate-in fade-in">
@@ -262,42 +197,42 @@ export const FacultyDiagnosticsView: React.FC = () => {
             <FileText className="w-4 h-4 text-[#454746]" />
           </div>
           <div className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {diagnosticsList.length} Units
+            {diagnosticsList.length} Subjects
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Across SE & TE assigned subjects</p>
+          <p className="text-[11px] text-[#737775] mt-1">Assigned to your faculty profile</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
           <div className="flex items-center justify-between text-[#737775] text-xs mb-1">
-            <span>Cohort Completion</span>
+            <span>Evaluated Cohort</span>
             <Users className="w-4 h-4 text-academic-green" />
           </div>
           <div className="text-2xl font-bold text-academic-green-dark font-heading">
-            90.6%
+            {completionPct}%
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">170 submissions recorded</p>
+          <p className="text-[11px] text-[#737775] mt-1">{totalCompletedAll} evaluations recorded</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
           <div className="flex items-center justify-between text-[#737775] text-xs mb-1">
-            <span>Critical Failure Clusters</span>
+            <span>Failing Clusters</span>
             <AlertCircle className="w-4 h-4 text-jit-red" />
           </div>
           <div className="text-2xl font-bold text-jit-red font-heading">
-            3 Clusters
+            {clusters.length} Clusters
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">&gt; 30% cohort scored below 60%</p>
+          <p className="text-[11px] text-[#737775] mt-1">Subjects with &lt; 70% scores</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
           <div className="flex items-center justify-between text-[#737775] text-xs mb-1">
-            <span>Remedial Micro-Drills</span>
+            <span>At-Risk Students</span>
             <BarChart3 className="w-4 h-4 text-[#454746]" />
           </div>
           <div className="text-2xl font-bold text-[#1E1F20] font-heading">
-            71 Assigned
+            {totalAtRiskAll} Flagged
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Dispatched to mentee portals</p>
+          <p className="text-[11px] text-[#737775] mt-1">Across your assigned courses</p>
         </div>
       </div>
 
@@ -314,7 +249,20 @@ export const FacultyDiagnosticsView: React.FC = () => {
           </div>
 
           <div className="space-y-3.5">
-            {diagnosticsList.map((quiz) => (
+            {isLoading ? (
+              <div className="bg-white rounded-xl p-10 text-center border border-[#E2E2DE]">
+                <Loader2 className="w-7 h-7 text-jit-red animate-spin mx-auto mb-2" />
+                <p className="text-xs text-[#737775]">Loading live subject diagnostics...</p>
+              </div>
+            ) : diagnosticsList.length === 0 ? (
+              <div className="bg-white rounded-xl p-10 text-center border border-[#E2E2DE]">
+                <FileText className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
+                <h3 className="text-sm font-bold text-[#1E1F20]">No Assigned Subjects Yet</h3>
+                <p className="text-xs text-[#737775] mt-1">
+                  Once courses are assigned to your faculty profile and CIE marks are recorded, real diagnostic stats will appear here.
+                </p>
+              </div>
+            ) : diagnosticsList.map((quiz) => (
               <div 
                 key={quiz.id}
                 className="bg-white rounded-xl p-5 border border-[#E2E2DE] shadow-2xs hover:border-[#C8C8C4] transition-all flex flex-col justify-between gap-4"
@@ -359,7 +307,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
                     <div>
                       <div className="text-xs text-[#737775]">Submissions</div>
                       <div className="text-xs font-bold text-[#1E1F20] mt-0.5">
-                        {quiz.completedCount} / {quiz.totalAssigned} ({Math.round((quiz.completedCount / quiz.totalAssigned) * 100)}%)
+                        {quiz.completedCount} / {quiz.totalAssigned} ({quiz.totalAssigned > 0 ? Math.round((quiz.completedCount / quiz.totalAssigned) * 100) : 0}%)
                       </div>
                     </div>
                     <div>
@@ -434,7 +382,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
           </div>
 
           <TopicClustersCard
-            clusters={mockClusters}
+            clusters={clusters}
             onScheduleRemedial={(cluster) => {
               showToast(`Scheduled remediation clinic for ${cluster.subject} (${cluster.topic}).`);
             }}

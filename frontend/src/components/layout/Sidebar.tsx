@@ -150,12 +150,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       )}
 
       <aside className={`
-        fixed md:static inset-y-0 left-0 z-40
+        fixed md:static inset-y-0 left-0 z-40 shrink-0 h-full overflow-y-auto
         w-64 bg-[#FBFBFA] border-r border-[#E2E2DE] flex flex-col justify-between
         transform transition-transform duration-200 ease-in-out
         ${isOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
       `}>
-        <div className="p-4 flex flex-col h-full">
+        <div className="p-4 flex flex-col min-h-full">
           {/* Role-specific section label */}
           <div className="mb-2 px-3 flex items-center justify-between">
             <span className="text-[10px] font-bold tracking-wider text-[#737775] uppercase">

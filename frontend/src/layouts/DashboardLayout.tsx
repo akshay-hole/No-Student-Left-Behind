@@ -21,7 +21,6 @@ import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
 import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
 import { StudentExamAssessmentsView } from '../components/student/StudentExamAssessmentsView';
 import { useAuth } from '../context/AuthContext';
-import { apiService } from '../services/api';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
@@ -58,7 +57,7 @@ export const PATH_TO_TAB: Record<string, NavTab> = Object.entries(TAB_TO_PATH).r
 
 export const DashboardLayout: React.FC = () => {
   const { user } = useAuth();
-  const [data, setData] = useState(OPTION_B_DATA);
+  const [data] = useState(OPTION_B_DATA);
 
   const getInitialTab = (): NavTab => {
     const currentPath = window.location.pathname;
@@ -189,56 +188,6 @@ export const DashboardLayout: React.FC = () => {
     );
   }
 
-  const handleToggleTask = async (taskId: string) => {
-    const task = data.upcomingTasks.find((t) => t.id === taskId);
-    const willBeCompleted = task?.status !== 'Completed';
-
-    setData((prev) => {
-      const updatedTasks = prev.upcomingTasks.map((t) =>
-        t.id === taskId
-          ? { ...t, status: (willBeCompleted ? 'Completed' : 'Pending') as 'Pending' | 'Completed' }
-          : t
-      );
-      const isNowCompleted = willBeCompleted;
-      const pendingCount = updatedTasks.filter((t) => t.status === 'Pending').length;
-
-      return {
-        ...prev,
-        upcomingTasks: updatedTasks,
-        metrics: {
-          ...prev.metrics,
-          pendingTasksCount: pendingCount,
-          topicsMastered: isNowCompleted ? prev.metrics.topicsMastered + 1 : Math.max(0, prev.metrics.topicsMastered - 1)
-        }
-      };
-    });
-
-    try {
-      await apiService.toggleTaskCompletion(taskId, willBeCompleted);
-    } catch (err) {
-      console.error('Failed to sync task toggle with backend:', err);
-      // Revert on error
-      setData((prev) => {
-        const revertedTasks = prev.upcomingTasks.map((t) =>
-          t.id === taskId
-            ? { ...t, status: (!willBeCompleted ? 'Completed' : 'Pending') as 'Pending' | 'Completed' }
-            : t
-        );
-        const pendingCount = revertedTasks.filter((t) => t.status === 'Pending').length;
-
-        return {
-          ...prev,
-          upcomingTasks: revertedTasks,
-          metrics: {
-            ...prev.metrics,
-            pendingTasksCount: pendingCount,
-            topicsMastered: !willBeCompleted ? prev.metrics.topicsMastered + 1 : Math.max(0, prev.metrics.topicsMastered - 1)
-          }
-        };
-      });
-    }
-  };
-
   const renderActiveView = () => {
     // 1. If active role is FACULTY
     if (user.role === 'FACULTY') {
@@ -293,18 +242,13 @@ export const DashboardLayout: React.FC = () => {
       case 'diagnostics':
         return <DiagnosticsView />;
       case 'tasks':
-        return <TasksView tasks={data.upcomingTasks} onToggleTask={handleToggleTask} />;
+        return <TasksView />;
       case 'progress':
         return <ProgressView />;
       case 'reassessment':
         return <ReassessmentView />;
       case 'learning-hub':
-        return (
-          <LearningHubView
-            opportunities={data.learningOpportunities}
-            onExplore={() => {}}
-          />
-        );
+        return <LearningHubView />;
       case 'career-guidance':
         return <CareerGuidanceView />;
       case 'academic-history':
@@ -314,8 +258,10 @@ export const DashboardLayout: React.FC = () => {
     }
   };
 
+  const mainRef = React.useRef<HTMLElement>(null);
+
   return (
-    <div className="min-h-screen bg-[#F7F7F4] flex flex-col font-sans">
+    <div className="h-screen overflow-hidden bg-[#F7F7F4] flex flex-col font-sans">
       <Navbar
         data={data}
         onToggleSidebar={() => setIsSidebarOpen(!isSidebarOpen)}
@@ -325,12 +271,12 @@ export const DashboardLayout: React.FC = () => {
         onNavigateLogin={() => {}}
       />
 
-      <div className="flex-1 flex">
+      <div className="flex-1 flex min-h-0 overflow-hidden">
         <Sidebar
           currentTab={currentTab}
           onSelectTab={(tab) => {
             handleSelectTab(tab);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           isOpen={isSidebarOpen}
           onCloseMobile={() => setIsSidebarOpen(false)}
@@ -340,7 +286,7 @@ export const DashboardLayout: React.FC = () => {
           onBatchChange={setFacultyBatch}
         />
 
-        <main className="flex-1 p-4 md:p-6 lg:p-7 overflow-y-auto">
+        <main ref={mainRef} className="flex-1 h-full p-4 md:p-6 lg:p-7 overflow-y-auto">
           {renderActiveView()}
         </main>
       </div>

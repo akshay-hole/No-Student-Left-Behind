@@ -29,14 +29,18 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
       dateStr: 'TODAY, ACTIVE SESSION',
     },
     metrics: user ? {
-      subjectsCount: 6,
+      subjectsCount: 0,
       topicsMastered: 0,
-      totalTopics: 24,
-      pendingTasksCount: 3,
-      overallProgressPercent: 10,
+      totalTopics: 0,
+      pendingTasksCount: 0,
+      overallProgressPercent: 0,
     } : OPTION_B_DATA.metrics,
+    skillProfile: user ? [] : OPTION_B_DATA.skillProfile,
     improvementAreas: user ? [] : OPTION_B_DATA.improvementAreas,
     recentActivity: user ? [] : OPTION_B_DATA.recentActivity,
+    recommendations: user ? [] : OPTION_B_DATA.recommendations,
+    learningOpportunities: user ? [] : OPTION_B_DATA.learningOpportunities,
+    upcomingTasks: user ? [] : OPTION_B_DATA.upcomingTasks,
   }));
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null);
@@ -105,7 +109,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   description: `Recommended for ${op.domain || 'academic growth'} based on your department curriculum.`,
                 }))
               : (user ? [] : prev.recommendations),
-            learningOpportunities: Array.isArray(json.opportunities) && json.opportunities.length > 0
+            learningOpportunities: Array.isArray(json.opportunities)
               ? json.opportunities.map((op: any) => ({
                   id: String(op.id),
                   provider: op.provider || 'NPTEL',
@@ -113,16 +117,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   details: `${op.domain || 'Engineering'} • Match: ${Math.round(op.matchScore || 90)}% • ${op.badge || 'Verified'}`,
                   url: op.externalUrl,
                 }))
-              : prev.learningOpportunities,
-            upcomingTasks: json.upcomingTasks && json.upcomingTasks.length > 0
+              : [],
+            upcomingTasks: Array.isArray(json.upcomingTasks)
               ? json.upcomingTasks.map((t: any) => ({
                   id: String(t.id),
-                  date: 'Today',
+                  date: t.dueTime || 'Today',
                   task: t.title,
                   type: (t.subject || 'Diagnostic') as any,
                   status: t.status === 'COMPLETED' ? 'Completed' : 'Pending',
                 }))
-              : prev.upcomingTasks,
+              : [],
           }));
       } catch (err) {
         // Backend not yet running or network error

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { 
   AlertTriangle, 
   ShieldAlert, 
@@ -9,9 +9,10 @@ import {
   Search, 
   ArrowUpRight,
   TrendingDown,
-  Sparkles
+  Sparkles,
+  Loader2
 } from 'lucide-react';
-import { FACULTY_DATA } from '../../services/mockFacultyData';
+import apiClient from '../../services/apiClient';
 import type { AtRiskStudentAlert } from '../../services/mockFacultyData';
 
 interface FacultyInterventionsViewProps {
@@ -22,13 +23,60 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
   const [filterSeverity, setFilterSeverity] = useState<'All' | 'Critical' | 'Warning'>('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [allAlerts, setAllAlerts] = useState<AtRiskStudentAlert[]>([]);
+  const [totalCohortCount, setTotalCohortCount] = useState(0);
+  const [goodStandingCount, setGoodStandingCount] = useState(0);
+  const [avgCgpa, setAvgCgpa] = useState<number | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchLiveAlerts = async () => {
+      setIsLoading(true);
+      try {
+        const res = await apiClient.get<any[]>('/faculty/cohort');
+        const cohortList = Array.isArray(res.data) ? res.data : [];
+        setTotalCohortCount(cohortList.length);
+
+        const cgpList = cohortList.map((s) => s.currentCgpa).filter((c): c is number => typeof c === 'number' && c > 0);
+        setAvgCgpa(cgpList.length > 0 ? Number((cgpList.reduce((a, b) => a + b, 0) / cgpList.length).toFixed(2)) : null);
+
+        const flagged = cohortList.filter(
+          (s) => s.riskLevel === 'High' || s.riskLevel === 'Moderate' || (typeof s.currentCgpa === 'number' && s.currentCgpa < 7.0)
+        );
+        setGoodStandingCount(Math.max(0, cohortList.length - flagged.length));
+
+        const mappedAlerts: AtRiskStudentAlert[] = flagged.map((s) => {
+          const isCritical = s.riskLevel === 'High' || (typeof s.currentCgpa === 'number' && s.currentCgpa < 6.0);
+          return {
+            id: `alert_${s.id}`,
+            studentId: String(s.id),
+            name: s.name || 'Student',
+            rollNumber: s.rollNumber || `STU-${s.id}`,
+            attendance: null,
+            weakTopicsCount: isCritical ? 3 : 1,
+            primaryRisk: s.currentCgpa != null
+              ? `CGPA ${Number(s.currentCgpa).toFixed(2)} (${s.riskLevel || 'Attention Needed'})`
+              : `Academic Risk Flag: ${s.riskLevel || 'Attention Needed'}`,
+            persistentGap: `${s.department || 'Department'} · ${s.currentYearCode || ''} Sem ${s.currentSemester || 1}`.trim(),
+            severity: isCritical ? 'Critical' : 'Warning',
+            recommendedIntervention: 'Schedule 1-on-1 Academic Review & Assign Subject Remedial Drill'
+          };
+        });
+        setAllAlerts(mappedAlerts);
+      } catch (err) {
+        console.warn('Could not load live intervention alerts:', err);
+        setAllAlerts([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchLiveAlerts();
+  }, []);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
     setTimeout(() => setToastMessage(null), 3500);
   };
-
-  const allAlerts: AtRiskStudentAlert[] = FACULTY_DATA.atRiskAlerts;
 
   const filteredAlerts = allAlerts.filter((a) => {
     const matchesSev = filterSeverity === 'All' || a.severity === filterSeverity;
@@ -105,24 +153,24 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
           <div className="flex items-center justify-between text-[#737775] text-xs mb-1">
-            <span>Average Attendance Dip</span>
+            <span>Cohort Average CGPA</span>
             <TrendingDown className="w-4 h-4 text-jit-red" />
           </div>
           <div className="text-2xl font-bold text-[#1E1F20] font-heading">
-            71.4%
+            {avgCgpa != null ? avgCgpa.toFixed(2) : '—'}
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Below required 75.0% threshold</p>
+          <p className="text-[11px] text-[#737775] mt-1">Across {totalCohortCount} enrolled mentees</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
           <div className="flex items-center justify-between text-[#737775] text-xs mb-1">
-            <span>Resolved This Semester</span>
+            <span>Good Standing</span>
             <CheckCircle2 className="w-4 h-4 text-academic-green" />
           </div>
           <div className="text-2xl font-bold text-academic-green-dark font-heading">
-            8 Students
+            {goodStandingCount} Students
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Mastered remedial clinic drills</p>
+          <p className="text-[11px] text-[#737775] mt-1">Meeting academic thresholds</p>
         </div>
       </div>
 
@@ -160,7 +208,12 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
 
       {/* Detailed Intervention Cards */}
       <div className="space-y-4">
-        {filteredAlerts.length === 0 ? (
+        {isLoading ? (
+          <div className="bg-white rounded-2xl p-12 text-center border border-[#E2E2DE]">
+            <Loader2 className="w-8 h-8 text-jit-red animate-spin mx-auto mb-2" />
+            <p className="text-xs text-[#737775]">Loading live cohort intervention alerts...</p>
+          </div>
+        ) : filteredAlerts.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-[#E2E2DE]">
             <CheckCircle2 className="w-10 h-10 text-academic-green mx-auto mb-2" />
             <h3 className="text-sm font-bold text-[#1E1F20]">No Students Matching Selected Filter</h3>

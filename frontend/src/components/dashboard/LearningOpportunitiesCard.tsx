@@ -64,7 +64,11 @@ export const LearningOpportunitiesCard: React.FC<LearningOpportunitiesCardProps>
         </div>
 
         <div className="mt-3 space-y-3.5">
-          {opportunities.map((opp) => (
+          {(!opportunities || opportunities.length === 0) ? (
+            <div className="py-6 text-center text-xs text-[#737775]">
+              No learning opportunities recommended yet.
+            </div>
+          ) : opportunities.map((opp) => (
             <div
               key={opp.id}
               className="flex items-center justify-between gap-3 group"

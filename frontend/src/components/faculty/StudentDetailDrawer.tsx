@@ -58,27 +58,51 @@ interface StudentTranscript {
   courses: CourseMarks[];
 }
 
+interface YearSummaryItem {
+  yearCode: string;
+  yearTitle: string;
+  period: string;
+  sgpa: string;
+  status: string;
+  notes: string;
+  events: string[];
+  semesterNumbers: number[];
+}
+
+interface StudentAcademicHistory {
+  years: YearSummaryItem[];
+  overallAttendancePercentage?: number | null;
+}
+
 export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
   student,
   onClose,
   onAssignDrill
 }) => {
   const [transcript, setTranscript] = useState<StudentTranscript | null>(null);
+  const [academicHistory, setAcademicHistory] = useState<StudentAcademicHistory | null>(null);
   const [isLoadingTranscript, setIsLoadingTranscript] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<'timeline' | 'marks'>('timeline');
 
   useEffect(() => {
     if (!student) {
       setTranscript(null);
+      setAcademicHistory(null);
       return;
     }
 
     let isMounted = true;
-    const fetchTranscript = async () => {
+    const fetchStudentDetails = async () => {
       setIsLoadingTranscript(true);
       try {
-        const res = await apiClient.get<StudentTranscript>(`/students/transcript?studentProfileId=${student.id}`);
-        if (isMounted) setTranscript(res.data);
+        const [transRes, histRes] = await Promise.all([
+          apiClient.get<StudentTranscript>(`/students/transcript?studentProfileId=${student.id}`),
+          apiClient.get<StudentAcademicHistory>(`/students/academic-history?studentProfileId=${student.id}`).catch(() => ({ data: null }))
+        ]);
+        if (isMounted) {
+          setTranscript(transRes.data);
+          setAcademicHistory(histRes.data);
+        }
       } catch (err) {
         console.warn('Could not load student transcript:', err);
       } finally {
@@ -86,7 +110,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
       }
     };
 
-    fetchTranscript();
+    fetchStudentDetails();
 
     return () => {
       isMounted = false;
@@ -95,10 +119,12 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
 
   if (!student) return null;
 
-  const currentCgpa = transcript?.currentCgpa || student.cgpa;
-  const currentPoints = transcript?.totalAdvisoryPoints || student.advisoryPoints;
+  const currentCgpa = transcript?.currentCgpa ?? student.cgpa;
+  const currentPoints = transcript?.totalAdvisoryPoints ?? student.advisoryPoints;
+  const currentAttendance = academicHistory?.overallAttendancePercentage ?? student.attendance;
   const activeStanding = transcript?.academicStanding || student.status;
   const identifiedGaps = transcript?.courses.filter(c => c.remedialDrillRequired && c.weakTopicName) || [];
+  const yearsList = academicHistory?.years || [];
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-in fade-in">
@@ -144,8 +170,8 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
             </div>
             <div>
               <div className="text-[11px] text-[#737775]">Attendance</div>
-              <div className={`text-lg font-bold ${student.attendance != null && student.attendance < 75 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
-                {student.attendance != null ? `${student.attendance}%` : '—'}
+              <div className={`text-lg font-bold ${currentAttendance != null && currentAttendance < 75 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
+                {currentAttendance != null ? `${Number(currentAttendance).toFixed(1)}%` : '—'}
               </div>
             </div>
             <div>
@@ -232,54 +258,66 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                       Flawless Foundational Learning Trajectory
                     </h4>
                     <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                      No active cross-year learning gaps recorded. All curriculum units across First Year (FE), Second Year (SE), and Third Year (TE) meet or exceed the 50% composite competency benchmark.
+                      No active subject-level learning gaps recorded across evaluated examinations (70% competency threshold).
                     </p>
                   </div>
                 </div>
               )}
 
-              {/* 4-Year Progression Pathway */}
+              {/* 4-Year Progression Pathway (Live from /students/academic-history) */}
               <div className="space-y-2">
                 <div className="text-[11px] font-bold text-[#454746] uppercase tracking-wider">
                   Academic Year Progression Overview
                 </div>
-                <div className="relative pl-6 space-y-3 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E2E2DE]">
-                  <div className="relative bg-[#F7F7F4] p-3 rounded-lg border border-[#E2E2DE]">
-                    <span className="absolute -left-[23px] top-3.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white ring-2 ring-[#E2E2DE]" />
-                    <div className="flex items-center justify-between text-xs font-bold text-[#1E1F20]">
-                      <span>First Year (FE) · Semesters 1 & 2</span>
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Completed · 8.10 SGPA</span>
-                    </div>
-                    <p className="text-[11px] text-[#737775] mt-1">Programming & Problem Solving (CS101) & Engineering Mathematics I (MA101) verified.</p>
+                {isLoadingTranscript ? (
+                  <div className="py-6 text-center text-xs text-[#737775]">
+                    Loading longitudinal progression...
                   </div>
-
-                  <div className="relative bg-[#F7F7F4] p-3 rounded-lg border border-[#E2E2DE]">
-                    <span className="absolute -left-[23px] top-3.5 w-2.5 h-2.5 rounded-full bg-emerald-500 border-2 border-white ring-2 ring-[#E2E2DE]" />
-                    <div className="flex items-center justify-between text-xs font-bold text-[#1E1F20]">
-                      <span>Second Year (SE) · Semesters 3 & 4</span>
-                      <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Completed · 8.35 SGPA</span>
-                    </div>
-                    <p className="text-[11px] text-[#737775] mt-1">Data Structures & Algorithms (CS301) and Computer Architecture (CS302) cleared with Grade O / A+.</p>
+                ) : yearsList.length === 0 ? (
+                  <div className="p-4 bg-[#F7F7F4] rounded-lg border border-[#E2E2DE] text-xs text-[#737775]">
+                    No academic year progression records found in database yet.
                   </div>
-
-                  <div className="relative bg-[#F7F7F4] p-3 rounded-lg border border-[#E2E2DE]">
-                    <span className="absolute -left-[23px] top-3.5 w-2.5 h-2.5 rounded-full bg-jit-red border-2 border-white ring-2 ring-[#E2E2DE]" />
-                    <div className="flex items-center justify-between text-xs font-bold text-[#1E1F20]">
-                      <span>Third Year (TE) · Semesters 5 & 6</span>
-                      <span className="text-[10px] font-bold text-jit-red bg-jit-red/10 px-2 py-0.5 rounded border border-jit-red/20">Current Academic Stage</span>
-                    </div>
-                    <p className="text-[11px] text-[#737775] mt-1">Operating Systems (CS501) & DevOps (CS502) in progress.</p>
+                ) : (
+                  <div className="relative pl-6 space-y-3 before:absolute before:left-2 before:top-2 before:bottom-2 before:w-0.5 before:bg-[#E2E2DE]">
+                    {yearsList.map((yr) => {
+                      const isCompleted = yr.status?.toLowerCase().includes('completed');
+                      const isCurrent = yr.status?.toLowerCase().includes('progress') || yr.yearCode === student.year;
+                      return (
+                        <div
+                          key={yr.yearCode}
+                          className={`relative p-3 rounded-lg border ${
+                            isCurrent || isCompleted
+                              ? 'bg-[#F7F7F4] border-[#E2E2DE]'
+                              : 'bg-[#F7F7F4]/60 border-dashed border-[#E2E2DE]'
+                          }`}
+                        >
+                          <span
+                            className={`absolute -left-[23px] top-3.5 w-2.5 h-2.5 rounded-full border-2 border-white ring-2 ring-[#E2E2DE] ${
+                              isCompleted ? 'bg-emerald-500' : isCurrent ? 'bg-jit-red' : 'bg-[#A0A2A0]'
+                            }`}
+                          />
+                          <div className="flex items-center justify-between text-xs font-bold text-[#1E1F20]">
+                            <span>{yr.yearTitle} · {yr.period}</span>
+                            <span
+                              className={`text-[10px] font-bold px-2 py-0.5 rounded border ${
+                                isCompleted
+                                  ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                                  : isCurrent
+                                  ? 'text-jit-red bg-jit-red/10 border-jit-red/20'
+                                  : 'text-[#737775] bg-white border-[#E2E2DE]'
+                              }`}
+                            >
+                              {yr.sgpa && yr.sgpa !== 'Upcoming' && yr.sgpa !== 'In Progress'
+                                ? `${yr.status} · ${yr.sgpa} SGPA`
+                                : yr.status}
+                            </span>
+                          </div>
+                          <p className="text-[11px] text-[#737775] mt-1">{yr.notes}</p>
+                        </div>
+                      );
+                    })}
                   </div>
-
-                  <div className="relative bg-[#F7F7F4]/60 p-3 rounded-lg border border-dashed border-[#E2E2DE]">
-                    <span className="absolute -left-[23px] top-3.5 w-2.5 h-2.5 rounded-full bg-[#A0A2A0] border-2 border-white ring-2 ring-[#E2E2DE]" />
-                    <div className="flex items-center justify-between text-xs font-bold text-[#737775]">
-                      <span>Final Year (BE) · Semesters 7 & 8</span>
-                      <span className="text-[10px] text-[#737775]">Future Degree Milestone</span>
-                    </div>
-                    <p className="text-[11px] text-[#737775] mt-1">Distributed Systems (CS701), Capstone Project & University Placement Pathway.</p>
-                  </div>
-                </div>
+                )}
               </div>
             </div>
           )}
@@ -386,7 +424,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
         {/* Footer Actions */}
         <div className="p-4 border-t border-[#E2E2DE] bg-[#F7F7F4] flex items-center justify-between">
           <span className="text-[11px] text-[#737775]">
-            Last updated: Today, 10:45 AM
+            Synced from live PostgreSQL records
           </span>
           <div className="flex items-center gap-2">
             <button

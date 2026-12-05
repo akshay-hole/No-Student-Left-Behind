@@ -1,13 +1,67 @@
-import React from 'react';
-import { ClipboardList, CheckCircle2, Circle, Clock, Sparkles } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { ClipboardList, CheckCircle2, Circle, Clock, Loader2 } from 'lucide-react';
+import apiClient from '../../services/apiClient';
 import type { OptionBDashboardData } from '../../services/mockOptionBData';
 
 interface TasksViewProps {
-  tasks: OptionBDashboardData['upcomingTasks'];
-  onToggleTask: (taskId: string) => void;
+  tasks?: OptionBDashboardData['upcomingTasks'];
+  onToggleTask?: (taskId: string) => void;
 }
 
-export const TasksView: React.FC<TasksViewProps> = ({ tasks, onToggleTask }) => {
+export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggleTask }) => {
+  const [tasks, setTasks] = useState<OptionBDashboardData['upcomingTasks']>(propTasks || []);
+  const [isLoading, setIsLoading] = useState(!propTasks);
+
+  useEffect(() => {
+    if (propTasks) {
+      setTasks(propTasks);
+      return;
+    }
+    const fetchTasks = async () => {
+      setIsLoading(true);
+      try {
+        const res = await apiClient.get<any[]>('/tasks');
+        const list = Array.isArray(res.data) ? res.data : [];
+        setTasks(
+          list.map((t) => ({
+            id: String(t.id),
+            date: t.dueTime || 'Today',
+            task: t.title || 'Remedial Task',
+            type: t.subject || 'Academic',
+            status: t.status === 'COMPLETED' ? 'Completed' : 'Pending'
+          }))
+        );
+      } catch (err) {
+        console.warn('Could not fetch live tasks:', err);
+        setTasks([]);
+      } finally {
+        setIsLoading(false);
+      }
+    };
+    fetchTasks();
+  }, [propTasks]);
+
+  const handleToggle = async (taskId: string) => {
+    if (onToggleTask) {
+      onToggleTask(taskId);
+      return;
+    }
+    const target = tasks.find((t) => t.id === taskId);
+    if (!target) return;
+    const willComplete = target.status !== 'Completed';
+    setTasks((prev) =>
+      prev.map((t) => (t.id === taskId ? { ...t, status: willComplete ? 'Completed' : 'Pending' } : t))
+    );
+    try {
+      await apiClient.patch(`/tasks/${taskId}/status`, { status: willComplete ? 'COMPLETED' : 'PENDING' });
+    } catch (err) {
+      console.warn('Failed to update task status:', err);
+      setTasks((prev) =>
+        prev.map((t) => (t.id === taskId ? { ...t, status: willComplete ? 'Pending' : 'Completed' } : t))
+      );
+    }
+  };
+
   return (
     <div className="space-y-5 animate-in fade-in">
       <div className="bg-white border border-[#E2E2DE] rounded-xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -24,67 +78,77 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks, onToggleTask }) => 
             </p>
           </div>
         </div>
-
-        <button className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-jit-red hover:bg-jit-red-hover rounded-lg transition-colors cursor-pointer shadow-2xs">
-          <Sparkles className="w-3.5 h-3.5" />
-          <span>Generate New Task</span>
-        </button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {tasks.map((t) => {
-          const isCompleted = t.status === 'Completed';
+      {isLoading ? (
+        <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
+          <Loader2 className="w-6 h-6 text-jit-red animate-spin mx-auto mb-2" />
+          <p className="text-xs text-[#737775]">Loading assigned tasks...</p>
+        </div>
+      ) : tasks.length === 0 ? (
+        <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
+          <ClipboardList className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
+          <h3 className="text-sm font-bold text-[#1E1F20]">No Assigned Tasks Yet</h3>
+          <p className="text-xs text-[#737775] mt-1">
+            When faculty record marks below 70% or assign remedial drills, your tasks will appear here.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          {tasks.map((t) => {
+            const isCompleted = t.status === 'Completed';
 
-          return (
-            <div
-              key={t.id}
-              onClick={() => onToggleTask(t.id)}
-              className={`p-4 rounded-xl border transition-all cursor-pointer bg-white shadow-2xs hover:border-[#C8C8C4] flex flex-col justify-between ${
-                isCompleted ? 'border-academic-green/40 bg-[#FAFCF7]' : 'border-[#E2E2DE]'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between text-xs mb-1.5">
-                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#737775]">
-                    Due: {t.date}
-                  </span>
-                  <span className="text-[10px] px-2 py-0.5 rounded font-medium bg-[#E5E5E2] text-[#454746]">
-                    {t.type}
-                  </span>
+            return (
+              <div
+                key={t.id}
+                onClick={() => handleToggle(t.id)}
+                className={`p-4 rounded-xl border transition-all cursor-pointer bg-white shadow-2xs hover:border-[#C8C8C4] flex flex-col justify-between ${
+                  isCompleted ? 'border-academic-green/40 bg-[#FAFCF7]' : 'border-[#E2E2DE]'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between text-xs mb-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-[#737775]">
+                      Due: {t.date}
+                    </span>
+                    <span className="text-[10px] px-2 py-0.5 rounded font-medium bg-[#E5E5E2] text-[#454746]">
+                      {t.type}
+                    </span>
+                  </div>
+                  <h3 className={`text-sm font-bold text-[#1E1F20] ${isCompleted ? 'line-through text-[#737775]' : ''}`}>
+                    {t.task}
+                  </h3>
                 </div>
-                <h3 className={`text-sm font-bold text-[#1E1F20] ${isCompleted ? 'line-through text-[#737775]' : ''}`}>
-                  {t.task}
-                </h3>
-              </div>
 
-              <div className="pt-3 mt-3 border-t border-[#F0F0EC] flex items-center justify-between text-xs">
-                <span className="text-[11px] text-[#737775] flex items-center gap-1">
-                  <Clock className="w-3 h-3" /> 15 min drill • +15 advisory pts
-                </span>
-                <button
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onToggleTask(t.id);
-                  }}
-                  className="flex items-center gap-1.5 font-semibold text-xs focus:outline-none"
-                >
-                  {isCompleted ? (
-                    <>
-                      <CheckCircle2 className="w-4 h-4 text-academic-green" />
-                      <span className="text-academic-green-dark">Logged</span>
-                    </>
-                  ) : (
-                    <>
-                      <Circle className="w-4 h-4 text-[#A8A8A2] hover:text-jit-red" />
-                      <span className="text-[#454746]">Mark Complete</span>
-                    </>
-                  )}
-                </button>
+                <div className="pt-3 mt-3 border-t border-[#F0F0EC] flex items-center justify-between text-xs">
+                  <span className="text-[11px] text-[#737775] flex items-center gap-1">
+                    <Clock className="w-3 h-3" /> 15 min drill • +15 advisory pts
+                  </span>
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleToggle(t.id);
+                    }}
+                    className="flex items-center gap-1.5 font-semibold text-xs focus:outline-none"
+                  >
+                    {isCompleted ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-academic-green" />
+                        <span className="text-academic-green-dark">Logged</span>
+                      </>
+                    ) : (
+                      <>
+                        <Circle className="w-4 h-4 text-[#A8A8A2] hover:text-jit-red" />
+                        <span className="text-[#454746]">Mark Complete</span>
+                      </>
+                    )}
+                  </button>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 };

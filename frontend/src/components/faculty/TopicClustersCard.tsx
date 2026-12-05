@@ -34,7 +34,11 @@ export const TopicClustersCard: React.FC<TopicClustersCardProps> = ({
         </div>
 
         <div className="space-y-3.5">
-          {clusters.map((cluster) => (
+          {clusters.length === 0 ? (
+            <div className="py-8 text-center text-xs text-[#737775] bg-[#F7F7F4]/60 rounded-xl border border-[#E2E2DE]">
+              No failing subject clusters detected yet.
+            </div>
+          ) : clusters.map((cluster) => (
             <div key={cluster.id} className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
                 <div className="flex items-center gap-2">

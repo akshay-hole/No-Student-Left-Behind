@@ -79,47 +79,9 @@ export const DiagnosticsView: React.FC = () => {
     setLoadingQuizzes(true);
     try {
       const data = await apiService.getDiagnosticQuizzes();
-      if (data && data.length > 0) {
-        setQuizzes(data);
-      } else {
-        // Fallback default quizzes if backend is empty
-        setQuizzes([
-          {
-            id: 1,
-            title: 'Diagnostic Quiz: Operating Systems',
-            description: 'Faculty CIE Diagnostic Bank covering Kernel, Scheduling, Deadlocks & Memory Management.',
-            durationMinutes: 30,
-            totalQuestions: 10,
-            subject: { id: 1, subjectName: 'Operating Systems', code: 'CS501' }
-          },
-          {
-            id: 2,
-            title: 'Diagnostic Quiz: Computer Networks',
-            description: 'Faculty Assessment covering OSI, TCP/IP, Flow Control, DNS & Routing.',
-            durationMinutes: 30,
-            totalQuestions: 10,
-            subject: { id: 2, subjectName: 'Computer Networks', code: 'CS401' }
-          },
-          {
-            id: 3,
-            title: 'Diagnostic Quiz: Database Management Systems',
-            description: 'Faculty Assessment covering Normalization, Relational Algebra & Transactions.',
-            durationMinutes: 30,
-            totalQuestions: 10,
-            subject: { id: 3, subjectName: 'Database Management Systems', code: 'CS402' }
-          },
-          {
-            id: 4,
-            title: 'Diagnostic Quiz: Data Structures & Algorithms',
-            description: 'Faculty Assessment covering Trees, Sorting, Graphs & Complexity.',
-            durationMinutes: 30,
-            totalQuestions: 10,
-            subject: { id: 4, subjectName: 'Data Structures & Algorithms', code: 'CS301' }
-          }
-        ]);
-      }
+      setQuizzes(Array.isArray(data) ? data : []);
     } catch {
-      // Keep state resilient
+      setQuizzes([]);
     } finally {
       setLoadingQuizzes(false);
     }
@@ -133,35 +95,9 @@ export const DiagnosticsView: React.FC = () => {
 
     try {
       const qList = await apiService.getDiagnosticQuizQuestions(quiz.id);
-      if (qList && qList.length > 0) {
-        setQuestions(qList);
-      } else {
-        // Fallback sample questions
-        setQuestions([
-          {
-            id: 1,
-            questionText: `What is the fundamental mechanism required to guarantee correctness in ${quiz.subject?.subjectName || 'this subject'}?`,
-            optionA: 'Consistent validation and modular decoupling',
-            optionB: 'Silent exception suppression',
-            optionC: 'Arbitrary state mutation',
-            optionD: 'Hardcoding fixed array capacities',
-            difficultyLevel: 'MEDIUM',
-            explanation: 'Decoupling and invariant validation prevent boundary failures.'
-          },
-          {
-            id: 2,
-            questionText: `When analyzing worst-case system execution, what is the primary risk factor?`,
-            optionA: 'Excessive documentation',
-            optionB: 'Unbounded resource allocations or recursive stack leaks',
-            optionC: 'Strict compiler typing',
-            optionD: 'Underutilized CPU idle registers',
-            difficultyLevel: 'MEDIUM',
-            explanation: 'Unchecked allocations lead to memory leaks or deadlocks.'
-          }
-        ]);
-      }
+      setQuestions(Array.isArray(qList) ? qList : []);
     } catch {
-      // fallback
+      setQuestions([]);
     } finally {
       setLoadingQuestions(false);
     }
@@ -245,6 +181,19 @@ export const DiagnosticsView: React.FC = () => {
 
       {/* Main View: Quiz List or Active Quiz */}
       {!selectedQuiz ? (
+        loadingQuizzes ? (
+          <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center text-xs text-[#737775]">
+            Loading diagnostic assessments...
+          </div>
+        ) : quizzes.length === 0 ? (
+          <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
+            <Stethoscope className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
+            <h3 className="text-sm font-bold text-[#1E1F20]">No Diagnostic Assessments Published Yet</h3>
+            <p className="text-xs text-[#737775] mt-1">
+              When faculty publish subject diagnostic quizzes in the database, they will appear here automatically.
+            </p>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {quizzes.map((q) => {
             const subjectName = q.subject?.subjectName || 'Core Engineering';
@@ -291,6 +240,7 @@ export const DiagnosticsView: React.FC = () => {
             );
           })}
         </div>
+        )
       ) : (
         /* Active Quiz Taking Interface */
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-6 shadow-2xs space-y-6">
