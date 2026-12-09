@@ -55,9 +55,42 @@ export const PATH_TO_TAB: Record<string, NavTab> = Object.entries(TAB_TO_PATH).r
   return acc;
 }, {} as Record<string, NavTab>);
 
+/**
+ * Auth gate. The signed-in workspace is a separate component keyed by user, so every
+ * login mounts it fresh: hook order stays stable across login/logout (no blank screen)
+ * and per-user UI state (tab, year, batch) never leaks between accounts.
+ */
 export const DashboardLayout: React.FC = () => {
   const { user } = useAuth();
+
+  if (!user) {
+    return (
+      <LoginPage
+        onLoginSuccess={() => {
+          const stored = localStorage.getItem('nslb_user');
+          if (stored) {
+            try {
+              const u = JSON.parse(stored);
+              const path = u.role === 'ADMIN' || u.role === 'DEPT_ADMIN'
+                ? '/admin/overview'
+                : u.role === 'FACULTY'
+                ? '/faculty/students'
+                : '/student/dashboard';
+              window.history.pushState({}, '', path);
+            } catch (ignored) {}
+          }
+        }}
+      />
+    );
+  }
+
+  return <AuthenticatedLayout key={`${user.id}:${user.role}`} />;
+};
+
+const AuthenticatedLayout: React.FC = () => {
+  const { user } = useAuth();
   const [data] = useState(OPTION_B_DATA);
+  const mainRef = React.useRef<HTMLElement>(null);
 
   const getInitialTab = (): NavTab => {
     const currentPath = window.location.pathname;
@@ -167,26 +200,8 @@ export const DashboardLayout: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user]);
 
-  if (!user) {
-    return (
-      <LoginPage
-        onLoginSuccess={() => {
-          const stored = localStorage.getItem('nslb_user');
-          if (stored) {
-            try {
-              const u = JSON.parse(stored);
-              const path = u.role === 'ADMIN' || u.role === 'DEPT_ADMIN'
-                ? '/admin/overview'
-                : u.role === 'FACULTY'
-                ? '/faculty/students'
-                : '/student/dashboard';
-              window.history.pushState({}, '', path);
-            } catch (ignored) {}
-          }
-        }}
-      />
-    );
-  }
+  // All hooks are above this line; the gate in DashboardLayout guarantees a user here.
+  if (!user) return null;
 
   const renderActiveView = () => {
     // 1. If active role is FACULTY
@@ -257,8 +272,6 @@ export const DashboardLayout: React.FC = () => {
         return <DashboardPage searchQuery={searchQuery} />;
     }
   };
-
-  const mainRef = React.useRef<HTMLElement>(null);
 
   return (
     <div className="h-screen overflow-hidden bg-[#F7F7F4] flex flex-col font-sans">
