@@ -50,7 +50,7 @@ app:
       model: ${GROQ_MODEL:llama-3.3-70b-versatile}
       base-url: https://api.groq.com/openai/v1/chat/completions
   cors:
-    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173}
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:[*],http://127.0.0.1:[*]}
   seed:
     enabled: ${APP_SEED_ENABLED:false}
     force-reset: ${APP_SEED_FORCE_RESET:false}
