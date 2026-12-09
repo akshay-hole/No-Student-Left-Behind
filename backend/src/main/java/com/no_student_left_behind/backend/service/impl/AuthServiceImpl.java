@@ -103,7 +103,7 @@ public class AuthServiceImpl implements AuthService {
                 .currentSemester(studentOpt.map(StudentProfile::getCurrentSemester).orElse(null))
                 .division(studentOpt.map(StudentProfile::getDivision).orElse(null))
                 .admissionYear(studentOpt.map(StudentProfile::getAdmissionYear).orElse(null))
-                .academicYear("AY 2025-2026")
+                .academicYear(com.no_student_left_behind.backend.config.AcademicCalendar.academicYearLabel(java.time.LocalDate.now()))
                 .build();
     }
 
@@ -142,8 +142,8 @@ public class AuthServiceImpl implements AuthService {
                 .branch(registerRequest.getBranch() != null ? registerRequest.getBranch() : "Computer Engineering")
                 .currentYearCode(registerRequest.getCurrentYearCode() != null ? registerRequest.getCurrentYearCode() : (registerRequest.getCurrentSemester() != null ? (registerRequest.getCurrentSemester() <= 2 ? "FE" : (registerRequest.getCurrentSemester() <= 4 ? "SE" : (registerRequest.getCurrentSemester() <= 6 ? "TE" : "BE"))) : "FE"))
                 .currentSemester(registerRequest.getCurrentSemester() != null ? registerRequest.getCurrentSemester() : 1)
-                .admissionYear(2023)
-                .graduationYearExpected(2027)
+                .admissionYear(admissionYearFor(registerRequest.getCurrentYearCode(), registerRequest.getCurrentSemester()))
+                .graduationYearExpected(admissionYearFor(registerRequest.getCurrentYearCode(), registerRequest.getCurrentSemester()) + 4)
                 .totalAdvisoryPoints(0)
                 .currentCgpa(null)
                 .build();
@@ -167,7 +167,7 @@ public class AuthServiceImpl implements AuthService {
                 .currentSemester(profile.getCurrentSemester())
                 .division(profile.getDivision())
                 .admissionYear(profile.getAdmissionYear())
-                .academicYear("AY 2025-2026")
+                .academicYear(com.no_student_left_behind.backend.config.AcademicCalendar.academicYearLabel(java.time.LocalDate.now()))
                 .build();
     }
 
@@ -218,5 +218,18 @@ public class AuthServiceImpl implements AuthService {
                 .department(request.getDepartment() != null ? request.getDepartment() : "Office of Academic Affairs")
                 .rollNumber("ADM-" + String.format("%04d", user.getId()))
                 .build();
+    }
+
+    /** Admission year implied by the current year of study (FE = admitted this academic year). */
+    static int admissionYearFor(String yearCode, Integer semester) {
+        int idx;
+        if (yearCode != null) {
+            idx = switch (yearCode.trim().toUpperCase()) { case "SE" -> 1; case "TE" -> 2; case "BE" -> 3; default -> 0; };
+        } else if (semester != null) {
+            idx = Math.max(0, Math.min(3, (semester - 1) / 2));
+        } else {
+            idx = 0;
+        }
+        return com.no_student_left_behind.backend.config.AcademicCalendar.academicYearStart(java.time.LocalDate.now()) - idx;
     }
 }

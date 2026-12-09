@@ -41,7 +41,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
               ...prev.student,
               name: user?.name || json.studentName || prev.student.name,
               branch: user?.department || json.department || prev.student.branch,
-              year: user?.titleOrYear || json.academicYearLabel || (json.yearCode ? `${json.yearCode} (2025 - 26)` : prev.student.year),
+              year: json.academicYearLabel || user?.titleOrYear || prev.student.year,
               dateStr: json.currentDateBadge || prev.student.dateStr,
             },
             metrics: {
@@ -57,10 +57,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
               ? json.radarSkills.map((s: any) => ({
                   skill: s.subject || s.skill || 'Skill',
                   studentScore: Math.round(s.studentScore ?? 0),
-                  deptAverage: Math.round(s.departmentAverage ?? s.deptAverage ?? 60),
+                  deptAverage: s.departmentAverage != null ? Math.round(s.departmentAverage) : null,
                   fullMark: s.fullMark || 100,
                 }))
-              : prev.skillProfile,
+              : [],
             improvementAreas: Array.isArray(json.improvementAreas)
               ? json.improvementAreas.map((item: any, idx: number) => ({
                   id: item.id || idx + 1,
@@ -84,7 +84,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   id: op.id || idx + 1,
                   title: op.title,
                   type: op.provider || 'Certification',
-                  description: `Recommended for ${op.domain || 'academic growth'} based on your department curriculum.`,
+                  description: op.matchScore != null
+                    ? `${op.domain || 'General'} · ${Math.round(op.matchScore)}% match to your recorded gaps`
+                    : `${op.domain || 'General'} · open to all students`,
                 }))
               : (user ? [] : prev.recommendations),
             learningOpportunities: Array.isArray(json.opportunities)
@@ -92,7 +94,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   id: String(op.id),
                   provider: op.provider || 'NPTEL',
                   title: op.title,
-                  details: `${op.domain || 'Engineering'} • Match: ${Math.round(op.matchScore || 90)}% • ${op.badge || 'Verified'}`,
+                  details: [op.domain, op.matchScore != null ? `Match: ${Math.round(op.matchScore)}%` : null, op.badge].filter(Boolean).join(' • '),
                   url: op.externalUrl,
                 }))
               : [],

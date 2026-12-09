@@ -4,7 +4,7 @@ import { Users, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
 interface FacultyMetricCardsProps {
   totalMentees: number;
   atRiskCount: number;
-  averageAttendance: number;
+  averageAttendance: number | null;
   diagnosticTakenCount: number;
   totalDiagnostics: number;
 }
@@ -70,14 +70,14 @@ export const FacultyMetricCards: React.FC<FacultyMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {averageAttendance}%
+            {averageAttendance != null ? `${averageAttendance}%` : '—'}
           </span>
           <span className="text-xs text-[#737775]">Cohort Average</span>
         </div>
         <div className="w-full bg-[#E5E5E2] rounded-full h-1.5 overflow-hidden">
           <div
             className="bg-academic-green h-full rounded-full transition-all duration-500"
-            style={{ width: `${averageAttendance}%` }}
+            style={{ width: `${averageAttendance ?? 0}%` }}
           />
         </div>
       </div>

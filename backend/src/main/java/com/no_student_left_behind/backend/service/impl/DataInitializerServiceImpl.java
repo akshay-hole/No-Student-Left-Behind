@@ -1290,7 +1290,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                 .calculationMethod("RAW_SUM")
                 .totalMaxMarks(java.math.BigDecimal.valueOf(100.00))
                 .overallPassingPercentage(java.math.BigDecimal.valueOf(40.00))
-                .remediationThresholdPercentage(java.math.BigDecimal.valueOf(50.00))
+                .remediationThresholdPercentage(java.math.BigDecimal.valueOf(70.00))
                 .status("PUBLISHED")
                 .publishedAt(java.time.LocalDateTime.now())
                 .build());

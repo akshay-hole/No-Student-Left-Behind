@@ -1,5 +1,7 @@
 package com.no_student_left_behind.backend.repository;
 
+import java.util.List;
+import java.util.Collection;
 import com.no_student_left_behind.backend.entity.DiagnosticAttempt;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.domain.Page;
@@ -35,4 +37,9 @@ public interface DiagnosticAttemptRepository extends JpaRepository<DiagnosticAtt
     /** Most recent diagnostic quiz on a subject, used as the subject-level baseline. */
     Optional<DiagnosticAttempt> findFirstByStudentProfileIdAndSubjectIdAndAttemptTypeAndStatusOrderBySubmittedAtDesc(
             Long studentProfileId, Long subjectId, String attemptType, String status);
+
+    /** Rows of [studentProfileId, submitted attempts]. */
+    @Query("SELECT a.studentProfile.id, COUNT(a) FROM DiagnosticAttempt a WHERE a.studentProfile.id IN :ids " +
+           "AND a.status = 'SUBMITTED' GROUP BY a.studentProfile.id")
+    List<Object[]> countSubmittedByStudents(@Param("ids") Collection<Long> ids);
 }

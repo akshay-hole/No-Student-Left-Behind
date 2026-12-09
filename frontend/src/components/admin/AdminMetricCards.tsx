@@ -4,17 +4,17 @@ import { GraduationCap, Users, Activity, Archive } from 'lucide-react';
 interface AdminMetricCardsProps {
   totalStudents: number;
   activeFaculty: number;
-  systemHealthPercent: number;
   deactivatedAccounts: number;
-  diagnosticCompletionRate: number;
+  diagnosticCompletionRate: number | null;
+  diagnosticTakenCount: number | null;
 }
 
 export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
   totalStudents,
   activeFaculty,
-  systemHealthPercent,
   deactivatedAccounts,
-  diagnosticCompletionRate
+  diagnosticCompletionRate,
+  diagnosticTakenCount
 }) => {
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -60,23 +60,23 @@ export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
       {/* System Engagement / Diagnostic Health */}
       <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-card hover:shadow-card-hover transition-all">
         <div className="flex items-center justify-between text-xs text-[#737775] mb-2">
-          <span className="font-medium">Diagnostic Health Rate</span>
+          <span className="font-medium">Diagnostic Completion</span>
           <span className="p-1.5 rounded-lg bg-[#E5E5E2]/60 text-[#454746]">
             <Activity className="w-3.5 h-3.5" />
           </span>
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {diagnosticCompletionRate}%
+            {diagnosticCompletionRate != null ? `${diagnosticCompletionRate}%` : '—'}
           </span>
-          <span className="text-xs text-academic-green-dark font-semibold">
-            Health: {systemHealthPercent}%
+          <span className="text-xs text-[#737775]">
+            {diagnosticTakenCount != null ? `${diagnosticTakenCount} of ${totalStudents} students` : 'No data yet'}
           </span>
         </div>
         <div className="w-full bg-[#E5E5E2] rounded-full h-1.5 overflow-hidden">
           <div
             className="bg-academic-green h-full rounded-full transition-all duration-500"
-            style={{ width: `${diagnosticCompletionRate}%` }}
+            style={{ width: `${diagnosticCompletionRate ?? 0}%` }}
           />
         </div>
       </div>

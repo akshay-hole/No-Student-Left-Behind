@@ -9,6 +9,7 @@ import {
   AlertTriangle
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import { FOCUS_STUDENT_KEY } from '../../services/facultyInsights';
 
 interface CohortStudent {
   id: number;
@@ -85,7 +86,15 @@ export const FacultyLongitudinalView: React.FC = () => {
         if (cancelled) return;
         const list = res.data || [];
         setStudents(list);
-        if (list.length > 0) setSelectedStudentId(list[0].id);
+        let focus: number | null = null;
+        try {
+          const raw = sessionStorage.getItem(FOCUS_STUDENT_KEY);
+          sessionStorage.removeItem(FOCUS_STUDENT_KEY);
+          if (raw) focus = Number(raw);
+        } catch { /* ignore */ }
+        const focused = focus != null ? list.find((s) => s.id === focus) : undefined;
+        if (focused) setSelectedStudentId(focused.id);
+        else if (list.length > 0) setSelectedStudentId(list[0].id);
       })
       .catch((err) => {
         if (!cancelled) setCohortError(getApiErrorMessage(err, 'Could not load your student cohort.'));

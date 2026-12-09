@@ -22,6 +22,7 @@ import java.util.Map;
 public class FacultyController {
 
     private final FacultyService facultyService;
+    private final com.no_student_left_behind.backend.service.FacultyInsightsService facultyInsightsService;
     private final TeachingAllocationService teachingAllocationService;
     private final FacultyAssignmentService facultyAssignmentService;
     private final FacultyProfileRepository facultyProfileRepository;
@@ -142,8 +143,22 @@ public class FacultyController {
 
     @GetMapping("/cohort")
     public ResponseEntity<List<FacultyCohortStudentDto>> getCohortStudents(@AuthenticationPrincipal UserDetails userDetails) {
-        String username = userDetails != null ? userDetails.getUsername() : null;
-        return ResponseEntity.ok(facultyService.getCohortStudents(username));
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        return ResponseEntity.ok(facultyInsightsService.scopeForCaller(userDetails));
+    }
+
+    /**
+     * Early-warning insights for the caller's cohort, computed from recorded attendance,
+     * weak topics, CGPA, diagnostics and remedial tasks (no estimated values).
+     */
+    @GetMapping("/insights")
+    public ResponseEntity<Map<String, Object>> getInsights(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        return ResponseEntity.ok(facultyInsightsService.getInsights(userDetails));
     }
 
     @PostMapping("/students")

@@ -138,12 +138,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const shortDept = getDeptShortName(deptName);
 
   const facultyBatches = [
-    `FE ${shortDept} - Div A`,
-    `SE ${shortDept} - Div A`,
-    `TE ${shortDept} - Div A`,
-    `TE ${shortDept} - Div B`,
-    `BE ${shortDept} - Div A`,
-    `BE ${shortDept} - Honors`
+    'All Authorized Cohorts',
+    ...['FE', 'SE', 'TE', 'BE'].flatMap((y) => [`${y} ${shortDept} - Div A`, `${y} ${shortDept} - Div B`])
   ];
 
   return (

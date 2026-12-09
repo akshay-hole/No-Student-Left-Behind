@@ -11,7 +11,7 @@ import {
 interface SkillItem {
   skill: string;
   studentScore: number;
-  deptAverage: number;
+  deptAverage: number | null;
   fullMark: number;
 }
 
@@ -20,7 +20,8 @@ interface AcademicSkillProfileProps {
 }
 
 export const AcademicSkillProfile: React.FC<AcademicSkillProfileProps> = ({ skills }) => {
-  // Format labels with percentages to match the image: e.g. "DSA\n78%"
+  const hasDeptAverage = skills.some((s) => s.deptAverage != null);
+  // Format labels with percentages: e.g. "DSA\n78%"
   const chartData = skills.map((item) => ({
     ...item,
     formattedLabel: `${item.skill}\n${item.studentScore}%`,
@@ -61,6 +62,12 @@ export const AcademicSkillProfile: React.FC<AcademicSkillProfileProps> = ({ skil
         </h2>
       </div>
 
+      {skills.length === 0 ? (
+        <div className="my-auto py-10 text-center text-xs text-[#737775]">
+          No marks recorded for your current semester yet. Your subject profile appears once faculty record assessment results.
+        </div>
+      ) : (
+      <>
       <div className="w-full h-[280px] sm:h-[300px] my-auto">
         <ResponsiveContainer width="100%" height="100%">
           <RadarChart cx="50%" cy="50%" outerRadius="72%" data={chartData}>
@@ -76,7 +83,8 @@ export const AcademicSkillProfile: React.FC<AcademicSkillProfileProps> = ({ skil
               axisLine={false}
             />
 
-            {/* Department Average comparison */}
+            {/* Department Average comparison (only when real averages exist) */}
+            {hasDeptAverage && (
             <Radar
               name="Department Average"
               dataKey="deptAverage"
@@ -86,6 +94,7 @@ export const AcademicSkillProfile: React.FC<AcademicSkillProfileProps> = ({ skil
               fill="#D1D1CD"
               fillOpacity={0.12}
             />
+            )}
 
             {/* Student Progress */}
             <Radar
@@ -106,11 +115,15 @@ export const AcademicSkillProfile: React.FC<AcademicSkillProfileProps> = ({ skil
           <span className="w-2.5 h-2.5 rounded-full bg-academic-green inline-block shadow-2xs" />
           <span className="font-medium text-[#454746]">Your Progress</span>
         </div>
+        {hasDeptAverage && (
         <div className="flex items-center gap-1.5">
           <span className="w-2.5 h-2.5 rounded-full bg-[#B4B4B0] inline-block shadow-2xs" />
           <span className="font-medium text-[#454746]">Department Average</span>
         </div>
+        )}
       </div>
+      </>
+      )}
     </div>
   );
 };

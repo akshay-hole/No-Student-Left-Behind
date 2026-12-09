@@ -21,7 +21,15 @@ import { StudentDetailDrawer } from '../components/faculty/StudentDetailDrawer';
 import { TeachingAssignmentsCard } from '../components/faculty/TeachingAssignmentsCard';
 import type { AssignedSubjectItem } from '../components/faculty/TeachingAssignmentsCard';
 import { RecordExamMarksModal } from '../components/faculty/RecordExamMarksModal';
-import apiClient from '../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../services/apiClient';
+import { fetchFacultyInsights, toAlert, toCluster, toStudentItem, openRemedialTracker } from '../services/facultyInsights';
+import { LogInterventionModal } from '../components/faculty/LogInterventionModal';
+
+const currentAcademicYear = () => {
+  const d = new Date();
+  const start = d.getMonth() >= 5 ? d.getFullYear() : d.getFullYear() - 1;
+  return `AY ${start} - ${start + 1}`;
+};
 
 interface FacultyDashboardPageProps {
   searchQuery?: string;
@@ -52,12 +60,12 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
       employeeId: user?.rollOrEmpId || 'JIT-FAC-001',
       department: user?.department || 'Engineering',
       assignedBatch: `${user?.department || 'Department'} Cohort`,
-      academicYear: 'AY 2025 - 2026'
+      academicYear: currentAcademicYear()
     },
     metrics: {
       totalMentees: 0,
       atRiskCount: 0,
-      averageAttendance: 88.5,
+      averageAttendance: null,
       diagnosticTakenCount: 0,
       totalDiagnostics: 0
     },
@@ -66,7 +74,7 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
     students: []
   }));
 
-  const [localBatch, setLocalBatch] = useState(`TE ${deptCode} - Div B`);
+  const [localBatch, setLocalBatch] = useState('All Authorized Cohorts');
   const selectedBatch = propSelectedBatch !== undefined ? propSelectedBatch : localBatch;
   const setSelectedBatch = (batch: string) => {
     setLocalBatch(batch);
@@ -76,6 +84,8 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [selectedStudentForDrawer, setSelectedStudentForDrawer] = useState<FacultyStudentItem | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
+  const [insightsError, setInsightsError] = useState<string | null>(null);
+  const [interventionTarget, setInterventionTarget] = useState<AtRiskStudentAlert | null>(null);
   const [assignments, setAssignments] = useState<AssignedSubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [isMarksModalOpen, setIsMarksModalOpen] = useState(false);
@@ -96,86 +106,26 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
 
   const fetchLiveCohort = async () => {
     try {
-      const res = await apiClient.get<any[]>('/faculty/cohort');
-      const cohortList = res.data;
-        const mappedStudents: FacultyStudentItem[] = cohortList.map((s) => ({
-          id: String(s.id),
-          rollNumber: s.rollNumber || `STU-${s.id}`,
-          name: s.name,
-          email: s.email,
-          branch: s.department || user?.department || 'Engineering',
-          year: s.currentYearCode || '—',
-          semester: s.currentSemester || 1,
-          division: s.division || '—',
-          attendance: null,
-          weakTopicsCount: s.riskLevel === 'High' ? 3 : s.riskLevel === 'Moderate' ? 1 : 0,
-          advisoryPoints: s.advisoryPoints != null ? s.advisoryPoints : 0,
-          cgpa: s.currentCgpa != null ? s.currentCgpa : 0.0,
-          status: s.riskLevel === 'High' ? 'Critical At-Risk' : s.riskLevel === 'Moderate' ? 'Attention Needed' : 'Good Standing',
-          diagnosticCompleted: true,
-          tasksPending: 0,
-          longitudinalNotes: `Longitudinally tracked student in ${s.department || user?.department || 'Engineering'}.`,
-          fourYearGaps: []
-        }));
-
-        const liveAlerts: AtRiskStudentAlert[] = mappedStudents
-          .filter((s) => s.status === 'Critical At-Risk' || (s.cgpa != null && s.cgpa < 7.0))
-          .map((s) => ({
-            id: `alert_${s.id}`,
-            studentId: s.id,
-            name: s.name,
-            rollNumber: s.rollNumber,
-            attendance: s.attendance,
-            weakTopicsCount: s.weakTopicsCount || 2,
-            primaryRisk: 'Diagnostic Gap & Academic Attention Flag',
-            persistentGap: `Fundamental concepts in ${s.branch}`,
-            severity: s.status === 'Critical At-Risk' ? 'Critical' : 'Warning',
-            recommendedIntervention: 'Schedule 1-on-1 Academic Review & Assign Targeted Micro-Drill'
-          }));
-
-        const departmentName = user?.department || 'Core Engineering';
-        const liveClusters: TopicCluster[] = [
-          {
-            id: 1,
-            subject: departmentName.toLowerCase().includes('robot') ? 'Kinematics & Control' : departmentName.toLowerCase().includes('it') || departmentName.toLowerCase().includes('comp') ? 'Database Systems' : 'Engineering Mathematics',
-            topic: departmentName.toLowerCase().includes('robot') ? 'Coordinate Transforms & Kinematic Chains' : 'Relational Normalization & BCNF',
-            failingPercentage: mappedStudents.length > 0 ? 32 : 0,
-            strugglingStudentsCount: Math.ceil(mappedStudents.length * 0.32),
-            totalStudentsCount: mappedStudents.length,
-            unit: 'Unit 2'
-          },
-          {
-            id: 2,
-            subject: departmentName.toLowerCase().includes('robot') ? 'Sensors & Actuators' : 'Systems & Architecture',
-            topic: departmentName.toLowerCase().includes('robot') ? 'PWM Motor Drivers & Microcontroller Feedback' : 'Process Scheduling & Memory Management',
-            failingPercentage: mappedStudents.length > 0 ? 25 : 0,
-            strugglingStudentsCount: Math.ceil(mappedStudents.length * 0.25),
-            totalStudentsCount: mappedStudents.length,
-            unit: 'Unit 3'
-          }
-        ];
-
-        setData({
-          cohort: {
-            facultyName: user?.name || 'Faculty Mentor',
-            employeeId: user?.rollOrEmpId || 'JIT-FAC-001',
-            department: user?.department || 'Engineering',
-            assignedBatch: `${user?.department || 'Department'} Cohort`,
-            academicYear: 'AY 2025 - 2026'
-          },
-          students: mappedStudents,
-          atRiskAlerts: liveAlerts,
-          weakTopicClusters: liveClusters,
-          metrics: {
-            totalMentees: mappedStudents.length,
-            atRiskCount: liveAlerts.length,
-            averageAttendance: mappedStudents.length > 0 ? 88.5 : 0,
-            diagnosticTakenCount: mappedStudents.length,
-            totalDiagnostics: mappedStudents.length
-          }
-        });
+      // Early-warning data computed server-side from recorded attendance, weak topics,
+      // CGPA, diagnostics and remedial tasks. No values are estimated on the client.
+      const insights = await fetchFacultyInsights();
+      setInsightsError(null);
+      setData((prev) => ({
+        ...prev,
+        students: insights.students.map(toStudentItem),
+        atRiskAlerts: insights.alerts.map(toAlert),
+        weakTopicClusters: insights.topicClusters.map(toCluster),
+        metrics: {
+          totalMentees: insights.metrics.totalStudents,
+          atRiskCount: insights.metrics.atRiskCount,
+          averageAttendance: insights.metrics.averageAttendance,
+          diagnosticTakenCount: insights.metrics.diagnosticTakenCount,
+          totalDiagnostics: insights.metrics.totalStudents
+        }
+      }));
     } catch (err) {
-      console.warn('Could not load live faculty cohort:', err);
+      console.warn('Could not load faculty insights:', err);
+      setInsightsError(getApiErrorMessage(err, 'Could not load your cohort.'));
     }
   };
 
@@ -207,11 +157,12 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
   };
 
   const handleIntervene = (alertItem: AtRiskStudentAlert) => {
-    showToast(`Intervention dispatched: Assigned targeted micro-drill to ${alertItem.name}.`);
+    setInterventionTarget(alertItem);
   };
 
-  const handleScheduleRemedial = (cluster: TopicCluster) => {
-    showToast(`Scheduled remediation clinic for ${cluster.subject} (${cluster.topic}).`);
+  const handleScheduleRemedial = (_cluster: TopicCluster) => {
+    // Remedial assignments are created from the Exam Results & Remedial Tracker.
+    openRemedialTracker();
   };
 
   // Filter students with respect to the selected batch and searchQuery
@@ -254,16 +205,17 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
   // Compute metrics dynamically for the filtered batch
   const batchMetrics = React.useMemo(() => {
     const list = filteredStudents;
-    const atRisk = list.filter((s) => s.status === 'Critical At-Risk' || (s.cgpa != null && s.cgpa < 7.0)).length;
-    const avgAtt = list.length > 0
-      ? Math.round((list.reduce((acc, s) => acc + (s.attendance || 0), 0) / (list.filter(s => s.attendance != null).length || 1)) * 10) / 10
-      : 0.0;
+    const atRisk = list.filter((s) => s.status !== 'Good Standing').length;
+    const withAttendance = list.filter((s) => s.attendance != null);
+    const avgAtt = withAttendance.length > 0
+      ? Math.round((withAttendance.reduce((acc, s) => acc + (s.attendance as number), 0) / withAttendance.length) * 10) / 10
+      : null;
 
     return {
       totalMentees: list.length,
       atRiskCount: atRisk,
       averageAttendance: avgAtt,
-      diagnosticTakenCount: list.length,
+      diagnosticTakenCount: list.filter((s) => s.diagnosticCompleted).length,
       totalDiagnostics: list.length
     };
   }, [filteredStudents]);
@@ -275,15 +227,19 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
     );
   }, [data.atRiskAlerts, filteredStudents]);
 
-  const cohortOptions = [
-    `TE ${deptCode} - Div B`,
-    `TE ${deptCode} - Div A`,
-    `SE ${deptCode} - Div B`,
-    `SE ${deptCode} - Div A`,
-    `BE ${deptCode} - Div B`,
-    `BE ${deptCode} - Div A`,
-    'All Authorized Cohorts'
-  ];
+  const cohortOptions = React.useMemo(() => {
+    const order = ['FE', 'SE', 'TE', 'BE'];
+    const keys = new Set<string>();
+    data.students.forEach((s) => {
+      if (s.year && s.year !== '—') {
+        const div = (s.division || '').replace(/^div(ision)?\.?\s*/i, '').trim().toUpperCase();
+        keys.add(`${s.year.toUpperCase()} ${deptCode}${div ? ` - Div ${div}` : ''}`);
+      }
+    });
+    const sorted = Array.from(keys).sort((a, b) =>
+      order.indexOf(a.split(' ')[0]) - order.indexOf(b.split(' ')[0]) || a.localeCompare(b));
+    return ['All Authorized Cohorts', ...sorted];
+  }, [data.students, deptCode]);
 
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8 font-sans">
@@ -346,6 +302,10 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
           </button>
         </div>
       </div>
+
+      {insightsError && (
+        <div className="p-3 rounded-lg bg-jit-red-light border border-jit-red/30 text-xs text-jit-red">{insightsError}</div>
+      )}
 
       {/* Real Degree College Course Allocations Card */}
       <TeachingAssignmentsCard
@@ -410,6 +370,15 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
           fetchLiveCohort();
         }}
       />
+
+      {interventionTarget && (
+        <LogInterventionModal
+          student={interventionTarget}
+          suggestedAction={interventionTarget.recommendedIntervention}
+          onClose={() => setInterventionTarget(null)}
+          onSaved={showToast}
+        />
+      )}
 
       {/* 4-Year Longitudinal Student Trajectory Drawer */}
       <StudentDetailDrawer

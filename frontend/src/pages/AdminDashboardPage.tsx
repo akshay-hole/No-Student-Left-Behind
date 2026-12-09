@@ -46,11 +46,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     institutionalStats: {
       totalStudents: 0,
       activeFaculty: 0,
-      systemHealthPercent: 99.8,
       deactivatedAccounts: 0,
       totalDepartments: 0,
-      totalCourses: 24,
-      diagnosticCompletionRate: 94.6
+      diagnosticCompletionRate: null,
+      diagnosticTakenCount: null,
+      goodStandingCount: null,
+      atRiskCount: null,
+      criticalCount: null,
+      warningCount: null
     },
     users: [],
     auditLogs: []
@@ -84,12 +87,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const fetchAdminLive = async () => {
     try {
-      const [dashRes, usersRes, deptsRes, auditRes] = await Promise.all([
+      const [dashRes, usersRes, deptsRes, auditRes, insightsRes] = await Promise.all([
         apiClient.get('/admin/dashboard'),
         apiClient.get('/admin/users'),
         apiClient.get('/departments'),
-        apiClient.get('/admin/audit-logs').catch(() => ({ data: [] }))
+        apiClient.get('/admin/audit-logs').catch(() => ({ data: [] })),
+        apiClient.get('/faculty/insights').catch(() => ({ data: null }))
       ]);
+      const insightMetrics = insightsRes.data?.metrics ?? null;
 
       const dashStats = dashRes.data;
       const usersList: any[] = usersRes.data;
@@ -139,9 +144,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           ...prev.institutionalStats,
           totalStudents: dashStats.totalStudents,
           activeFaculty: dashStats.activeFaculty,
-          systemHealthPercent: dashStats.systemHealthPercentage ?? 99.8,
           deactivatedAccounts: dashStats.deactivatedAccounts,
-          totalDepartments: deptsList.length
+          totalDepartments: deptsList.length,
+          diagnosticTakenCount: insightMetrics ? insightMetrics.diagnosticTakenCount : null,
+          diagnosticCompletionRate: insightMetrics && insightMetrics.totalStudents > 0
+            ? Math.round((insightMetrics.diagnosticTakenCount / insightMetrics.totalStudents) * 1000) / 10
+            : null,
+          goodStandingCount: insightMetrics ? insightMetrics.goodStandingCount : null,
+          atRiskCount: insightMetrics ? insightMetrics.atRiskCount : null,
+          criticalCount: insightMetrics ? insightMetrics.criticalCount : null,
+          warningCount: insightMetrics ? insightMetrics.warningCount : null
         },
         users: mappedUsers,
         auditLogs: liveAuditLogs
@@ -406,9 +418,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-academic-green" />
               </div>
               <div className="text-2xl font-bold text-[#1E1F20] mt-2 font-heading">
-                {Math.round(activeStudents.length * 0.94)}
+                {data.institutionalStats.goodStandingCount ?? '—'}
               </div>
-              <div className="text-[11px] text-academic-green-dark font-medium mt-1">94.6% Diagnostic Health Rate</div>
+              <div className="text-[11px] text-academic-green-dark font-medium mt-1">No attendance, weak-topic, CGPA or task flags</div>
             </div>
 
             <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -417,9 +429,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
               </div>
               <div className="text-2xl font-bold text-[#1E1F20] mt-2 font-heading">
-                {Math.max(1, Math.round(activeStudents.length * 0.06))}
+                {data.institutionalStats.atRiskCount ?? '—'}
               </div>
-              <div className="text-[11px] text-[#737775] mt-1">Remedial micro-tasks assigned</div>
+              <div className="text-[11px] text-[#737775] mt-1">
+                {data.institutionalStats.atRiskCount != null
+                  ? `${data.institutionalStats.criticalCount} critical · ${data.institutionalStats.warningCount} warning`
+                  : 'Early-warning data unavailable'}
+              </div>
             </div>
 
             <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -912,9 +928,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <AdminMetricCards
             totalStudents={data.institutionalStats.totalStudents}
             activeFaculty={data.institutionalStats.activeFaculty}
-            systemHealthPercent={data.institutionalStats.systemHealthPercent}
             deactivatedAccounts={data.institutionalStats.deactivatedAccounts}
             diagnosticCompletionRate={data.institutionalStats.diagnosticCompletionRate}
+            diagnosticTakenCount={data.institutionalStats.diagnosticTakenCount}
           />
 
           {/* Quick Navigation Hub to Dedicated Modules */}

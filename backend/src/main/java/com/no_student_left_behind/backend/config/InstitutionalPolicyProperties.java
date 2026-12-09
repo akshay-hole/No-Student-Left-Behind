@@ -14,6 +14,11 @@ public class InstitutionalPolicyProperties {
     private Double attendanceDeficitThresholdPercentage = 75.0;
     /** Hours after recording during which faculty may correct a lecture's attendance. */
     private Integer attendanceEditWindowHours = 48;
+    /** Early-warning thresholds used to classify students as Critical / Warning. */
+    private Double riskCriticalAttendancePercentage = 65.0;
+    private Double riskWarningCgpa = 6.0;
+    private Double riskCriticalCgpa = 5.0;
+    private Integer riskCriticalOpenWeakTopics = 3;
     /** How many days back faculty may record a missed lecture (admins are not limited). */
     private Integer attendanceBackdateDays = 7;
     private Integer maxLectureSlotsPerDay = 10;
@@ -23,6 +28,8 @@ public class InstitutionalPolicyProperties {
     private Integer remedialPhysicalVerificationPoints = 100;
     private Integer reassessmentPassPoints = 50;
     private Integer microTaskCompletionPoints = 25;
+    /** Advisory points goal shown on the student dashboard progress ring. */
+    private Integer advisoryPointsTarget = 1000;
     private Integer defaultRemedialDueDays = 5;
     private Integer defaultQuizDueDays = 3;
     private Integer remedialQuestionsCount = 10;

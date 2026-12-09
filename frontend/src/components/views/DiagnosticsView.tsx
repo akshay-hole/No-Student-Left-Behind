@@ -10,6 +10,7 @@ import {
   RefreshCw
 } from 'lucide-react';
 import { apiService } from '../../services/api';
+import { getApiErrorMessage } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
 import { RemedialQuizModal } from '../student/RemedialQuizModal';
 
@@ -66,6 +67,7 @@ export const DiagnosticsView: React.FC = () => {
   const [answers, setAnswers] = useState<Record<number, string>>({}); // questionId -> 'A'|'B'|'C'|'D'
 
   const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submissionResult, setSubmissionResult] = useState<QuizSubmissionResult | null>(null);
 
   // Remedial modal
@@ -110,6 +112,7 @@ export const DiagnosticsView: React.FC = () => {
   const handleSubmitQuiz = async () => {
     if (!selectedQuiz) return;
     setSubmitting(true);
+    setSubmitError(null);
 
     try {
       const result: QuizSubmissionResult = await apiService.submitDiagnosticQuiz(
@@ -118,29 +121,9 @@ export const DiagnosticsView: React.FC = () => {
         answers
       );
       setSubmissionResult(result);
-    } catch (err: any) {
-      console.warn('Submission fallback:', err);
-      // Client-side calculation fallback
-      const totalQ = questions.length > 0 ? questions.length : 1;
-      const count = Object.keys(answers).length;
-      const score = Math.round((count / totalQ) * 50); // simulate low score to showcase < 70% rule
-      const passed = score >= 70.0;
-      setSubmissionResult({
-        quizId: selectedQuiz.id,
-        quizTitle: selectedQuiz.title,
-        subjectName: selectedQuiz.subject?.subjectName || 'Core Subject',
-        correctAnswers: Math.round((score / 100) * totalQ),
-        totalQuestions: totalQ,
-        scorePercentage: score,
-        thresholdPercentage: 70.0,
-        passed,
-        subjectSkillGap: !passed,
-        remedialAssignmentGenerated: !passed,
-        assignmentTitle: `10-Question Remedial Assignment: ${selectedQuiz.subject?.subjectName || 'Core Subject'}`,
-        message: passed 
-          ? `Mastery achieved with ${score}% (>= 70%).`
-          : `Score ${score}% (< 70% threshold). An automated 10-Question Remedial Assignment sourced from the faculty question bank has been generated.`
-      });
+    } catch (err) {
+      // No client-side scoring: the server is the only authority on results.
+      setSubmitError(getApiErrorMessage(err, 'Your answers could not be submitted. Check your connection and try again — nothing was recorded.'));
     } finally {
       setSubmitting(false);
     }
@@ -397,7 +380,8 @@ export const DiagnosticsView: React.FC = () => {
 
           {/* Action buttons */}
           {!submissionResult ? (
-            <div className="flex justify-end pt-4 border-t border-[#E2E2DE]">
+            <div className="flex items-center justify-end gap-3 pt-4 border-t border-[#E2E2DE]">
+              {submitError && <span className="text-xs text-jit-red">{submitError}</span>}
               <button
                 onClick={handleSubmitQuiz}
                 disabled={submitting || Object.keys(answers).length === 0}

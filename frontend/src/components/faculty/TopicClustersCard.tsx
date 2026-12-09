@@ -51,16 +51,16 @@ export const TopicClustersCard: React.FC<TopicClustersCardProps> = ({
                 </div>
                 <div className="flex items-center gap-2">
                   <span className="text-xs font-bold text-jit-red">
-                    {cluster.failingPercentage}% failing
+                    {cluster.failingPercentage != null ? `${cluster.failingPercentage}% of class` : `${cluster.strugglingStudentsCount} student${cluster.strugglingStudentsCount === 1 ? '' : 's'}`}
                   </span>
                   <button
                     type="button"
                     onClick={() => onScheduleRemedial(cluster)}
                     className="text-[11px] text-[#737775] hover:text-jit-red flex items-center gap-1 hover:underline cursor-pointer"
-                    title="Plan remedial class or assign group practice"
+                    title="Create a remedial assignment in the Remedial Tracker"
                   >
                     <Calendar className="w-3 h-3" />
-                    <span>Clinic</span>
+                    <span>Assign remedial</span>
                   </button>
                 </div>
               </div>
@@ -69,15 +69,18 @@ export const TopicClustersCard: React.FC<TopicClustersCardProps> = ({
               <div className="w-full bg-[#E5E5E2] rounded-full h-2 overflow-hidden flex">
                 <div
                   className="bg-jit-red h-full rounded-full transition-all duration-500"
-                  style={{ width: `${cluster.failingPercentage}%` }}
+                  style={{ width: `${cluster.failingPercentage ?? 0}%` }}
                 />
               </div>
 
               <div className="flex items-center justify-between text-[11px] text-[#737775]">
                 <span>
-                  {cluster.strugglingStudentsCount} of {cluster.totalStudentsCount} students below 60% threshold
+                  {cluster.totalStudentsCount != null
+                    ? `${cluster.strugglingStudentsCount} of ${cluster.totalStudentsCount} enrolled students below the remediation threshold`
+                    : `${cluster.strugglingStudentsCount} student${cluster.strugglingStudentsCount === 1 ? '' : 's'} below the remediation threshold`}
+                  {cluster.averageMastery != null ? ` · avg mastery ${cluster.averageMastery}%` : ''}
                 </span>
-                <span className="font-medium text-[#454746]">{cluster.unit}</span>
+                {cluster.unit && <span className="font-medium text-[#454746]">{cluster.unit}</span>}
               </div>
             </div>
           ))}
@@ -85,8 +88,8 @@ export const TopicClustersCard: React.FC<TopicClustersCardProps> = ({
       </div>
 
       <div className="pt-3 mt-3 border-t border-[#E2E2DE] flex items-center justify-between text-[11px] text-[#737775]">
-        <span>Synthesized from automated diagnostic quiz submissions</span>
-        <span className="text-academic-green-dark font-medium">Updated today</span>
+        <span>Unresolved weak topics shared by your students</span>
+        <span className="text-academic-green-dark font-medium">Live</span>
       </div>
     </div>
   );

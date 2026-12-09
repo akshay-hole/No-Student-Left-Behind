@@ -123,23 +123,7 @@ const AuthenticatedLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState(() => user?.titleOrYear || 'FE (2025 - 26)');
-  const [facultyBatch, setFacultyBatch] = useState(() => {
-    const dept = user?.department?.toLowerCase() || '';
-    const deptCode = dept.includes('robot')
-      ? 'Robotics'
-      : dept.includes('it') || dept.includes('information')
-      ? 'IT'
-      : dept.includes('ai') || dept.includes('data')
-      ? 'AIDS'
-      : dept.includes('mech')
-      ? 'Mech'
-      : dept.includes('civil')
-      ? 'Civil'
-      : dept.includes('telecom') || dept.includes('entc')
-      ? 'ENTC'
-      : 'Comp';
-    return `TE ${deptCode} - Div A`;
-  });
+  const [facultyBatch, setFacultyBatch] = useState('All Authorized Cohorts');
 
   // Updates the browser URL address bar dynamically as tabs change
   const handleSelectTab = (tab: NavTab) => {

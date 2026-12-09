@@ -84,7 +84,6 @@ public class AdminServiceImpl implements AdminService {
                     return AdminDashboardDto.builder()
                             .totalStudents(totalStudents)
                             .activeFaculty(activeFaculty)
-                            .systemHealthPercentage(99.8)
                             .totalUsers(totalStudents + activeFaculty)
                             .deactivatedAccounts(deactivatedCount)
                             .build();
@@ -102,7 +101,6 @@ public class AdminServiceImpl implements AdminService {
         return AdminDashboardDto.builder()
                 .totalStudents(totalStudents)
                 .activeFaculty(activeFaculty)
-                .systemHealthPercentage(99.8)
                 .totalUsers(totalUsers)
                 .deactivatedAccounts(deactivatedCount)
                 .build();

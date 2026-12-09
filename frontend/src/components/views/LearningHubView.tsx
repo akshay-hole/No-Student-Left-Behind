@@ -27,7 +27,7 @@ export const LearningHubView: React.FC<LearningHubViewProps> = ({ opportunities:
             id: String(op.id),
             provider: op.provider || 'NPTEL',
             title: op.title,
-            details: `${op.domain || 'Engineering'} • Match: ${Math.round(op.matchScore || 90)}% • ${op.badge || 'Verified'}`,
+            details: [op.domain, op.matchScore != null ? `Match: ${Math.round(op.matchScore)}%` : null, op.badge].filter(Boolean).join(' • '),
             url: op.externalUrl
           }))
         );
