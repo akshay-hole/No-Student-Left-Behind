@@ -1,0 +1,176 @@
+package com.no_student_left_behind.backend.security;
+
+import com.no_student_left_behind.backend.config.SecurityConfig;
+import com.no_student_left_behind.backend.controller.AdminController;
+import com.no_student_left_behind.backend.controller.AiController;
+import com.no_student_left_behind.backend.controller.DepartmentController;
+import com.no_student_left_behind.backend.controller.FacultyController;
+import com.no_student_left_behind.backend.entity.FacultyProfile;
+import com.no_student_left_behind.backend.entity.StudentProfile;
+import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
+import com.no_student_left_behind.backend.repository.FacultySubjectAssignmentRepository;
+import com.no_student_left_behind.backend.repository.MentorshipNoteRepository;
+import com.no_student_left_behind.backend.repository.StudentProfileRepository;
+import com.no_student_left_behind.backend.repository.UserRepository;
+import com.no_student_left_behind.backend.service.AdminService;
+import com.no_student_left_behind.backend.service.AiService;
+import com.no_student_left_behind.backend.service.AuditLogService;
+import com.no_student_left_behind.backend.service.DataInitializerService;
+import com.no_student_left_behind.backend.service.DemoDataSeederService;
+import com.no_student_left_behind.backend.service.DepartmentScopeService;
+import com.no_student_left_behind.backend.service.DepartmentService;
+import com.no_student_left_behind.backend.service.FacultyAssignmentService;
+import com.no_student_left_behind.backend.service.FacultyInsightsService;
+import com.no_student_left_behind.backend.service.FacultyService;
+import com.no_student_left_behind.backend.service.TeachingAllocationService;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+import java.util.List;
+import java.util.Optional;
+
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.user;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/**
+ * Web-layer access rules: URL matchers in SecurityConfig, @PreAuthorize on controllers, and the
+ * real StudentSecurityService for BOLA checks. All services/repositories are mocks, so this test
+ * never connects to a database or an AI provider.
+ */
+@WebMvcTest(controllers = {AiController.class, AdminController.class, DepartmentController.class, FacultyController.class})
+@Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, StudentSecurityService.class})
+class SecurityRulesWebTest {
+
+    @Autowired private MockMvc mvc;
+
+    // security infrastructure
+    @MockBean private CustomUserDetailsService customUserDetailsService;
+    @MockBean private JwtTokenProvider jwtTokenProvider;
+
+    // controller + StudentSecurityService collaborators
+    @MockBean private AiService aiService;
+    @MockBean private TeachingAllocationService teachingAllocationService;
+    @MockBean private AdminService adminService;
+    @MockBean private DepartmentService departmentService;
+    @MockBean private AuditLogService auditLogService;
+    @MockBean private DataInitializerService dataInitializerService;
+    @MockBean private DemoDataSeederService demoDataSeederService;
+    @MockBean private DepartmentScopeService departmentScopeService;
+    @MockBean private FacultyService facultyService;
+    @MockBean private FacultyInsightsService facultyInsightsService;
+    @MockBean private FacultyAssignmentService facultyAssignmentService;
+    @MockBean private FacultyProfileRepository facultyProfileRepository;
+    @MockBean private FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
+    @MockBean private MentorshipNoteRepository mentorshipNoteRepository;
+    @MockBean private StudentProfileRepository studentProfileRepository;
+    @MockBean private UserRepository userRepository;
+
+    private final StudentProfile alice = StudentProfile.builder().id(1L).branch("Computer Engineering").build();
+    private final StudentProfile bob = StudentProfile.builder().id(2L).branch("Mechanical Engineering").build();
+
+    @BeforeEach
+    void data() {
+        when(studentProfileRepository.findById(1L)).thenReturn(Optional.of(alice));
+        when(studentProfileRepository.findById(2L)).thenReturn(Optional.of(bob));
+        when(studentProfileRepository.findByUserUsername("alice")).thenReturn(Optional.of(alice));
+        FacultyProfile cs = new FacultyProfile();
+        cs.setDepartment("Computer Engineering");
+        when(facultyProfileRepository.findByUserUsername("prof")).thenReturn(Optional.of(cs));
+        when(mentorshipNoteRepository.findByStudentProfileIdOrderByCreatedAtDesc(anyLong())).thenReturn(List.of());
+    }
+
+    private void expect(MockHttpServletRequestBuilder req, String role, int status) throws Exception {
+        String name = switch (role) {
+            case "STUDENT" -> "alice";
+            case "FACULTY" -> "prof";
+            case "DEPT_ADMIN" -> "cs-hod";
+            default -> "root";
+        };
+        mvc.perform(req.with(user(name).roles(role))).andExpect(status().is(status));
+    }
+
+    // ------------------------------------------------------------ authentication
+
+    @Test
+    void anonymousCallersGet401() throws Exception {
+        mvc.perform(get("/api/v1/faculty/insights")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/ai/study-guide")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/users")).andExpect(status().isUnauthorized());
+    }
+
+    // ------------------------------------------------------------ role boundaries
+
+    @Test
+    void studentsCannotReachFacultyOrAdminApis() throws Exception {
+        expect(get("/api/v1/faculty/insights"), "STUDENT", 403);
+        expect(get("/api/v1/faculty/cohort"), "STUDENT", 403);
+        expect(get("/api/v1/admin/users"), "STUDENT", 403);
+        expect(delete("/api/v1/departments/1"), "STUDENT", 403);
+    }
+
+    @Test
+    void facultyCannotReachAdminApis() throws Exception {
+        expect(get("/api/v1/faculty/insights"), "FACULTY", 200);
+        expect(get("/api/v1/admin/users"), "FACULTY", 403);
+        expect(post("/api/v1/admin/reset-and-seed"), "FACULTY", 403);
+    }
+
+    @Test
+    void deptAdminCannotUseSuperAdminOnlyEndpoints() throws Exception {
+        expect(get("/api/v1/admin/users"), "DEPT_ADMIN", 200);
+        expect(post("/api/v1/admin/reset-and-seed"), "DEPT_ADMIN", 403);
+        expect(get("/api/v1/admin/demo-seeder/preview"), "DEPT_ADMIN", 403);
+        expect(get("/api/v1/admin/department-admins"), "DEPT_ADMIN", 403);
+        expect(delete("/api/v1/departments/1"), "DEPT_ADMIN", 403);
+        verify(dataInitializerService, never()).resetAndSeedAllData();
+        verify(departmentService, never()).archiveDepartment(anyLong());
+    }
+
+    @Test
+    void superAdminCanUseSuperAdminEndpoints() throws Exception {
+        expect(delete("/api/v1/departments/1"), "ADMIN", 200);
+        verify(departmentService).archiveDepartment(1L);
+    }
+
+    // ------------------------------------------------------------ AI endpoints
+
+    @Test
+    void freeTextAiEndpointsAreStaffOnly() throws Exception {
+        expect(get("/api/v1/ai/quiz"), "STUDENT", 403);
+        expect(get("/api/v1/ai/diagnose"), "STUDENT", 403);
+        expect(get("/api/v1/ai/quiz"), "FACULTY", 200);
+        expect(get("/api/v1/ai/study-guide"), "STUDENT", 200);
+        verify(aiService, times(1)).generateQuizQuestions(any(), any(), anyInt());
+    }
+
+    // ------------------------------------------------------------ BOLA
+
+    @Test
+    void studentCannotFetchAnotherStudentsCareerGuidance() throws Exception {
+        expect(get("/api/v1/ai/career-guidance").param("studentProfileId", "2"), "STUDENT", 403);
+        verify(aiService, never()).generateCareerRecommendation(any(), anyBoolean());
+    }
+
+    @Test
+    void facultyCannotReadNotesOfStudentOutsideTheirDepartment() throws Exception {
+        expect(get("/api/v1/faculty/students/1/notes"), "FACULTY", 200);
+        expect(get("/api/v1/faculty/students/2/notes"), "FACULTY", 403);
+        verify(mentorshipNoteRepository, never()).findByStudentProfileIdOrderByCreatedAtDesc(2L);
+    }
+
+    @Test
+    void deptAdminCannotReadNotesOfStudentOutsideTheirDepartment() throws Exception {
+        when(departmentScopeService.isUserAuthorizedForDepartmentName("cs-hod", "Computer Engineering")).thenReturn(true);
+        expect(get("/api/v1/faculty/students/1/notes"), "DEPT_ADMIN", 200);
+        expect(get("/api/v1/faculty/students/2/notes"), "DEPT_ADMIN", 403);
+    }
+}

@@ -2,6 +2,8 @@ package com.no_student_left_behind.backend.repository;
 
 import com.no_student_left_behind.backend.entity.FacultySubjectAssignment;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -14,4 +16,10 @@ public interface FacultySubjectAssignmentRepository extends JpaRepository<Facult
     List<FacultySubjectAssignment> findBySubjectId(Long subjectId);
     Optional<FacultySubjectAssignment> findByFacultyProfileIdAndSubjectIdAndAcademicYearAndDivision(
             Long facultyProfileId, Long subjectId, String academicYear, String division);
+
+    /** True when the faculty user actively teaches a subject the student is enrolled in. */
+    @Query("SELECT COUNT(e) > 0 FROM SubjectEnrollment e WHERE e.studentProfile.id = :studentProfileId AND e.subject.id IN "
+            + "(SELECT a.subject.id FROM FacultySubjectAssignment a "
+            + "WHERE a.facultyProfile.user.username = :username AND a.isActive = true)")
+    boolean teachesStudent(@Param("username") String username, @Param("studentProfileId") Long studentProfileId);
 }

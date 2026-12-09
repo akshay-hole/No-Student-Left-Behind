@@ -30,6 +30,7 @@ public class FacultyController {
     private final com.no_student_left_behind.backend.repository.MentorshipNoteRepository mentorshipNoteRepository;
     private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
     private final com.no_student_left_behind.backend.repository.UserRepository userRepository;
+    private final com.no_student_left_behind.backend.security.StudentSecurityService studentSecurityService;
 
     private static final int MAX_NOTE_LENGTH = 2000;
 
@@ -79,7 +80,7 @@ public class FacultyController {
 
     /**
      * ADMIN: any student. DEPT_ADMIN: students in their authorised departments.
-     * FACULTY: students in their own cohort only.
+     * FACULTY: students in their own department or in subjects they teach (see StudentSecurityService).
      */
     private com.no_student_left_behind.backend.entity.StudentProfile requireStudentInScope(Long studentProfileId, UserDetails userDetails) {
         if (userDetails == null) {
@@ -87,21 +88,7 @@ public class FacultyController {
         }
         com.no_student_left_behind.backend.entity.StudentProfile student = studentProfileRepository.findById(studentProfileId)
                 .orElseThrow(() -> new IllegalArgumentException("Student profile not found with ID: " + studentProfileId));
-        java.util.Set<String> roles = userDetails.getAuthorities().stream()
-                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
-                .collect(java.util.stream.Collectors.toSet());
-        if (roles.contains("ROLE_ADMIN")) {
-            return student;
-        }
-        if (roles.contains("ROLE_DEPT_ADMIN")) {
-            departmentScopeService.validateAccess(userDetails.getUsername(), student.getBranch());
-            return student;
-        }
-        boolean inCohort = facultyService.getCohortStudents(userDetails.getUsername()).stream()
-                .anyMatch(s -> studentProfileId.equals(s.getId()));
-        if (!inCohort) {
-            throw new org.springframework.security.access.AccessDeniedException("This student is not in your cohort.");
-        }
+        studentSecurityService.requireStaffScope(userDetails, student);
         return student;
     }
 
