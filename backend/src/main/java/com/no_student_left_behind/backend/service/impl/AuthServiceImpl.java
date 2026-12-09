@@ -160,7 +160,12 @@ public class AuthServiceImpl implements AuthService {
 
     @Override
     @Transactional
-    public AuthResponse registerAdmin(com.no_student_left_behind.backend.dto.RegisterAdminRequest request) {
+    public AuthResponse registerAdmin(com.no_student_left_behind.backend.dto.RegisterAdminRequest request, boolean callerIsAdmin) {
+        if (!callerIsAdmin && userRepository.countByRolesName(RoleName.ROLE_ADMIN) > 0) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "An administrator already exists. New administrators must be created by an existing administrator.");
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new IllegalArgumentException("Username is already taken!");
         }

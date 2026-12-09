@@ -23,6 +23,8 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     long countByIsActiveFalse();
 
+    long countByRolesName(com.no_student_left_behind.backend.entity.RoleName roleName);
+
     @Query("SELECT COUNT(u) FROM User u WHERE u.id IN :ids AND u.isActive = false")
     long countByIdInAndIsActiveFalse(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 }

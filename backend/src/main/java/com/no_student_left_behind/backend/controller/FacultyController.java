@@ -19,7 +19,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/faculty")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class FacultyController {
 
     private final FacultyService facultyService;

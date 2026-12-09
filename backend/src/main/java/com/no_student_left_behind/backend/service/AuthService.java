@@ -8,5 +8,9 @@ import com.no_student_left_behind.backend.dto.RegisterRequest;
 public interface AuthService {
     AuthResponse authenticateUser(AuthRequest loginRequest);
     AuthResponse registerStudent(RegisterRequest registerRequest);
-    AuthResponse registerAdmin(RegisterAdminRequest registerAdminRequest);
+    /**
+     * Registers an administrator. Open only for first-time bootstrap (no admin exists yet);
+     * afterwards the caller must already hold ROLE_ADMIN.
+     */
+    AuthResponse registerAdmin(RegisterAdminRequest registerAdminRequest, boolean callerIsAdmin);
 }

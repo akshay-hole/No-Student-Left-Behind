@@ -5,10 +5,15 @@ spring:
   application:
     name: no-student-left-behind-backend
 
+  # Secrets come from environment variables, or from backend/.env (gitignored) for local dev.
+  # See backend/.env.example.
+  config:
+    import: optional:file:.env[.properties]
+
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://52.95.251.153:5432,52.14.39.200:5432,77.112.100.143:5432/neondb?sslmode=require&prepareThreshold=0&options=endpoint%3Dep-billowing-base-b4n3lkxe-pooler}
-    username: ${SPRING_DATASOURCE_USERNAME:neondb_owner}
-    password: ${SPRING_DATASOURCE_PASSWORD:npg_RJO1A6kYXfFo}
+    url: ${SPRING_DATASOURCE_URL}
+    username: ${SPRING_DATASOURCE_USERNAME}
+    password: ${SPRING_DATASOURCE_PASSWORD}
     driver-class-name: org.postgresql.Driver
     hikari:
       connection-timeout: 30000 # 30s connection timeout for Neon serverless resume
@@ -32,12 +37,12 @@ spring:
 # Security & JWT Configuration
 app:
   jwt:
-    secret: ${JWT_SECRET:404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+    secret: ${JWT_SECRET}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000} # 24 hours
   ai:
     provider: ${AI_PROVIDER:gemini} # 'gemini' or 'groq'
     gemini:
-      api-key: ${GEMINI_API_KEY:AQ.Ab8RN6KS6ds5gzJs1bRAP1PcfMWOHnbLE4qb-W2guPm5xiil-w}
+      api-key: ${GEMINI_API_KEY:}
       model: ${GEMINI_MODEL:gemini-flash-lite-latest}
       base-url: https://generativelanguage.googleapis.com/v1beta/models/
     groq:
