@@ -79,4 +79,14 @@ public class SubjectController {
         subjectService.archiveSubject(id);
         return ResponseEntity.noContent().build();
     }
+
+    @PostMapping("/{id}/restore")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<SubjectResponseDto> restoreSubject(@PathVariable Long id, java.security.Principal principal) {
+        if (principal != null) {
+            SubjectResponseDto existing = subjectService.getSubjectById(id);
+            departmentScopeService.validateAccess(principal.getName(), existing.getDepartment());
+        }
+        return ResponseEntity.ok(subjectService.restoreSubject(id));
+    }
 }

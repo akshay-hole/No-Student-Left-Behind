@@ -9,7 +9,8 @@ import {
    AlertCircle, 
    X, 
    Save,
-   Award
+   Award,
+   RotateCcw
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 
@@ -193,6 +194,18 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
       fetchSubjects();
     } catch (err) {
       console.warn('Error archiving subject:', err);
+    }
+  };
+
+  const handleRestoreSubject = async (id: number, code: string) => {
+    if (!window.confirm(`Restore archived course ${code}? It will become active and visible again.`)) return;
+    try {
+      await apiClient.post(`/subjects/${id}/restore`);
+      showToast(`Restored course ${code}`);
+      fetchSubjects();
+    } catch (err) {
+      console.warn('Error restoring subject:', err);
+      window.alert(getApiErrorMessage(err, `Failed to restore course ${code}.`));
     }
   };
 
@@ -422,6 +435,17 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
                             title="Archive Course"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        {isSubjectArchived(sub) && (
+                          <button
+                            type="button"
+                            onClick={() => handleRestoreSubject(sub.id, sub.code)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-semibold text-academic-green-dark hover:bg-academic-green-light transition-colors cursor-pointer"
+                            title="Restore Course"
+                          >
+                            <RotateCcw className="w-3.5 h-3.5" />
+                            <span>Restore</span>
                           </button>
                         )}
                       </div>

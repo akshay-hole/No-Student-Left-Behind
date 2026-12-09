@@ -231,6 +231,29 @@ public class SubjectServiceImpl implements SubjectService {
     }
 
     @Override
+    @Transactional
+    public SubjectResponseDto restoreSubject(Long id) {
+        Subject subject = subjectRepository.findById(id)
+                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + id));
+        boolean archived = Boolean.FALSE.equals(subject.getIsActive()) || "ARCHIVED".equalsIgnoreCase(subject.getStatus());
+        if (!archived) {
+            throw new IllegalStateException("Course " + subject.getCode() + " is not archived.");
+        }
+        subject.setIsActive(true);
+        subject.setStatus("PUBLISHED");
+        Subject restored = subjectRepository.save(subject);
+        auditLogService.record(
+                "SUBJECT_RESTORED",
+                "Course: " + subject.getCode() + " — " + subject.getName(),
+                subject.getDepartment(),
+                "Restored archived course " + subject.getCode() + " in " + subject.getDepartment() + ".",
+                "Info",
+                null
+        );
+        return mapToDto(restored);
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public List<SyllabusTopicDto> getSubjectTopics(Long subjectId) {
         return syllabusTopicRepository.findBySubjectId(subjectId).stream()
