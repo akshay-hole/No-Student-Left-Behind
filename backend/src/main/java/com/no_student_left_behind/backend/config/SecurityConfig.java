@@ -118,6 +118,7 @@ public class SecurityConfig {
 
                 // Student self-service & academic endpoints
                 .requestMatchers("/api/v1/students/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/attendance/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
                 .requestMatchers("/api/v1/tasks/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
                 .requestMatchers("/api/v1/dashboard/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")
                 .requestMatchers("/api/v1/assessments/**").hasAnyRole("STUDENT", "FACULTY", "ADMIN", "DEPT_ADMIN")

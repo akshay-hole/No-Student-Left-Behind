@@ -21,11 +21,14 @@ import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
 import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
 import { StudentExamAssessmentsView } from '../components/student/StudentExamAssessmentsView';
 import { useAuth } from '../context/AuthContext';
+import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
+import { StudentAttendanceView } from '../components/student/StudentAttendanceView';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
   'dashboard': '/student/dashboard',
   'exam-assessments': '/student/exam-assessments',
+  'attendance': '/student/attendance',
   'diagnostics': '/student/diagnostics',
   'tasks': '/student/tasks',
   'progress': '/student/progress',
@@ -39,6 +42,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'faculty-assignments': '/faculty/assignments',
   'faculty-interventions': '/faculty/interventions',
   'faculty-grades': '/faculty/grades',
+  'faculty-attendance': '/faculty/attendance',
   // Admin & Department Admin views
   'admin-overview': '/admin/overview',
   'admin-students': '/admin/students',
@@ -219,6 +223,8 @@ const AuthenticatedLayout: React.FC = () => {
           );
         case 'faculty-assignments':
           return <FacultyExamTrackerView />;
+        case 'faculty-attendance':
+          return <FacultyAttendanceView />;
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
         case 'faculty-interventions':
@@ -255,6 +261,8 @@ const AuthenticatedLayout: React.FC = () => {
         return <DashboardPage searchQuery={searchQuery} />;
       case 'exam-assessments':
         return <StudentExamAssessmentsView />;
+      case 'attendance':
+        return <StudentAttendanceView />;
       case 'diagnostics':
         return <DiagnosticsView />;
       case 'tasks':

@@ -17,7 +17,8 @@ import {
   Settings,
   AlertTriangle,
   Building2,
-  Calculator
+  Calculator,
+  CalendarCheck
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -31,12 +32,14 @@ export type NavTab =
   | 'career-guidance' 
   | 'academic-history'
   | 'exam-assessments'
+  | 'attendance'
   // Faculty & Admin tabs
   | 'faculty-overview'
   | 'faculty-students'
   | 'faculty-interventions'
   | 'faculty-grades'
   | 'faculty-assignments'
+  | 'faculty-attendance'
   | 'admin-overview'
   | 'admin-students'
   | 'admin-faculty'
@@ -74,6 +77,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const studentNavItems = [
     { id: 'dashboard' as NavTab, label: 'Dashboard Overview', icon: BookOpen },
     { id: 'exam-assessments' as NavTab, label: 'Exam Results & Remedial', icon: FileSpreadsheet },
+    { id: 'attendance' as NavTab, label: 'My Attendance', icon: CalendarCheck },
     { id: 'diagnostics' as NavTab, label: 'Diagnostic Tests', icon: Stethoscope },
     { id: 'tasks' as NavTab, label: 'Daily Micro-Tasks', icon: ClipboardCheck },
     { id: 'progress' as NavTab, label: 'Academic & Points', icon: TrendingUp },
@@ -86,6 +90,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const facultyNavItems = [
     { id: 'faculty-overview' as NavTab, label: 'Cohort Overview', icon: BookOpen },
     { id: 'faculty-students' as NavTab, label: 'Authorized Students', icon: Users },
+    { id: 'faculty-attendance' as NavTab, label: 'Take Attendance', icon: CalendarCheck },
     { id: 'faculty-assignments' as NavTab, label: 'Exam Results & Remedial Tracker', icon: ClipboardCheck },
     { id: 'diagnostics' as NavTab, label: 'Diagnostics & Clusters', icon: Stethoscope },
     { id: 'faculty-interventions' as NavTab, label: 'At-Risk Interventions', icon: AlertTriangle },

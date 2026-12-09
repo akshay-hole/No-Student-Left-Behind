@@ -29,6 +29,8 @@ public class StudentController {
     private final FacultyAssignmentService facultyAssignmentService;
     private final StudentSecurityService studentSecurityService;
     private final StudentAcademicService studentAcademicService;
+    private final com.no_student_left_behind.backend.service.DepartmentScopeService departmentScopeService;
+    private final com.no_student_left_behind.backend.repository.AttendanceRecordRepository attendanceRecordRepository;
     private final com.no_student_left_behind.backend.service.ProgressReportService progressReportService;
     private final com.no_student_left_behind.backend.repository.AdvisoryPointsLedgerRepository pointsLedgerRepository;
 
@@ -153,7 +155,13 @@ public class StudentController {
         return ResponseEntity.ok(studentAcademicService.getSemesterRecord(studentUsername, profile.getId(), semesterNumber));
     }
 
+    /**
+     * Manual subject attendance override for legacy data without lecture-level records.
+     * Administrators only: students must never be able to set their own attendance, and
+     * subjects with lecture-level attendance are always derived from those records.
+     */
     @PostMapping("/attendance")
+    @org.springframework.security.access.prepost.PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
     public ResponseEntity<Map<String, Object>> updateAttendance(
             @RequestBody Map<String, Object> request,
             @AuthenticationPrincipal UserDetails userDetails
@@ -167,8 +175,15 @@ public class StudentController {
             throw new IllegalArgumentException("Student profile required.");
         }
 
+        boolean isSuperAdmin = userDetails.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (!isSuperAdmin) {
+            departmentScopeService.validateAccess(userDetails.getUsername(), profile.getBranch());
+        }
         Long subjectId = Long.valueOf(request.get("subjectId").toString());
         Double attendancePercentage = Double.valueOf(request.get("attendancePercentage").toString());
+        if (attendanceRecordRepository.countByStudentProfileIdAndSessionSubjectId(profile.getId(), subjectId) > 0) {
+            throw new IllegalStateException("This subject has lecture-level attendance; correct the individual lectures instead.");
+        }
 
         studentAcademicService.updateSubjectAttendance(profile.getId(), subjectId, attendancePercentage);
 
