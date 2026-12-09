@@ -79,6 +79,8 @@ public class RecommendationServiceImpl implements RecommendationService {
 
         Map<String, Object> data = new HashMap<>();
         if (record != null) {
+            data.put("available", true);
+            data.put("aiModelUsed", record.getAiModelUsed());
             data.put("targetRole", record.getTargetRole());
             data.put("readinessScore", record.getReadinessScore());
             data.put("primaryStrengths", record.getPrimaryStrengths());
@@ -86,12 +88,14 @@ public class RecommendationServiceImpl implements RecommendationService {
             data.put("longitudinalSummary", record.getLongitudinalSummary());
             data.put("recommendedNextMilestone", record.getRecommendedNextMilestone());
         } else {
-            data.put("targetRole", "Systems Software Engineer & Cloud Architect");
-            data.put("readinessScore", 72.5);
-            data.put("primaryStrengths", "Data Structures & Algorithms, Operating Systems Concepts, Problem Solving");
-            data.put("criticalGaps", "Computer Networks Socket Programming, Advanced DBMS Indexing");
-            data.put("longitudinalSummary", "Consistent progress from FE Engineering Mechanics through SE Data Structures. Currently excelling in Third Year (TE) core systems engineering.");
-            data.put("recommendedNextMilestone", "Complete NPTEL Advanced Operating Systems certification and complete Virtual Memory micro-tasks.");
+            // No guidance generated yet - never fabricate a profile.
+            data.put("available", false);
+            data.put("targetRole", null);
+            data.put("readinessScore", null);
+            data.put("primaryStrengths", null);
+            data.put("criticalGaps", null);
+            data.put("longitudinalSummary", "No career guidance has been generated for this student yet.");
+            data.put("recommendedNextMilestone", null);
         }
 
         return data;

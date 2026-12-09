@@ -11,4 +11,7 @@ import java.util.Optional;
 public interface CareerGuidanceRecordRepository extends JpaRepository<CareerGuidanceRecord, Long> {
     List<CareerGuidanceRecord> findByStudentProfileIdOrderByUpdatedAtDesc(Long studentProfileId);
     Optional<CareerGuidanceRecord> findFirstByStudentProfileIdOrderByUpdatedAtDesc(Long studentProfileId);
+
+    Optional<CareerGuidanceRecord> findFirstByStudentProfileIdAndTranscriptFingerprintAndRecommendationJsonIsNotNullOrderByUpdatedAtDesc(
+            Long studentProfileId, String transcriptFingerprint);
 }

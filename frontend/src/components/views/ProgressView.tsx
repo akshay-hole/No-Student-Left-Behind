@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { TrendingUp, Award, AlertTriangle, ChevronLeft, ChevronRight, CalendarCheck } from 'lucide-react';
+import { TrendingUp, Award, AlertTriangle, ChevronLeft, ChevronRight, CalendarCheck, Printer, Download } from 'lucide-react';
 import {
   AreaChart,
   Area,
@@ -14,6 +14,7 @@ import {
   Legend
 } from 'recharts';
 import apiClient from '../../services/apiClient';
+import { renderProgressReportHtml, downloadReportJson, type ProgressReport } from '../student/progressReport';
 
 interface SemesterRecord {
   semesterNumber: number;
@@ -92,6 +93,46 @@ export const ProgressView: React.FC = () => {
     return () => { cancelled = true; };
   }, []);
 
+  const [reportBusy, setReportBusy] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+
+  const fetchReport = async (): Promise<{ report: ProgressReport; raw: string }> => {
+    const res = await apiClient.get('/students/progress-report', { responseType: 'text', transformResponse: (d) => d });
+    const raw = res.data as string;
+    return { report: JSON.parse(raw) as ProgressReport, raw };
+  };
+
+  const printReport = async () => {
+    // Open synchronously so popup blockers allow it, then fill once data arrives.
+    const win = window.open('', '_blank');
+    if (!win) { setReportError('Allow pop-ups for this site to print the report.'); return; }
+    win.document.write('<p style="font-family:sans-serif">Preparing report…</p>');
+    setReportBusy(true); setReportError(null);
+    try {
+      const { report } = await fetchReport();
+      win.document.open();
+      win.document.write(renderProgressReportHtml(report));
+      win.document.close();
+      win.focus();
+      setTimeout(() => win.print(), 300);
+    } catch (err) {
+      console.warn('Failed to build progress report:', err);
+      win.close();
+      setReportError('Could not generate the progress report.');
+    } finally { setReportBusy(false); }
+  };
+
+  const downloadReport = async () => {
+    setReportBusy(true); setReportError(null);
+    try {
+      const { report, raw } = await fetchReport();
+      downloadReportJson(report, raw);
+    } catch (err) {
+      console.warn('Failed to download progress report:', err);
+      setReportError('Could not generate the progress report.');
+    } finally { setReportBusy(false); }
+  };
+
   const loadLedger = useCallback(async (page: number) => {
     setLedgerError(null);
     try {
@@ -138,7 +179,18 @@ export const ProgressView: React.FC = () => {
               Your recorded results across every semester from FE onward, plus a complete audit trail of advisory points.
             </p>
           </div>
+          <div className="ml-auto flex gap-2">
+            <button onClick={printReport} disabled={reportBusy}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-jit-red text-white flex items-center gap-1.5 disabled:opacity-50">
+              <Printer className="w-3.5 h-3.5" /> Print report
+            </button>
+            <button onClick={downloadReport} disabled={reportBusy}
+              className="px-3 py-1.5 rounded-lg text-xs font-bold border border-[#E2E2DE] text-[#1E1F20] flex items-center gap-1.5 disabled:opacity-50">
+              <Download className="w-3.5 h-3.5" /> JSON
+            </button>
+          </div>
         </div>
+        {reportError && <p className="mt-2 text-xs text-jit-red">{reportError}</p>}
       </div>
 
       {historyError && (

@@ -90,7 +90,7 @@ export interface LearningOpportunity {
 
 export interface CareerPathRecommendation {
   roleTitle: string;
-  matchPercentage: number;
+  matchPercentage: number | null;
   rationale: string;
   verifiedStrengths: string[];
   skillGaps: string[];

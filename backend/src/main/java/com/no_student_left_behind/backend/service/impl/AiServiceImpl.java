@@ -32,13 +32,23 @@ public class AiServiceImpl implements AiService {
             .connectTimeout(Duration.ofSeconds(20))
             .build();
 
-    private final Map<Long, AiCareerRecommendationDto> careerCache = new java.util.concurrent.ConcurrentHashMap<>();
+    private final com.no_student_left_behind.backend.repository.CareerGuidanceRecordRepository careerRecordRepository;
+    private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
+
+    /** Label used when the LLM is unavailable and guidance is derived by deterministic rules. */
+    static final String FALLBACK_MODEL_NAME = "Rule-based fallback (AI unavailable)";
+    /** Fallback results are cached briefly only, so the AI is retried soon after an outage. */
+    private static final Duration FALLBACK_CACHE_TTL = Duration.ofMinutes(10);
+
+    private record CachedFallback(AiCareerRecommendationDto dto, String fingerprint, java.time.Instant expiresAt) {}
+
+    private final Map<Long, CachedFallback> fallbackCareerCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, java.util.concurrent.CompletableFuture<AiCareerRecommendationDto>> inFlightCareerFutures = new java.util.concurrent.ConcurrentHashMap<>();
 
     @Value("${app.ai.provider:gemini}")
     private String provider;
 
-    @Value("${app.ai.gemini.api-key:AQ.Ab8RN6KS6ds5gzJs1bRAP1PcfMWOHnbLE4qb-W2guPm5xiil-w}")
+    @Value("${app.ai.gemini.api-key:}")
     private String geminiApiKey;
 
     @Value("${app.ai.gemini.model:gemini-flash-lite-latest}")
@@ -194,10 +204,18 @@ public class AiServiceImpl implements AiService {
         }
 
         Long studentId = transcript.getStudentProfileId();
+        String fingerprint = transcriptFingerprint(transcript);
         if (!forceRefresh && studentId != null) {
-            if (careerCache.containsKey(studentId)) {
-                log.info("Returning cached AI Career Guidance for student ID {}", studentId);
-                return careerCache.get(studentId);
+            // 1. Persistent cache: AI guidance generated from exactly these academic inputs.
+            Optional<AiCareerRecommendationDto> stored = loadStoredGuidance(studentId, fingerprint);
+            if (stored.isPresent()) {
+                log.info("Returning stored AI Career Guidance for student ID {}", studentId);
+                return stored.get();
+            }
+            // 2. Short-lived cache of a rule-based fallback (avoids hammering a failing AI provider).
+            CachedFallback fb = fallbackCareerCache.get(studentId);
+            if (fb != null && fb.fingerprint().equals(fingerprint) && fb.expiresAt().isAfter(java.time.Instant.now())) {
+                return fb.dto();
             }
             java.util.concurrent.CompletableFuture<AiCareerRecommendationDto> inFlight = inFlightCareerFutures.get(studentId);
             if (inFlight != null && !inFlight.isDone()) {
@@ -217,17 +235,13 @@ public class AiServiceImpl implements AiService {
 
         try {
             AiCareerRecommendationDto result = computeCareerRecommendation(transcript);
-            if (studentId != null) {
-                careerCache.put(studentId, result);
-            }
+            cacheGuidance(studentId, fingerprint, result);
             future.complete(result);
             return result;
         } catch (Exception e) {
             future.completeExceptionally(e);
             AiCareerRecommendationDto fallback = fallbackCareerRecommendation(transcript);
-            if (studentId != null) {
-                careerCache.put(studentId, fallback);
-            }
+            cacheGuidance(studentId, fingerprint, fallback);
             return fallback;
         } finally {
             if (studentId != null) {
@@ -272,7 +286,7 @@ public class AiServiceImpl implements AiService {
         }
 
         if (actualSubjectStrengths.isEmpty()) {
-            actualSubjectStrengths.add("Core Computer Science & Applied Engineering Foundations");
+            actualSubjectStrengths.add("No subject has reached the 75% strength level yet");
         }
 
         if (actualSubjectGaps.isEmpty()) {
@@ -287,7 +301,6 @@ public class AiServiceImpl implements AiService {
             You are a senior university academic advisor and career recommendation AI engine.
             Analyze this engineering student's genuine multi-semester academic performance, subject marks, and course grades:
             
-            Student Name: {STUDENT_NAME}
             Branch: {BRANCH}
             Current Semester: {SEMESTER} (Year: {YEAR_CODE})
             Current CGPA: {CGPA}
@@ -323,7 +336,6 @@ public class AiServiceImpl implements AiService {
               ]
             }
             """
-            .replace("{STUDENT_NAME}", transcript.getStudentName() != null ? transcript.getStudentName() : "Student")
             .replace("{BRANCH}", transcript.getBranch() != null ? transcript.getBranch() : "Engineering")
             .replace("{SEMESTER}", transcript.getCurrentSemester() != null ? transcript.getCurrentSemester().toString() : "N/A")
             .replace("{YEAR_CODE}", transcript.getCurrentYearCode() != null ? transcript.getCurrentYearCode() : "N/A")
@@ -417,8 +429,7 @@ public class AiServiceImpl implements AiService {
     }
 
     private AiCareerRecommendationDto fallbackCareerRecommendation(StudentTranscriptDto transcript) {
-        String studentName = transcript != null && transcript.getStudentName() != null ? transcript.getStudentName() : "Student";
-        Double cgpa = transcript != null && transcript.getCurrentCgpa() != null ? transcript.getCurrentCgpa() : 8.0;
+        Double cgpa = transcript != null ? transcript.getCurrentCgpa() : null;
         
         List<String> strengths = new ArrayList<>();
         List<String> gaps = new ArrayList<>();
@@ -434,25 +445,111 @@ public class AiServiceImpl implements AiService {
             }
         }
 
+        boolean hasMarks = transcript != null && transcript.getCourses() != null && !transcript.getCourses().isEmpty();
         if (strengths.isEmpty()) {
-            strengths = List.of("Data Structures & Algorithms (CS201) - 82.0% (A+ Grade)", "Database Management Systems (CS301) - 85.0% (O Grade)");
+            strengths = List.of(hasMarks
+                    ? "No subject has reached the 75% strength level yet"
+                    : "No recorded subject marks yet");
         }
         if (gaps.isEmpty()) {
-            gaps = List.of("No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)");
+            gaps = List.of(hasMarks
+                    ? "No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)"
+                    : "Not enough recorded marks to identify skill gaps");
         }
 
+        String branch = transcript != null && transcript.getBranch() != null ? transcript.getBranch() : "Engineering";
+        String rationale = hasMarks
+                ? "AI guidance is temporarily unavailable, so this summary is derived directly from recorded subject marks"
+                  + (cgpa != null ? String.format(" (CGPA %.2f)", cgpa) : "")
+                  + ". Strengths are subjects at or above 75%; gaps are subjects below 70%. Refresh later for a personalised AI recommendation."
+                : "There are not enough recorded marks yet to recommend a career path. Guidance will appear once faculty record assessment results.";
+
         return AiCareerRecommendationDto.builder()
-                .roleTitle("AI Systems & Cloud Backend Engineer")
-                .matchPercentage(Math.min(95, (int) Math.round(cgpa * 10 + 8)))
-                .rationale("Formulated from " + studentName + "'s academic transcript (CGPA " + String.format("%.2f", cgpa) + "). Subject strengths include high aptitude in core software systems, with targeted subject reinforcement needed for courses below 70%.")
+                .roleTitle(hasMarks ? branch + " - general track (pending AI analysis)" : "Insufficient academic data")
+                .matchPercentage(null)
+                .rationale(rationale)
                 .verifiedStrengths(strengths)
                 .skillGaps(gaps)
-                .recommendedElectives(List.of(
-                        "High Performance Computing & GPU Architecture (BE Elective I)",
-                        "Cloud Native Architectures & Microservices (BE Elective II)"
-                ))
-                .aiModelUsed("Heuristic Fallback Engine")
+                .recommendedElectives(List.of())
+                .aiModelUsed(FALLBACK_MODEL_NAME)
                 .build();
+    }
+
+    /** Hash of the academic inputs (no personal identifiers) used to detect stale cached guidance. */
+    static String transcriptFingerprint(StudentTranscriptDto t) {
+        StringBuilder sb = new StringBuilder();
+        sb.append(t.getBranch()).append('|').append(t.getCurrentYearCode()).append('|')
+          .append(t.getCurrentSemester()).append('|').append(t.getCurrentCgpa()).append('|')
+          .append(t.getAcademicStanding()).append('|');
+        if (t.getCourses() != null) {
+            t.getCourses().stream()
+                    .map(c -> c.getSubjectCode() + ":" + c.getOverallPercentage() + ":" + c.getGrade())
+                    .sorted()
+                    .forEach(x -> sb.append(x).append(';'));
+        }
+        try {
+            byte[] hash = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(sb.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            return java.util.HexFormat.of().formatHex(hash);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 unavailable", e);
+        }
+    }
+
+    private Optional<AiCareerRecommendationDto> loadStoredGuidance(Long studentId, String fingerprint) {
+        try {
+            return careerRecordRepository
+                    .findFirstByStudentProfileIdAndTranscriptFingerprintAndRecommendationJsonIsNotNullOrderByUpdatedAtDesc(studentId, fingerprint)
+                    .map(r -> {
+                        try {
+                            return objectMapper.readValue(r.getRecommendationJson(), AiCareerRecommendationDto.class);
+                        } catch (Exception e) {
+                            log.warn("Stored career guidance {} is unreadable, regenerating: {}", r.getId(), e.getMessage());
+                            return null;
+                        }
+                    });
+        } catch (Exception e) {
+            log.warn("Could not read stored career guidance for student {}: {}", studentId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    /** AI results are persisted; rule-based fallbacks are only cached briefly in memory. */
+    private void cacheGuidance(Long studentId, String fingerprint, AiCareerRecommendationDto dto) {
+        if (studentId == null || dto == null) return;
+        if (FALLBACK_MODEL_NAME.equals(dto.getAiModelUsed())) {
+            fallbackCareerCache.put(studentId, new CachedFallback(dto, fingerprint, java.time.Instant.now().plus(FALLBACK_CACHE_TTL)));
+            return;
+        }
+        fallbackCareerCache.remove(studentId);
+        try {
+            studentProfileRepository.findById(studentId).ifPresent(profile -> {
+                try {
+                    careerRecordRepository.save(com.no_student_left_behind.backend.entity.CareerGuidanceRecord.builder()
+                            .studentProfile(profile)
+                            .targetRole(truncate(dto.getRoleTitle(), 150, "Career recommendation"))
+                            .readinessScore(dto.getMatchPercentage() != null ? dto.getMatchPercentage().doubleValue() : 0.0)
+                            .primaryStrengths(dto.getVerifiedStrengths() != null ? String.join("; ", dto.getVerifiedStrengths()) : null)
+                            .criticalGaps(dto.getSkillGaps() != null ? String.join("; ", dto.getSkillGaps()) : null)
+                            .longitudinalSummary(dto.getRationale())
+                            .recommendedNextMilestone(dto.getRecommendedElectives() != null && !dto.getRecommendedElectives().isEmpty()
+                                    ? dto.getRecommendedElectives().get(0) : null)
+                            .recommendationJson(objectMapper.writeValueAsString(dto))
+                            .transcriptFingerprint(fingerprint)
+                            .aiModelUsed(truncate(dto.getAiModelUsed(), 100, null))
+                            .build());
+                } catch (Exception e) {
+                    log.warn("Could not persist career guidance for student {}: {}", studentId, e.getMessage());
+                }
+            });
+        } catch (Exception e) {
+            log.warn("Could not persist career guidance for student {}: {}", studentId, e.getMessage());
+        }
+    }
+
+    private static String truncate(String value, int max, String fallback) {
+        if (value == null || value.isBlank()) return fallback;
+        return value.length() <= max ? value : value.substring(0, max);
     }
 
     private String callLlm(String prompt) throws Exception {

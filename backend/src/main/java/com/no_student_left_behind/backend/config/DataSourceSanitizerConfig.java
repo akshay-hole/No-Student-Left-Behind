@@ -11,10 +11,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class DataSourceSanitizerConfig implements BeanPostProcessor {
 
-    private static final String DEFAULT_URL =
-            "jdbc:postgresql://52.95.251.153:5432,52.14.39.200:5432,77.112.100.143:5432/neondb?sslmode=require&prepareThreshold=0&options=endpoint%3Dep-billowing-base-b4n3lkxe-pooler";
-    private static final String DEFAULT_USER = "neondb_owner";
-    private static final String DEFAULT_PASS = "npg_RJO1A6kYXfFo";
+    // No credential defaults: the datasource must come from SPRING_DATASOURCE_* env vars
+    // (or backend/.env locally). This class only strips stray quotes from injected values.
+    private static final String DEFAULT_URL = null;
+    private static final String DEFAULT_USER = null;
+    private static final String DEFAULT_PASS = null;
 
     @Override
     public Object postProcessBeforeInitialization(Object bean, String beanName) throws BeansException {
@@ -24,6 +25,9 @@ public class DataSourceSanitizerConfig implements BeanPostProcessor {
             String sanitizedUser = sanitize(props.getUsername(), DEFAULT_USER);
             String sanitizedPass = sanitize(originalPass, DEFAULT_PASS);
 
+            requireConfigured(sanitizedUrl, "SPRING_DATASOURCE_URL");
+            requireConfigured(sanitizedUser, "SPRING_DATASOURCE_USERNAME");
+            requireConfigured(sanitizedPass, "SPRING_DATASOURCE_PASSWORD");
             log.info("Sanitizing DataSourceProperties: rawPassLen={}, sanitizedPassLen={}, user='{}'",
                     originalPass != null ? originalPass.length() : 0,
                     sanitizedPass.length(),
@@ -44,10 +48,17 @@ public class DataSourceSanitizerConfig implements BeanPostProcessor {
             log.info("Sanitizing HikariDataSource: jdbcUrl='{}', username='{}', passLen={}",
                     hikari.getJdbcUrl(),
                     hikari.getUsername(),
-                    sanitizedPass.length());
+                    sanitizedPass != null ? sanitizedPass.length() : 0);
         }
 
         return bean;
+    }
+
+    private static void requireConfigured(String value, String envVar) {
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(envVar + " is not set. Configure it as an environment variable "
+                    + "or in backend/.env (see backend/.env.example).");
+        }
     }
 
     private String sanitize(String value, String defaultValue) {

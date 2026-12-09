@@ -74,7 +74,7 @@ export const CareerGuidanceView: React.FC = () => {
                 </h2>
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-purple-600" />
-                  {rec?.aiModelUsed || 'Google Gemini AI'}
+                  {rec?.aiModelUsed || 'AI model'}
                 </span>
               </div>
               <p className="text-xs text-[#737775]">
@@ -125,7 +125,9 @@ export const CareerGuidanceView: React.FC = () => {
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#E2E2DE]">
             <div>
               <span className="text-[10px] font-bold uppercase tracking-wider text-jit-red flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5" /> Primary Longitudinal Match ({rec.matchPercentage}% Compatibility)
+                <Sparkles className="w-3.5 h-3.5" /> {rec.matchPercentage != null
+                  ? `Primary Longitudinal Match (${rec.matchPercentage}% Compatibility)`
+                  : 'Marks-based summary (AI match score unavailable)'}
               </span>
               <h3 className="text-xl font-bold text-[#1E1F20] font-heading mt-0.5">
                 {rec.roleTitle}

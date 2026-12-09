@@ -29,6 +29,7 @@ public class StudentController {
     private final FacultyAssignmentService facultyAssignmentService;
     private final StudentSecurityService studentSecurityService;
     private final StudentAcademicService studentAcademicService;
+    private final com.no_student_left_behind.backend.service.ProgressReportService progressReportService;
     private final com.no_student_left_behind.backend.repository.AdvisoryPointsLedgerRepository pointsLedgerRepository;
 
     @GetMapping("/profile")
@@ -94,6 +95,21 @@ public class StudentController {
         res.put("totalElements", result.getTotalElements());
         res.put("totalPages", result.getTotalPages());
         return ResponseEntity.ok(res);
+    }
+
+    /**
+     * Consolidated progress report built only from recorded data, with a SHA-256 checksum
+     * over its canonical JSON body. Students get their own report; staff may pass studentProfileId.
+     */
+    @GetMapping("/progress-report")
+    public ResponseEntity<Map<String, Object>> getProgressReport(
+            @RequestParam(required = false) Long studentProfileId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, studentProfileId);
+        if (profile == null) {
+            throw new IllegalArgumentException("Student profile required.");
+        }
+        return ResponseEntity.ok(progressReportService.buildReport(profile));
     }
 
     @GetMapping("/transcript")
