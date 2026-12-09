@@ -26,6 +26,83 @@ public class FacultyController {
     private final FacultyAssignmentService facultyAssignmentService;
     private final FacultyProfileRepository facultyProfileRepository;
     private final DepartmentScopeService departmentScopeService;
+    private final com.no_student_left_behind.backend.repository.MentorshipNoteRepository mentorshipNoteRepository;
+    private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
+    private final com.no_student_left_behind.backend.repository.UserRepository userRepository;
+
+    private static final int MAX_NOTE_LENGTH = 2000;
+
+    /** Confidential mentorship notes on a student's longitudinal record (newest first). */
+    @GetMapping("/students/{studentProfileId}/notes")
+    public ResponseEntity<List<Map<String, Object>>> getMentorshipNotes(
+            @PathVariable Long studentProfileId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        com.no_student_left_behind.backend.entity.StudentProfile student = requireStudentInScope(studentProfileId, userDetails);
+        return ResponseEntity.ok(mentorshipNoteRepository.findByStudentProfileIdOrderByCreatedAtDesc(student.getId())
+                .stream().map(this::toNoteDto).toList());
+    }
+
+    @PostMapping("/students/{studentProfileId}/notes")
+    public ResponseEntity<Map<String, Object>> addMentorshipNote(
+            @PathVariable Long studentProfileId,
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        com.no_student_left_behind.backend.entity.StudentProfile student = requireStudentInScope(studentProfileId, userDetails);
+        String text = body != null && body.get("note") != null ? body.get("note").trim() : "";
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException("Note text is required.");
+        }
+        if (text.length() > MAX_NOTE_LENGTH) {
+            throw new IllegalArgumentException("Note must be at most " + MAX_NOTE_LENGTH + " characters.");
+        }
+        com.no_student_left_behind.backend.entity.User author = userRepository.findByUsername(userDetails.getUsername())
+                .orElseThrow(() -> new IllegalArgumentException("Author account not found."));
+        com.no_student_left_behind.backend.entity.MentorshipNote saved = mentorshipNoteRepository.save(
+                com.no_student_left_behind.backend.entity.MentorshipNote.builder()
+                        .studentProfile(student)
+                        .author(author)
+                        .noteText(text)
+                        .build());
+        return ResponseEntity.ok(toNoteDto(saved));
+    }
+
+    private Map<String, Object> toNoteDto(com.no_student_left_behind.backend.entity.MentorshipNote n) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("id", n.getId());
+        m.put("note", n.getNoteText());
+        m.put("authorName", n.getAuthor() != null
+                ? (n.getAuthor().getFirstName() + " " + n.getAuthor().getLastName()).trim() : "Faculty");
+        m.put("createdAt", n.getCreatedAt());
+        return m;
+    }
+
+    /**
+     * ADMIN: any student. DEPT_ADMIN: students in their authorised departments.
+     * FACULTY: students in their own cohort only.
+     */
+    private com.no_student_left_behind.backend.entity.StudentProfile requireStudentInScope(Long studentProfileId, UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        com.no_student_left_behind.backend.entity.StudentProfile student = studentProfileRepository.findById(studentProfileId)
+                .orElseThrow(() -> new IllegalArgumentException("Student profile not found with ID: " + studentProfileId));
+        java.util.Set<String> roles = userDetails.getAuthorities().stream()
+                .map(org.springframework.security.core.GrantedAuthority::getAuthority)
+                .collect(java.util.stream.Collectors.toSet());
+        if (roles.contains("ROLE_ADMIN")) {
+            return student;
+        }
+        if (roles.contains("ROLE_DEPT_ADMIN")) {
+            departmentScopeService.validateAccess(userDetails.getUsername(), student.getBranch());
+            return student;
+        }
+        boolean inCohort = facultyService.getCohortStudents(userDetails.getUsername()).stream()
+                .anyMatch(s -> studentProfileId.equals(s.getId()));
+        if (!inCohort) {
+            throw new org.springframework.security.access.AccessDeniedException("This student is not in your cohort.");
+        }
+        return student;
+    }
 
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> getAllFaculty(

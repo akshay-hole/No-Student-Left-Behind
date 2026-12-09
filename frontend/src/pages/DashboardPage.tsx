@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { type OptionBDashboardData, OPTION_B_DATA } from '../services/mockOptionBData';
+import { type OptionBDashboardData, createEmptyDashboardData } from '../services/mockOptionBData';
 import { WelcomeHeader } from '../components/dashboard/WelcomeHeader';
 import { MetricCards } from '../components/dashboard/MetricCards';
 import { AcademicSkillProfile } from '../components/dashboard/AcademicSkillProfile';
@@ -19,29 +19,7 @@ interface DashboardPageProps {
 
 export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => {
   const { user } = useAuth();
-  const [data, setData] = useState<OptionBDashboardData>(() => ({
-    ...OPTION_B_DATA,
-    student: {
-      name: user?.name || OPTION_B_DATA.student.name,
-      initials: user?.initials || OPTION_B_DATA.student.initials,
-      branch: user?.department || OPTION_B_DATA.student.branch,
-      year: user?.titleOrYear || OPTION_B_DATA.student.year,
-      dateStr: 'TODAY, ACTIVE SESSION',
-    },
-    metrics: user ? {
-      subjectsCount: 0,
-      topicsMastered: 0,
-      totalTopics: 0,
-      pendingTasksCount: 0,
-      overallProgressPercent: 0,
-    } : OPTION_B_DATA.metrics,
-    skillProfile: user ? [] : OPTION_B_DATA.skillProfile,
-    improvementAreas: user ? [] : OPTION_B_DATA.improvementAreas,
-    recentActivity: user ? [] : OPTION_B_DATA.recentActivity,
-    recommendations: user ? [] : OPTION_B_DATA.recommendations,
-    learningOpportunities: user ? [] : OPTION_B_DATA.learningOpportunities,
-    upcomingTasks: user ? [] : OPTION_B_DATA.upcomingTasks,
-  }));
+  const [data, setData] = useState<OptionBDashboardData>(() => createEmptyDashboardData(user));
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null);
   const [activeRemedialQuiz, setActiveRemedialQuiz] = useState<{

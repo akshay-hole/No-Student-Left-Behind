@@ -29,6 +29,7 @@ public class StudentController {
     private final FacultyAssignmentService facultyAssignmentService;
     private final StudentSecurityService studentSecurityService;
     private final StudentAcademicService studentAcademicService;
+    private final com.no_student_left_behind.backend.repository.AdvisoryPointsLedgerRepository pointsLedgerRepository;
 
     @GetMapping("/profile")
     public ResponseEntity<Map<String, Object>> getProfile(@AuthenticationPrincipal UserDetails userDetails) {
@@ -51,6 +52,47 @@ public class StudentController {
         res.put("graduationYearExpected", profile.getGraduationYearExpected());
         res.put("totalAdvisoryPoints", profile.getTotalAdvisoryPoints());
         res.put("currentCgpa", profile.getCurrentCgpa());
+        return ResponseEntity.ok(res);
+    }
+
+    /**
+     * Paginated advisory points ledger (newest first). Every credit and debit to a student's
+     * advisory points is listed, so the balance is fully auditable. Points never affect grades.
+     */
+    @GetMapping("/points-ledger")
+    public ResponseEntity<Map<String, Object>> getPointsLedger(
+            @RequestParam(required = false) Long studentProfileId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, studentProfileId);
+        if (profile == null) {
+            throw new IllegalArgumentException("Student profile required.");
+        }
+        int safeSize = Math.min(Math.max(size, 1), 100);
+        org.springframework.data.domain.Page<com.no_student_left_behind.backend.entity.AdvisoryPointsLedger> result =
+                pointsLedgerRepository.findByStudentProfileIdOrderByRecordedAtDescIdDesc(
+                        profile.getId(), org.springframework.data.domain.PageRequest.of(Math.max(page, 0), safeSize));
+
+        List<Map<String, Object>> entries = result.getContent().stream().map(e -> {
+            Map<String, Object> m = new java.util.LinkedHashMap<>();
+            m.put("id", e.getId());
+            m.put("pointsDelta", e.getPointsDelta());
+            m.put("runningBalance", e.getRunningBalance());
+            m.put("activityType", e.getActivityType());
+            m.put("referenceId", e.getReferenceId());
+            m.put("description", e.getDescription());
+            m.put("recordedAt", e.getRecordedAt());
+            return m;
+        }).toList();
+
+        Map<String, Object> res = new java.util.LinkedHashMap<>();
+        res.put("currentBalance", profile.getTotalAdvisoryPoints() != null ? profile.getTotalAdvisoryPoints() : 0);
+        res.put("entries", entries);
+        res.put("page", result.getNumber());
+        res.put("size", result.getSize());
+        res.put("totalElements", result.getTotalElements());
+        res.put("totalPages", result.getTotalPages());
         return ResponseEntity.ok(res);
     }
 

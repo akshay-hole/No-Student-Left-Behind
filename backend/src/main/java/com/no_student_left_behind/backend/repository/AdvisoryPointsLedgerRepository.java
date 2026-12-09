@@ -9,4 +9,7 @@ import java.util.List;
 @Repository
 public interface AdvisoryPointsLedgerRepository extends JpaRepository<AdvisoryPointsLedger, Long> {
     List<AdvisoryPointsLedger> findByStudentProfileIdOrderByRecordedAtDesc(Long studentProfileId);
+
+    org.springframework.data.domain.Page<AdvisoryPointsLedger> findByStudentProfileIdOrderByRecordedAtDescIdDesc(
+            Long studentProfileId, org.springframework.data.domain.Pageable pageable);
 }

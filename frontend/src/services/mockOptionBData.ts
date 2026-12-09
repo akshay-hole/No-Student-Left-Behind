@@ -55,6 +55,27 @@ export interface OptionBDashboardData {
   }[];
 }
 
+/** Empty dashboard state for a signed-in user; real values are filled in from the API. */
+export const createEmptyDashboardData = (student: {
+  name?: string; initials?: string; department?: string; titleOrYear?: string;
+} | null | undefined): OptionBDashboardData => ({
+  student: {
+    name: student?.name || '',
+    initials: student?.initials || '',
+    branch: student?.department || '',
+    year: student?.titleOrYear || '',
+    dateStr: new Date().toLocaleDateString('en-GB', { weekday: 'short', day: '2-digit', month: 'short', year: 'numeric' }).toUpperCase(),
+  },
+  metrics: { subjectsCount: 0, topicsMastered: 0, totalTopics: 0, pendingTasksCount: 0, overallProgressPercent: 0 },
+  skillProfile: [],
+  improvementAreas: [],
+  recentActivity: [],
+  recommendations: [],
+  upcomingTasks: [],
+  learningOpportunities: [],
+});
+
+/** Static design-preview data. Not used by any signed-in view. */
 export const OPTION_B_DATA: OptionBDashboardData = {
   student: {
     name: 'Ananya Sharma',

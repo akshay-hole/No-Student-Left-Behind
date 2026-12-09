@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/layout/Sidebar';
 import type { NavTab } from '../components/layout/Sidebar';
-import { OPTION_B_DATA } from '../services/mockOptionBData';
+import { createEmptyDashboardData } from '../services/mockOptionBData';
 import { DashboardPage } from '../pages/DashboardPage';
 import { FacultyDashboardPage } from '../pages/FacultyDashboardPage';
 import { AdminDashboardPage } from '../pages/AdminDashboardPage';
@@ -89,7 +89,7 @@ export const DashboardLayout: React.FC = () => {
 
 const AuthenticatedLayout: React.FC = () => {
   const { user } = useAuth();
-  const [data] = useState(OPTION_B_DATA);
+  const [data] = useState(() => createEmptyDashboardData(user));
   const mainRef = React.useRef<HTMLElement>(null);
 
   const getInitialTab = (): NavTab => {
