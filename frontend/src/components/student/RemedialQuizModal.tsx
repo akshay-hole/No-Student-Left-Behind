@@ -13,6 +13,7 @@ import {
   Code
 } from 'lucide-react';
 import apiClient from '../../services/apiClient';
+import { AI_ADVISORY_NOTE, isAiFallback } from '../../services/aiLabels';
 
 /** A question as issued by the server — answers are never sent before submission. */
 interface QuestionItem {
@@ -51,7 +52,7 @@ interface StudyGuide {
   estimatedMinutes: number;
   intuition: string;
   keyConcepts: string[];
-  codeOrVisualExample: string;
+  codeOrVisualExample: string | null;
   commonPitfalls: string[];
   summary: string;
   aiModelUsed: string;
@@ -90,6 +91,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
   const [studyGuide, setStudyGuide] = useState<StudyGuide | null>(null);
   const [isLoadingGuide, setIsLoadingGuide] = useState(false);
+  const [guideError, setGuideError] = useState<string | null>(null);
 
   const [submittedResult, setSubmittedResult] = useState<{
     scorePercent: number;
@@ -105,6 +107,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
       setSubmittedResult(null);
       setActiveTab('quiz');
       setStudyGuide(null);
+      setGuideError(null);
       setQuestions([]);
       setAttemptId(null);
       setLoadError(null);
@@ -141,6 +144,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
   const fetchStudyGuide = async () => {
     if (studyGuide || isLoadingGuide) return;
     setIsLoadingGuide(true);
+    setGuideError(null);
     try {
       const res = await apiClient.get<StudyGuide>(
         `/ai/study-guide?subjectName=${encodeURIComponent(subjectName)}&topicName=${encodeURIComponent(topicTitle)}`
@@ -149,25 +153,8 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
         setStudyGuide(res.data);
       }
     } catch (err) {
-      console.warn('Failed to fetch AI study guide, using client fallback:', err);
-      setStudyGuide({
-        topicName: topicTitle,
-        subjectName: subjectName,
-        estimatedMinutes: 5,
-        intuition: `Think of ${topicTitle} as an explicit operational pipeline where each step transforms input state predictably while maintaining mathematical and logical invariants.`,
-        keyConcepts: [
-          'State Invariant: Ensure state transitions never violate precondition boundaries.',
-          'Temporal Complexity: Analyze asymptotic behavior under peak load scenarios.',
-          'Defensive Boundaries: Always guard against null, empty, and out-of-range inputs.'
-        ],
-        codeOrVisualExample: `// Core Invariant Check Pattern\nif (!isValidPrecondition(input)) {\n    throw new InvalidStateException("Boundary violation in ${topicTitle}");\n}\nreturn executeOptimalPipeline(input);`,
-        commonPitfalls: [
-          'Confusing intermediate operational overhead with worst-case algorithmic bounds.',
-          'Neglecting base-case termination in recursive or asynchronous call sequences.'
-        ],
-        summary: `Master the base transition first: if the foundation holds, downstream operations compose naturally.`,
-        aiModelUsed: 'Gemini AI Assistant'
-      });
+      // Never invent a guide client-side: show the failure and let the student retry.
+      setGuideError(getErrorMessage(err, 'The study guide could not be loaded. Please try again.'));
     } finally {
       setIsLoadingGuide(false);
     }
@@ -364,10 +351,30 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 {isLoadingGuide ? (
                   <div className="py-12 text-center space-y-2">
                     <Sparkles className="w-8 h-8 text-jit-red animate-spin mx-auto" />
-                    <p className="text-xs text-[#737775]">Gemini AI is crafting your 5-minute personalized remediation guide...</p>
+                    <p className="text-xs text-[#737775]">Preparing your study guide...</p>
+                  </div>
+                ) : guideError ? (
+                  <div className="py-8 text-center space-y-3">
+                    <AlertTriangle className="w-8 h-8 text-amber-500 mx-auto" />
+                    <p className="text-xs text-[#454746]">{guideError}</p>
+                    <button
+                      type="button"
+                      onClick={fetchStudyGuide}
+                      className="px-3 py-1.5 text-xs font-semibold rounded-lg bg-jit-red hover:bg-jit-red-hover text-white cursor-pointer"
+                    >
+                      Retry
+                    </button>
                   </div>
                 ) : studyGuide ? (
                   <div className="space-y-4 animate-in fade-in">
+                    <div className={`px-3 py-2 rounded-lg border text-[11px] leading-snug ${isAiFallback(studyGuide.aiModelUsed)
+                      ? 'bg-amber-50 border-amber-200 text-amber-900'
+                      : 'bg-[#F7F7F4] border-[#E2E2DE] text-[#454746]'}`}>
+                      <strong>Source:</strong> {studyGuide.aiModelUsed || 'Unknown'}
+                      {isAiFallback(studyGuide.aiModelUsed)
+                        ? ' — generic revision checklist, not a topic-specific explanation.'
+                        : <> · {AI_ADVISORY_NOTE}</>}
+                    </div>
                     {/* Intuition Card */}
                     <div className="p-4 rounded-xl bg-purple-50/70 border border-purple-200 space-y-2">
                       <div className="flex items-center gap-2 text-purple-900 font-bold text-xs">

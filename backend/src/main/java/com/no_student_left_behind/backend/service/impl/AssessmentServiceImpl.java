@@ -253,7 +253,8 @@ public class AssessmentServiceImpl implements AssessmentService {
                     m.put("question", aq.getQuestion());
                     m.put("options", aq.getOptions());
                     m.put("difficulty", aq.getDifficulty() != null ? aq.getDifficulty() : "MEDIUM");
-                    m.put("aiGenerated", true);
+                    m.put("aiGenerated", com.no_student_left_behind.backend.dto.AiQuizQuestionDto.SOURCE_AI.equals(aq.getSource()));
+                    m.put("source", aq.getSource());
                     return m;
                 }).collect(java.util.stream.Collectors.toList());
             }

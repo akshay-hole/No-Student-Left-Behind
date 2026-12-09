@@ -11,6 +11,7 @@ import com.no_student_left_behind.backend.service.AiService;
 import com.no_student_left_behind.backend.service.TeachingAllocationService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -26,7 +27,9 @@ public class AiController {
     private final TeachingAllocationService teachingAllocationService;
     private final StudentSecurityService studentSecurityService;
 
+    /** Free-text prompt endpoint: staff only, to limit prompt abuse and AI quota burn. */
     @GetMapping("/diagnose")
+    @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
     public ResponseEntity<AiDiagnosticResponse> diagnoseRootCause(
             @RequestParam(required = false, defaultValue = "Computer Engineering") String subjectName,
             @RequestParam(required = false, defaultValue = "Core Algorithms") String topicName,
@@ -44,7 +47,9 @@ public class AiController {
         return ResponseEntity.ok(aiService.generateStudyGuide(subjectName, topicName));
     }
 
+    /** Returns answer keys, so students must not call it directly; students get quizzes via assessments. */
     @GetMapping("/quiz")
+    @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
     public ResponseEntity<List<AiQuizQuestionDto>> generateQuiz(
             @RequestParam(required = false, defaultValue = "Computer Engineering") String subjectName,
             @RequestParam(required = false, defaultValue = "Core Algorithms") String topicName,

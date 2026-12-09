@@ -1,9 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Compass, CheckCircle2, AlertCircle, Sparkles, ChevronRight, RotateCw, BookOpen, Award, AlertTriangle, ArrowRight } from 'lucide-react';
+import { Compass, CheckCircle2, AlertCircle, Sparkles, ChevronRight, RotateCw, BookOpen, AlertTriangle, ArrowRight, Info } from 'lucide-react';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
 import { Link } from 'react-router-dom';
 import type { CareerPathRecommendation } from '../../types/dashboard';
+import { AI_ADVISORY_NOTE, isAiFallback } from '../../services/aiLabels';
 
 interface ExtendedRecommendation extends CareerPathRecommendation {
   aiModelUsed?: string;
@@ -88,10 +89,10 @@ export const CareerGuidanceView: React.FC = () => {
             onClick={() => fetchGuidance(true)}
             disabled={isLoading || isRefreshing}
             className="px-3.5 py-2 text-xs font-semibold rounded-lg bg-jit-red hover:bg-jit-red-hover text-white flex items-center gap-1.5 transition-colors self-start sm:self-auto cursor-pointer shadow-xs disabled:opacity-50"
-            title="Re-analyze your actual database marks with Gemini AI"
+            title="Re-analyze your recorded marks with the AI model"
           >
             <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? 'Synthesizing Roadmap...' : 'Re-analyze with Gemini'}</span>
+            <span>{isRefreshing ? 'Synthesizing Roadmap...' : 'Re-analyze with AI'}</span>
           </button>
         </div>
       </div>
@@ -101,7 +102,7 @@ export const CareerGuidanceView: React.FC = () => {
           <div className="w-12 h-12 mx-auto rounded-full bg-purple-50 flex items-center justify-center">
             <Sparkles className="w-6 h-6 text-purple-600 animate-spin" />
           </div>
-          <h3 className="text-sm font-bold text-[#1E1F20]">Gemini AI is analyzing your marks & transcript...</h3>
+          <h3 className="text-sm font-bold text-[#1E1F20]">Analyzing your marks & transcript...</h3>
           <p className="text-xs text-[#737775] max-w-md mx-auto">
             Extracting all verified course scores, computing subject percentiles, and generating your evidence-based career roadmap.
           </p>
@@ -120,7 +121,7 @@ export const CareerGuidanceView: React.FC = () => {
           </button>
         </div>
       ) : rec ? (
-        /* Real Gemini Generated Recommendation Content */
+        /* Recommendation content (AI, or rule-based when AI is unavailable) */
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-6 shadow-2xs space-y-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-[#E2E2DE]">
             <div>
@@ -134,10 +135,17 @@ export const CareerGuidanceView: React.FC = () => {
               </h3>
             </div>
             <div className="flex items-center gap-2 self-start md:self-auto">
-              <span className="px-3 py-1 rounded-full text-xs font-bold bg-academic-green-light text-academic-green-dark border border-academic-green/30 flex items-center gap-1.5">
-                <Award className="w-3.5 h-3.5" />
-                High Placement Demand
-              </span>
+              {isAiFallback(rec.aiModelUsed) ? (
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200 flex items-center gap-1.5">
+                  <AlertTriangle className="w-3.5 h-3.5" />
+                  AI unavailable · marks-based summary
+                </span>
+              ) : (
+                <span className="px-3 py-1 rounded-full text-xs font-bold bg-purple-50 text-purple-800 border border-purple-200 flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  AI advisory
+                </span>
+              )}
             </div>
           </div>
 
@@ -219,6 +227,11 @@ export const CareerGuidanceView: React.FC = () => {
               Suggested Final Year (BE) Course Electives
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {(!rec.recommendedElectives || rec.recommendedElectives.length === 0) && (
+                <p className="text-xs text-[#737775] sm:col-span-2">
+                  No electives suggested yet{isAiFallback(rec.aiModelUsed) ? ' — they appear once the AI analysis succeeds.' : '.'}
+                </p>
+              )}
               {rec.recommendedElectives && rec.recommendedElectives.map((elec, i) => (
                 <div key={i} className="p-3 bg-[#F7F7F4] border border-[#E2E2DE] rounded-xl flex items-center justify-between hover:border-jit-red/40 transition-colors">
                   <span className="text-xs font-semibold text-[#1E1F20]">{elec}</span>
@@ -227,6 +240,11 @@ export const CareerGuidanceView: React.FC = () => {
               ))}
             </div>
           </div>
+
+          <p className="pt-3 border-t border-[#E2E2DE] text-[11px] text-[#737775] flex items-start gap-1.5">
+            <Info className="w-3.5 h-3.5 shrink-0 mt-px" />
+            <span>{AI_ADVISORY_NOTE} Strengths and gaps are computed directly from your recorded marks.</span>
+          </p>
         </div>
       ) : null}
     </div>
