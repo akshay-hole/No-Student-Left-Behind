@@ -50,19 +50,10 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
     }
   };
 
-  // Scoping: Department Admin can NEVER see Admin users, and can NEVER see users from other departments!
-  const scopedUsers = users.filter((u) => {
-    if (isDeptAdmin) {
-      if (u.role === 'Admin') return false;
-      if (userDepartment) {
-        const uDept = (u.department || '').toLowerCase();
-        const aDept = (userDepartment || '').toLowerCase();
-        const matches = uDept.includes(aDept) || aDept.includes(uDept);
-        if (!matches) return false;
-      }
-    }
-    return true;
-  });
+  // Department scoping is enforced by the backend (/admin/users only returns users in the
+  // department admin's assigned department). Re-filtering here by a free-text department name
+  // hid valid users whenever the two names differed slightly, so only hide admin accounts.
+  const scopedUsers = isDeptAdmin ? users.filter((u) => u.role !== 'Admin') : users;
 
   const filtered = scopedUsers.filter((u) => {
     const matchesSearch =

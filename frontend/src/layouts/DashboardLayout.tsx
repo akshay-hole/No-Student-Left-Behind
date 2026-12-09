@@ -97,6 +97,7 @@ const AuthenticatedLayout: React.FC = () => {
     const mapped = PATH_TO_TAB[currentPath];
     if (mapped) {
       if (user?.role === 'ADMIN' || user?.role === 'DEPT_ADMIN') {
+        if (mapped === 'admin-departments' && user?.role === 'DEPT_ADMIN') return 'admin-overview';
         if (mapped.startsWith('admin-')) return mapped;
         return 'admin-overview';
       }

@@ -62,6 +62,19 @@ public class AuthServiceImpl implements AuthService {
         Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(userDetails.getId());
 
         String department = studentOpt.map(StudentProfile::getBranch).orElse(null);
+        if (roles.contains("ROLE_DEPT_ADMIN")) {
+            // A department admin's scope is their ACTIVE admin assignment, which is exactly what the
+            // backend uses to filter users. Prefer it over any faculty-profile department.
+            String assigned = departmentAdminAssignmentRepository.findByUserIdAndStatus(userDetails.getId(), "ACTIVE")
+                    .stream()
+                    .filter(a -> a.getDepartment() != null)
+                    .findFirst()
+                    .map(a -> a.getDepartment().getName())
+                    .orElse(null);
+            if (assigned != null) {
+                department = assigned;
+            }
+        }
         if (department == null) {
             department = facultyProfileRepository.findByUserId(userDetails.getId())
                     .map(com.no_student_left_behind.backend.entity.FacultyProfile::getDepartment)

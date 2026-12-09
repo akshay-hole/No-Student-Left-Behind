@@ -104,8 +104,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
   ];
 
-  const navItems = currentRole === 'ADMIN' || currentRole === 'DEPT_ADMIN' 
-    ? adminNavItems 
+  const navItems = currentRole === 'ADMIN'
+    ? adminNavItems
+    : currentRole === 'DEPT_ADMIN'
+    ? adminNavItems.filter((item) => item.id !== 'admin-departments')
     : currentRole === 'FACULTY' 
     ? facultyNavItems 
     : studentNavItems;

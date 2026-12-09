@@ -538,7 +538,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
       {/* 3. DEPARTMENTS & HODS DEDICATED FULL PAGE */}
-      {currentTab === 'admin-departments' && (
+      {currentTab === 'admin-departments' && user?.role !== 'DEPT_ADMIN' && (
         <div className="space-y-5 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -554,7 +554,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </p>
             </div>
 
-            {user?.role !== 'DEPT_ADMIN' && (
+            {(
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
@@ -608,7 +608,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           <DepartmentManagementTable
             departments={departments}
-            canCreateDepartment={user?.role !== 'DEPT_ADMIN'}
+            canCreateDepartment={true}
             onCreateDepartmentClick={() => setIsCreateDeptOpen(true)}
             onEditDepartmentClick={(dept) => setDeptToEdit(dept)}
             onAppointHodClick={(dept) => setDeptToAppointHod(dept)}
@@ -951,6 +951,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </div>
 
+            {user?.role !== 'DEPT_ADMIN' && (
             <div 
               onClick={() => onSelectTab?.('admin-departments')}
               className="bg-white p-4 rounded-xl border border-[#E2E2DE] hover:border-jit-red/40 hover:shadow-md transition-all cursor-pointer group"
@@ -966,6 +967,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <p className="text-[11px] text-[#737775] mt-0.5">{departments.length} autonomous engineering disciplines</p>
               </div>
             </div>
+            )}
 
             <div 
               onClick={() => onSelectTab?.('admin-curriculum')}

@@ -38,7 +38,7 @@ public class DepartmentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DepartmentResponse> updateDepartment(
             @PathVariable Long id,
             @Valid @RequestBody UpdateDepartmentRequest request,
@@ -57,7 +57,7 @@ public class DepartmentController {
     }
 
     @PostMapping("/{id}/hod")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<HodAppointmentResponse> appointHod(
             @PathVariable Long id,
             @Valid @RequestBody AppointHodRequest request,
