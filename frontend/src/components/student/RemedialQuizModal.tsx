@@ -14,13 +14,36 @@ import {
 } from 'lucide-react';
 import apiClient from '../../services/apiClient';
 
+/** A question as issued by the server — answers are never sent before submission. */
 interface QuestionItem {
   id: number;
   question: string;
   options: string[];
-  correctIndex: number;
-  explanation: string;
+  difficulty?: string;
 }
+
+interface StartAttemptResponse {
+  attemptId: number;
+  preScore: number;
+  thresholdPercentage: number;
+  questions: QuestionItem[];
+}
+
+interface SubmitAttemptResponse {
+  scorePercentage: number;
+  preScore: number;
+  deltaImprovement: number;
+  thresholdPercentage: number;
+  mastered: boolean;
+  pointsEarned: number;
+  newTotalPoints: number;
+  feedback: { questionId: number; correct: boolean; correctIndex: number; selectedIndex: number | null; explanation?: string }[];
+}
+
+const getErrorMessage = (err: unknown, fallback: string): string => {
+  const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
+  return data?.message || fallback;
+};
 
 interface StudyGuide {
   topicName: string;
@@ -37,24 +60,31 @@ interface StudyGuide {
 interface RemedialQuizModalProps {
   isOpen: boolean;
   onClose: () => void;
-  topicId?: number;
+  /** The student's weak-topic record id (topic-level re-assessment). */
+  weakTopicId?: number;
+  /** Subject id for a subject-level remedial re-assessment (used when weakTopicId is absent). */
+  subjectId?: number;
   topicTitle: string;
   subjectName: string;
-  currentMasteryPercent: number;
   onMasteryResolved: (newScore: number, pointsAwarded: number) => void;
 }
 
 export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
   isOpen,
   onClose,
-  topicId = 1,
+  weakTopicId,
+  subjectId,
   topicTitle,
   subjectName,
-  currentMasteryPercent,
   onMasteryResolved
 }) => {
   const [activeTab, setActiveTab] = useState<'quiz' | 'guide'>('quiz');
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [attemptId, setAttemptId] = useState<number | null>(null);
+  const [preScore, setPreScore] = useState<number | null>(null);
+  const [threshold, setThreshold] = useState<number>(70);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [selectedAnswers, setSelectedAnswers] = useState<Record<number, number>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLoadingQuestions, setIsLoadingQuestions] = useState(false);
@@ -63,6 +93,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
 
   const [submittedResult, setSubmittedResult] = useState<{
     scorePercent: number;
+    preScore: number;
     pointsEarned: number;
     passed: boolean;
     explanationList: { qIndex: number; correct: boolean; explanation: string }[];
@@ -74,70 +105,38 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
       setSubmittedResult(null);
       setActiveTab('quiz');
       setStudyGuide(null);
+      setQuestions([]);
+      setAttemptId(null);
+      setLoadError(null);
+      setSubmitError(null);
       return;
     }
 
-    const fetchQuestions = async () => {
+    let cancelled = false;
+    const startAttempt = async () => {
       setIsLoadingQuestions(true);
+      setLoadError(null);
       try {
-        const url = subjectName
-          ? `/assessments/subject-remedial-questions?subjectName=${encodeURIComponent(subjectName)}`
-          : `/assessments/remedial-questions?topicId=${topicId}&topicTitle=${encodeURIComponent(topicTitle)}`;
-        const res = await apiClient.get<QuestionItem[]>(url);
-        const data = res.data;
-        if (data && data.length > 0) {
-          setQuestions(data);
-          setIsLoadingQuestions(false);
-          return;
-        }
+        const params = new URLSearchParams();
+        if (weakTopicId != null) params.set('weakTopicId', String(weakTopicId));
+        else if (subjectId != null) params.set('subjectId', String(subjectId));
+        else params.set('subjectName', subjectName);
+        const res = await apiClient.post<StartAttemptResponse>(`/assessments/reassessments/start?${params.toString()}`);
+        if (cancelled) return;
+        setAttemptId(res.data.attemptId);
+        setPreScore(res.data.preScore);
+        setThreshold(res.data.thresholdPercentage);
+        setQuestions(res.data.questions || []);
       } catch (err) {
-        console.warn('Using client-side fallback questions:', err);
+        if (!cancelled) setLoadError(getErrorMessage(err, 'Could not start the re-assessment. Please try again.'));
+      } finally {
+        if (!cancelled) setIsLoadingQuestions(false);
       }
-
-      // Default high-quality fallback questions if needed
-      setQuestions([
-        {
-          id: 1,
-          question: `In ${topicTitle}, what is the foundational invariant required to guarantee system correctness?`,
-          options: [
-            'Arbitrary state mutation without boundary checks',
-            'Consistent validation of base conditions and explicit decoupling',
-            'Bypassing exception handling during runtime loops',
-            'Hardcoding maximum capacity thresholds'
-          ],
-          correctIndex: 1,
-          explanation: 'Explicit decoupling with contract validation ensures modular stability under high concurrent loads.'
-        },
-        {
-          id: 2,
-          question: `When evaluating edge-case complexity in ${topicTitle}, what primary vulnerability must be safeguarded?`,
-          options: [
-            'Unbounded memory allocations or recursive stack exhaustion',
-            'High developer readability',
-            'Deterministic type checking',
-            'Minimal register utilization'
-          ],
-          correctIndex: 0,
-          explanation: 'Unchecked edge cases lead directly to stack overflows, memory starvation, or unexpected deadlock states.'
-        },
-        {
-          id: 3,
-          question: 'What is the optimal strategy for resolving transient latency spikes during inter-service communication?',
-          options: [
-            'Immediate silent termination of background workers',
-            'Exponential backoff with randomized jitter and cached fallback',
-            'Infinite blocking wait loop',
-            'Disabling transport security layers'
-          ],
-          correctIndex: 1,
-          explanation: 'Exponential backoff with jitter prevents thundering herd problems during upstream recovery.'
-        }
-      ]);
-      setIsLoadingQuestions(false);
     };
 
-    fetchQuestions();
-  }, [isOpen, topicId, topicTitle]);
+    startAttempt();
+    return () => { cancelled = true; };
+  }, [isOpen, weakTopicId, subjectId, subjectName]);
 
   const fetchStudyGuide = async () => {
     if (studyGuide || isLoadingGuide) return;
@@ -188,45 +187,35 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
   };
 
   const handleSubmit = async () => {
-    if (questions.length === 0) return;
+    if (questions.length === 0 || attemptId == null) return;
     setIsSubmitting(true);
-
-    let correctCount = 0;
-    const explanations: { qIndex: number; correct: boolean; explanation: string }[] = [];
-
-    questions.forEach((q, idx) => {
-      const selected = selectedAnswers[q.id];
-      const isCorrect = selected === q.correctIndex;
-      if (isCorrect) correctCount++;
-      explanations.push({
-        qIndex: idx + 1,
-        correct: isCorrect,
-        explanation: q.explanation
-      });
-    });
-
-    const scorePercent = Math.round((correctCount / questions.length) * 100);
-    const passed = scorePercent >= 65;
-    const delta = scorePercent - currentMasteryPercent;
-    const pointsAwarded = passed ? 50 : Math.max(10, Math.round(delta * 0.5));
+    setSubmitError(null);
 
     try {
-      const url = `/assessments/reassess?topicId=${topicId}&preScore=${currentMasteryPercent}&postScore=${scorePercent}`;
-      await apiClient.post(url);
+      // Scoring happens on the server; we only send the selected option indexes.
+      const res = await apiClient.post<SubmitAttemptResponse>(
+        `/assessments/reassessments/${attemptId}/submit`,
+        selectedAnswers
+      );
+      const r = res.data;
+      setSubmittedResult({
+        scorePercent: r.scorePercentage,
+        preScore: r.preScore,
+        pointsEarned: r.pointsEarned,
+        passed: r.mastered,
+        explanationList: r.feedback.map((f, idx) => ({
+          qIndex: idx + 1,
+          correct: f.correct,
+          explanation: f.explanation || ''
+        }))
+      });
+      if (r.mastered) {
+        onMasteryResolved(r.scorePercentage, r.pointsEarned);
+      }
     } catch (err) {
-      console.warn('Could not post reassessment to backend:', err);
-    }
-
-    setSubmittedResult({
-      scorePercent,
-      pointsEarned: pointsAwarded,
-      passed,
-      explanationList: explanations
-    });
-    setIsSubmitting(false);
-
-    if (passed) {
-      onMasteryResolved(scorePercent, pointsAwarded);
+      setSubmitError(getErrorMessage(err, 'Submission failed. Please try again.'));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -247,9 +236,11 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-purple-600" /> Powered by Gemini AI
                 </span>
-                <span className="text-[11px] text-[#737775]">
-                  Current Mastery: <strong className="text-jit-red">{currentMasteryPercent}%</strong>
-                </span>
+                {preScore != null && (
+                  <span className="text-[11px] text-[#737775]">
+                    Current Mastery: <strong className="text-jit-red">{preScore}%</strong>
+                  </span>
+                )}
               </div>
               <h2 className="text-base font-bold text-[#1E1F20] font-heading mt-0.5">
                 AI Mastery Remediation: {topicTitle}
@@ -305,14 +296,25 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 <div className="p-3.5 rounded-xl bg-[#FAF8F5] border border-[#E8DEC8] flex items-start gap-3">
                   <HelpCircle className="w-4 h-4 text-jit-gold shrink-0 mt-0.5" />
                   <div className="text-[11px] text-[#6B5838] leading-relaxed">
-                    <strong>Mastery Target:</strong> Complete this AI-generated drill with <strong>≥ 65%</strong>. Passing permanently clears this weak topic on your academic profile and credits <strong>+50 Advisory Performance Points</strong> to your ledger.
+                    <strong>Mastery Target:</strong> Score <strong>≥ {threshold}%</strong> to clear this gap. Answers are evaluated on the server, and advisory points are awarded only for improvement over your previous best. Points never change official grades.
                   </div>
                 </div>
+
+                {submitError && (
+                  <div className="p-3 rounded-xl bg-jit-red-light border border-jit-red/30 text-[11px] text-jit-red">
+                    {submitError}
+                  </div>
+                )}
 
                 {isLoadingQuestions ? (
                   <div className="py-12 text-center space-y-2">
                     <Sparkles className="w-8 h-8 text-jit-red animate-spin mx-auto" />
-                    <p className="text-xs text-[#737775]">Gemini AI is generating targeted conceptual questions...</p>
+                    <p className="text-xs text-[#737775]">Preparing your re-assessment questions...</p>
+                  </div>
+                ) : loadError ? (
+                  <div className="py-10 text-center space-y-2">
+                    <AlertTriangle className="w-8 h-8 text-amber-600 mx-auto" />
+                    <p className="text-xs text-[#454746]">{loadError}</p>
                   </div>
                 ) : (
                   <div className="space-y-4">
@@ -463,11 +465,15 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 <p className="text-xs text-[#454746] max-w-md mx-auto">
                   {submittedResult.passed ? (
                     <span>
-                      You achieved <strong className="text-academic-green-dark">{submittedResult.scorePercent}% mastery</strong> (improved from {currentMasteryPercent}%). Your weak-topic alert has been cleared and <strong>+{submittedResult.pointsEarned} Advisory Points</strong> have been credited to your ledger!
+                      You achieved <strong className="text-academic-green-dark">{submittedResult.scorePercent}% mastery</strong> (previous best {submittedResult.preScore}%). Your weak-topic alert has been cleared
+                      {submittedResult.pointsEarned > 0
+                        ? <> and <strong>+{submittedResult.pointsEarned} Advisory Points</strong> have been credited to your ledger!</>
+                        : '.'}
                     </span>
                   ) : (
                     <span>
-                      You scored {submittedResult.scorePercent}%. A minimum of 65% is required to clear this gap. Review the solution explanations below and retry.
+                      You scored {submittedResult.scorePercent}% (previous best {submittedResult.preScore}%). A minimum of {threshold}% is required to clear this gap.
+                      {submittedResult.pointsEarned > 0 && <> You earned <strong>+{submittedResult.pointsEarned}</strong> points for improving.</>} Review the explanations below and retry.
                     </span>
                   )}
                 </p>
@@ -519,7 +525,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 {activeTab === 'quiz' && (
                   <button
                     type="button"
-                    disabled={isSubmitting || Object.keys(selectedAnswers).length < questions.length}
+                    disabled={isSubmitting || attemptId == null || questions.length === 0 || Object.keys(selectedAnswers).length < questions.length}
                     onClick={handleSubmit}
                     className="px-5 py-2 text-xs font-semibold text-white bg-jit-red hover:bg-jit-red-hover disabled:bg-[#D1D1CD] rounded-xl transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
                   >

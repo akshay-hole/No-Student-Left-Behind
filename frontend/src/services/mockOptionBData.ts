@@ -24,6 +24,7 @@ export interface OptionBDashboardData {
     name: string;
     percentage: number;
     rootCause?: string;
+    subject?: string;
   }[];
   recentActivity: {
     id: number;

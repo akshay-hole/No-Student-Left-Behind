@@ -45,10 +45,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null);
   const [activeRemedialQuiz, setActiveRemedialQuiz] = useState<{
-    topicId?: number;
+    weakTopicId: number;
     topicTitle: string;
     subjectName: string;
-    currentMasteryPercent: number;
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -90,6 +89,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   name: item.title || item.name || `${item.subject || 'Core'} - Concept Gap`,
                   percentage: Math.round(item.score ?? item.percentage ?? 0),
                   rootCause: item.rootCause || undefined,
+                  subject: item.subject || undefined,
                 }))
               : (user ? [] : prev.improvementAreas),
             recentActivity: Array.isArray(json.recentActivities) && json.recentActivities.length > 0
@@ -254,10 +254,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
           <button
             type="button"
             onClick={() => setActiveRemedialQuiz({
-              topicId: typeof urgentWeakTopic.id === 'number' ? urgentWeakTopic.id : 1,
+              weakTopicId: urgentWeakTopic.id,
               topicTitle: urgentWeakTopic.name,
-              subjectName: urgentWeakTopic.name.includes('-') ? urgentWeakTopic.name.split('-')[0].trim() : 'Core Engineering',
-              currentMasteryPercent: urgentWeakTopic.percentage
+              subjectName: urgentWeakTopic.subject || 'Core Engineering'
             })}
             className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-hover text-white text-xs font-bold transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
@@ -285,10 +284,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
             data={data}
             onOpenAnalysisModal={() => setIsAnalysisModalOpen(true)}
             onLaunchDrill={(item) => setActiveRemedialQuiz({
-              topicId: typeof item.id === 'number' ? item.id : 1,
+              weakTopicId: item.id,
               topicTitle: item.name,
-              subjectName: item.name.includes('-') ? item.name.split('-')[0].trim() : 'Core Engineering',
-              currentMasteryPercent: item.percentage
+              subjectName: item.subject || 'Core Engineering'
             })}
           />
         </div>
@@ -329,10 +327,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
         <RemedialQuizModal
           isOpen={activeRemedialQuiz !== null}
           onClose={() => setActiveRemedialQuiz(null)}
-          topicId={activeRemedialQuiz.topicId}
+          weakTopicId={activeRemedialQuiz.weakTopicId}
           topicTitle={activeRemedialQuiz.topicTitle}
           subjectName={activeRemedialQuiz.subjectName}
-          currentMasteryPercent={activeRemedialQuiz.currentMasteryPercent}
           onMasteryResolved={handleMasteryResolved}
         />
       )}

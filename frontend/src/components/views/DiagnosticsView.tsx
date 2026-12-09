@@ -434,9 +434,9 @@ export const DiagnosticsView: React.FC = () => {
         <RemedialQuizModal
           isOpen={isRemedialModalOpen}
           onClose={() => setIsRemedialModalOpen(false)}
-          subjectName={selectedQuiz.subject?.subjectName || 'Operating Systems'}
-          topicTitle={`Subject Remedial: ${selectedQuiz.subject?.subjectName || 'Operating Systems'}`}
-          currentMasteryPercent={submissionResult?.scorePercentage || 50}
+          subjectId={selectedQuiz.subject?.id}
+          subjectName={selectedQuiz.subject?.subjectName || ''}
+          topicTitle={`Subject Remedial: ${selectedQuiz.subject?.subjectName || selectedQuiz.title}`}
           onMasteryResolved={(_score, _pts) => {
             setIsRemedialModalOpen(false);
           }}

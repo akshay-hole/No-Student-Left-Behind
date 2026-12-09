@@ -33,6 +33,17 @@ public class AssessmentServiceImpl implements AssessmentService {
     private final SyllabusTopicRepository syllabusTopicRepository;
     private final SubjectRepository subjectRepository;
     private final AiService aiService;
+    private final DiagnosticAttemptRepository attemptRepository;
+    private final com.no_student_left_behind.backend.config.InstitutionalPolicyProperties policy;
+    private final com.fasterxml.jackson.databind.ObjectMapper objectMapper;
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (com.fasterxml.jackson.core.JsonProcessingException e) {
+            throw new IllegalStateException("Could not serialise diagnostic attempt", e);
+        }
+    }
 
     @Override
     @Transactional(readOnly = true)
@@ -114,9 +125,29 @@ public class AssessmentServiceImpl implements AssessmentService {
         }
 
         double scorePercentage = totalQuestions > 0 ? Math.round(((double) correctCount / totalQuestions) * 1000.0) / 10.0 : 0.0;
-        boolean passed = scorePercentage >= 70.0; // Strictly 70.0% threshold as required
+        double threshold = policy.getGapRemediationThresholdPercentage() != null
+                ? policy.getGapRemediationThresholdPercentage() : 70.0;
+        boolean passed = scorePercentage >= threshold;
 
         Subject subject = quiz.getSubject();
+
+        // Persist the genuine submission; it also becomes the subject-level baseline for re-assessments.
+        attemptRepository.save(DiagnosticAttempt.builder()
+                .studentProfile(profile)
+                .attemptType(DiagnosticAttempt.TYPE_DIAGNOSTIC_QUIZ)
+                .status(DiagnosticAttempt.STATUS_SUBMITTED)
+                .quiz(quiz)
+                .subject(subject)
+                .questionsJson(toJson(questions.stream()
+                        .map(q -> Map.of("id", q.getId(), "correctOption", String.valueOf(q.getCorrectOption())))
+                        .toList()))
+                .answersJson(toJson(answers))
+                .totalQuestions(totalQuestions)
+                .correctCount(correctCount)
+                .scorePercentage(scorePercentage)
+                .pointsAwarded(0)
+                .submittedAt(LocalDateTime.now())
+                .build());
         String subjectName = subject != null ? subject.getSubjectName() : "Core Subject";
 
         boolean assignmentGenerated = false;
@@ -169,7 +200,7 @@ public class AssessmentServiceImpl implements AssessmentService {
         result.put("correctAnswers", correctCount);
         result.put("totalQuestions", totalQuestions);
         result.put("scorePercentage", scorePercentage);
-        result.put("thresholdPercentage", 70.0);
+        result.put("thresholdPercentage", threshold);
         result.put("passed", passed);
         result.put("subjectSkillGap", !passed);
         result.put("remedialAssignmentGenerated", assignmentGenerated);
@@ -180,93 +211,6 @@ public class AssessmentServiceImpl implements AssessmentService {
                 : "Your score was " + scorePercentage + "% (< 70% threshold). An automated 10-Question Remedial Assignment from the faculty question bank has been assigned to your dashboard to bridge this subject gap.");
 
         return result;
-    }
-
-    @Override
-    @Transactional
-    public Map<String, Object> submitReassessment(Long studentProfileId, Long topicId, Double preScore, Double postScore) {
-        StudentProfile profile = studentProfileRepository.findById(studentProfileId)
-                .orElseThrow(() -> new IllegalArgumentException("Student not found"));
-
-        double delta = postScore - preScore;
-        int pointsEarned = delta > 0 ? (int) Math.round(delta * 1.5) : 10;
-
-        SyllabusTopic topic = null;
-        if (topicId != null) {
-            topic = syllabusTopicRepository.findById(topicId).orElse(null);
-        }
-        if (topic == null) {
-            throw new IllegalArgumentException("Syllabus topic not found with ID: " + topicId);
-        }
-
-        ReassessmentRecord record = ReassessmentRecord.builder()
-                .studentProfile(profile)
-                .topic(topic)
-                .subject(topic != null ? topic.getSubject() : null)
-                .preScore(preScore)
-                .postScore(postScore)
-                .deltaImprovement(delta)
-                .pointsEarned(pointsEarned)
-                .outcome(postScore >= 75.0 ? "MASTERY_ACHIEVED" : "PARTIAL_IMPROVEMENT")
-                .assessedAt(LocalDateTime.now())
-                .build();
-
-        reassessmentRepository.save(record);
-
-        // Update profile advisory points
-        int curPoints = profile.getTotalAdvisoryPoints() != null ? profile.getTotalAdvisoryPoints() : 0;
-        int newBalance = curPoints + pointsEarned;
-        profile.setTotalAdvisoryPoints(newBalance);
-        studentProfileRepository.save(profile);
-
-        // Log in ledger
-        AdvisoryPointsLedger ledger = AdvisoryPointsLedger.builder()
-                .studentProfile(profile)
-                .pointsDelta(pointsEarned)
-                .runningBalance(newBalance)
-                .activityType("REASSESSMENT_IMPROVEMENT")
-                .referenceId("REASSESS-" + record.getId())
-                .description("Reassessment improvement: +" + String.format("%.1f", delta) + "% (" + pointsEarned + " pts)")
-                .recordedAt(LocalDateTime.now())
-                .build();
-        pointsLedgerRepository.save(ledger);
-
-        // Resolve weak topic and mark assigned task completed if postScore >= 65%
-        boolean isMastered = postScore >= 65.0;
-        if (topicId != null) {
-            weakTopicRepository.findByStudentProfileId(profile.getId()).stream()
-                    .filter(wt -> wt.getTopic() != null && wt.getTopic().getId().equals(topicId))
-                    .findFirst()
-                    .ifPresent(wt -> {
-                        wt.setMasteryScore(postScore);
-                        if (isMastered) {
-                            wt.setIsResolved(true);
-                        }
-                        weakTopicRepository.save(wt);
-                        log.info("Updated StudentWeakTopic ID {} for student {} to mastery {}% (resolved: {})",
-                                wt.getId(), profile.getRollNumber(), postScore, isMastered);
-                    });
-
-            if (isMastered) {
-                taskRepository.findByStudentProfileIdOrderByDueDateAsc(profile.getId()).stream()
-                    .filter(t -> t.getTopic() != null && t.getTopic().getId().equals(topicId))
-                    .forEach(t -> {
-                        t.setStatus("COMPLETED");
-                        taskRepository.save(t);
-                        log.info("Marked micro task '{}' as COMPLETED for student {}", t.getTitle(), profile.getRollNumber());
-                    });
-            }
-        }
-
-        Map<String, Object> res = new HashMap<>();
-        res.put("preScore", preScore);
-        res.put("postScore", postScore);
-        res.put("deltaImprovement", delta);
-        res.put("pointsEarned", pointsEarned);
-        res.put("newTotalPoints", newBalance);
-        res.put("outcome", record.getOutcome());
-        res.put("isMastered", isMastered);
-        return res;
     }
 
     @Override
