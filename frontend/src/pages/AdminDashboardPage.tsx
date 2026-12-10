@@ -25,6 +25,7 @@ import { HodHistoryDrawer } from '../components/admin/HodHistoryDrawer';
 import { AssignDeptAdminModal } from '../components/admin/AssignDeptAdminModal';
 import { CurriculumManagementView } from '../components/admin/CurriculumManagementView';
 import { AssessmentSchemeManagerView } from '../components/admin/AssessmentSchemeManagerView';
+import { QuestionBankView } from '../components/faculty/QuestionBankView';
 import { EditUserModal } from '../components/admin/EditUserModal';
 import apiClient from '../services/apiClient';
 
@@ -647,6 +648,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <div className="space-y-5 animate-in fade-in duration-200">
           <AssessmentSchemeManagerView />
         </div>
+      )}
+
+      {/* 5b. QUESTION BANK (diagnostic & re-assessment questions) */}
+      {currentTab === 'admin-question-bank' && (
+        <QuestionBankView />
       )}
 
       {/* 6. SECURITY & AUDIT LOGS DEDICATED FULL PAGE */}

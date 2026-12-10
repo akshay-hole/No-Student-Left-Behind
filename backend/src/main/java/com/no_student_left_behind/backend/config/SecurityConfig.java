@@ -109,6 +109,7 @@ public class SecurityConfig {
 
                 // Faculty endpoints strictly restricted to FACULTY, ADMIN, DEPT_ADMIN (students forbidden)
                 .requestMatchers("/api/v1/faculty/**").hasAnyRole("FACULTY", "ADMIN", "DEPT_ADMIN")
+                .requestMatchers("/api/v1/question-bank/**").hasAnyRole("FACULTY", "ADMIN", "DEPT_ADMIN")
 
                 // Department & Subject management
                 .requestMatchers(HttpMethod.GET, "/api/v1/departments/**").authenticated()

@@ -5,6 +5,7 @@ import com.no_student_left_behind.backend.controller.AdminController;
 import com.no_student_left_behind.backend.controller.AiController;
 import com.no_student_left_behind.backend.controller.DepartmentController;
 import com.no_student_left_behind.backend.controller.FacultyController;
+import com.no_student_left_behind.backend.controller.QuestionBankController;
 import com.no_student_left_behind.backend.entity.FacultyProfile;
 import com.no_student_left_behind.backend.entity.StudentProfile;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
@@ -22,6 +23,7 @@ import com.no_student_left_behind.backend.service.DepartmentService;
 import com.no_student_left_behind.backend.service.FacultyAssignmentService;
 import com.no_student_left_behind.backend.service.FacultyInsightsService;
 import com.no_student_left_behind.backend.service.FacultyService;
+import com.no_student_left_behind.backend.service.QuestionBankService;
 import com.no_student_left_behind.backend.service.TeachingAllocationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -46,7 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * real StudentSecurityService for BOLA checks. All services/repositories are mocks, so this test
  * never connects to a database or an AI provider.
  */
-@WebMvcTest(controllers = {AiController.class, AdminController.class, DepartmentController.class, FacultyController.class})
+@WebMvcTest(controllers = {AiController.class, AdminController.class, DepartmentController.class, FacultyController.class,
+        QuestionBankController.class})
 @Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, StudentSecurityService.class})
 class SecurityRulesWebTest {
 
@@ -73,6 +76,7 @@ class SecurityRulesWebTest {
     @MockBean private MentorshipNoteRepository mentorshipNoteRepository;
     @MockBean private StudentProfileRepository studentProfileRepository;
     @MockBean private UserRepository userRepository;
+    @MockBean private QuestionBankService questionBankService;
 
     private final StudentProfile alice = StudentProfile.builder().id(1L).branch("Computer Engineering").build();
     private final StudentProfile bob = StudentProfile.builder().id(2L).branch("Mechanical Engineering").build();
@@ -150,6 +154,16 @@ class SecurityRulesWebTest {
         expect(get("/api/v1/ai/quiz"), "FACULTY", 200);
         expect(get("/api/v1/ai/study-guide"), "STUDENT", 200);
         verify(aiService, times(1)).generateQuizQuestions(any(), any(), anyInt());
+    }
+
+    @Test
+    void questionBankIsStaffOnlyBecauseItContainsAnswers() throws Exception {
+        expect(get("/api/v1/question-bank/subjects"), "STUDENT", 403);
+        expect(get("/api/v1/question-bank/subjects/1"), "STUDENT", 403);
+        expect(post("/api/v1/question-bank/questions/1/archive"), "STUDENT", 403);
+        expect(get("/api/v1/question-bank/subjects"), "FACULTY", 200);
+        expect(get("/api/v1/question-bank/subjects"), "DEPT_ADMIN", 200);
+        verify(questionBankService, never()).setActive(any(), anyLong(), anyBoolean());
     }
 
     // ------------------------------------------------------------ BOLA

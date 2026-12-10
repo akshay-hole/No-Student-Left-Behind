@@ -813,8 +813,10 @@ public class AiServiceImpl implements AiService {
             pool.add(createQ(10, "In relational algebra, which operator filters rows based on a given predicate?",
                     List.of("Projection (π)", "Selection (σ)", "Cross Product (×)", "Natural Join (⋈)"),
                     1, "Selection (σ) selects tuples that satisfy the specified comparison condition."));
-        } else {
-            // Data Structures & Algorithms & General Systems Engineering
+        } else if (s.contains("algorithm") || s.contains("data struct") || s.contains("programming")
+                || s.contains("software")
+                || s.contains("dsa") || s.contains("coding")) {
+            // Data Structures & Algorithms
             pool.add(createQ(1, "What is the worst-case time complexity of QuickSort when using naive pivot selection?",
                     List.of("O(N log N)", "O(N)", "O(N^2)", "O(log N)"),
                     2, "Unbalanced partitions on already sorted arrays yield O(N^2) worst case without randomized or median-of-three pivots."));

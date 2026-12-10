@@ -23,6 +23,7 @@ import { StudentExamAssessmentsView } from '../components/student/StudentExamAss
 import { useAuth } from '../context/AuthContext';
 import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
 import { StudentAttendanceView } from '../components/student/StudentAttendanceView';
+import { QuestionBankView } from '../components/faculty/QuestionBankView';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
@@ -43,6 +44,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'faculty-interventions': '/faculty/interventions',
   'faculty-grades': '/faculty/grades',
   'faculty-attendance': '/faculty/attendance',
+  'faculty-question-bank': '/faculty/question-bank',
   // Admin & Department Admin views
   'admin-overview': '/admin/overview',
   'admin-students': '/admin/students',
@@ -50,6 +52,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-departments': '/admin/departments',
   'admin-curriculum': '/admin/curriculum',
   'admin-assessments': '/admin/assessments',
+  'admin-question-bank': '/admin/question-bank',
   'admin-audit': '/admin/audit',
   'admin-settings': '/admin/settings',
 };
@@ -209,6 +212,8 @@ const AuthenticatedLayout: React.FC = () => {
           return <FacultyExamTrackerView />;
         case 'faculty-attendance':
           return <FacultyAttendanceView />;
+        case 'faculty-question-bank':
+          return <QuestionBankView />;
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
         case 'faculty-interventions':

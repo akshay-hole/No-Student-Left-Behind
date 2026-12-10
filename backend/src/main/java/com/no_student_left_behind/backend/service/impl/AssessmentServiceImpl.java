@@ -57,9 +57,12 @@ public class AssessmentServiceImpl implements AssessmentService {
     @Override
     @Transactional(readOnly = true)
     public List<Map<String, Object>> getAvailableQuizzesDto(String yearCode) {
-        List<DiagnosticQuiz> quizzes = (yearCode != null && !yearCode.isBlank())
+        List<DiagnosticQuiz> quizzes = ((yearCode != null && !yearCode.isBlank())
                 ? quizRepository.findByTargetYearCode(yearCode)
-                : quizRepository.findByIsActiveTrue();
+                : quizRepository.findByIsActiveTrue())
+                .stream()
+                .filter(q -> !Boolean.FALSE.equals(q.getIsActive()))
+                .toList();
 
         return quizzes.stream().map(q -> {
             Map<String, Object> map = new HashMap<>();

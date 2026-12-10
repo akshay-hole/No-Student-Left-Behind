@@ -90,7 +90,8 @@ public class ReassessmentServiceImpl implements ReassessmentService {
         int count = policy.getRemedialQuestionsCount() != null ? policy.getRemedialQuestionsCount() : 10;
         List<AiQuizQuestionDto> questions = aiService.generateRemedialAssignment(label, questionPool, count);
         if (questions == null || questions.isEmpty()) {
-            throw new IllegalStateException("No re-assessment questions could be generated for " + label + ".");
+            throw new IllegalStateException("No questions are available for " + label
+                    + " yet. Ask your faculty to add questions for it in the Question Bank.");
         }
         // Stable 1..N ids so answers map unambiguously to the stored questions.
         for (int i = 0; i < questions.size(); i++) {
