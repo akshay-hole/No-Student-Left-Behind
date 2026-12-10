@@ -31,4 +31,19 @@ public interface AttendanceRecordRepository extends JpaRepository<AttendanceReco
     List<AttendanceRecord> findByStudentWithSession(@Param("studentProfileId") Long studentProfileId);
 
     long countByStudentProfileIdAndSessionSubjectId(Long studentProfileId, Long subjectId);
+
+    /** Rows of [studentProfileId, subjectId, sessionsHeld, sessionsAttended] across several subjects. */
+    @Query("SELECT r.studentProfile.id, s.subject.id, COUNT(r), SUM(CASE WHEN r.status = 'PRESENT' THEN 1 ELSE 0 END) " +
+           "FROM AttendanceRecord r JOIN r.session s WHERE s.subject.id IN :subjectIds " +
+           "GROUP BY r.studentProfile.id, s.subject.id")
+    List<Object[]> countBySubjects(@Param("subjectIds") Collection<Long> subjectIds);
+
+    /** Rows of [studentProfileId, subjectId, status] since a date, newest lecture first (for absence streaks). */
+    @Query("SELECT r.studentProfile.id, s.subject.id, r.status FROM AttendanceRecord r JOIN r.session s " +
+           "WHERE s.subject.id IN :subjectIds AND s.sessionDate >= :since " +
+           "ORDER BY s.sessionDate DESC, s.lectureSlot DESC, s.id DESC")
+    List<Object[]> recentStatusesBySubjects(@Param("subjectIds") Collection<Long> subjectIds, @Param("since") java.time.LocalDate since);
+
+    @Query("SELECT r FROM AttendanceRecord r JOIN FETCH r.session s JOIN FETCH s.subject WHERE r.id = :id")
+    java.util.Optional<AttendanceRecord> findByIdWithSession(@Param("id") Long id);
 }

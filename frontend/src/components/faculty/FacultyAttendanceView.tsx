@@ -12,8 +12,22 @@ import {
   Loader2,
   ListChecks,
   BarChart3,
+  Bell,
+  Inbox,
+  ShieldAlert,
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import { useAuth } from '../../context/AuthContext';
+import { AttendanceAlertsPanel } from './AttendanceAlertsPanel';
+import { AttendanceCorrectionsPanel, type CorrectionRequest } from './AttendanceCorrectionsPanel';
+import {
+  ATTENDANCE_VIEW_EVENT,
+  takeRequestedAttendanceView,
+  type AttendanceView,
+} from './attendanceViewRequest';
+
+/** Same minimum the server applies to a reason for changing a locked record. */
+const MIN_CORRECTION_REASON = 5;
 
 type MarkingMode = 'MARK_ABSENT' | 'MARK_PRESENT';
 type SessionType = 'LECTURE' | 'PRACTICAL' | 'TUTORIAL';
@@ -54,6 +68,8 @@ interface SessionSummary {
   createdAt: string | null;
   updatedAt: string | null;
   editable: boolean;
+  /** Past the faculty edit window. Only admins can still change it, with a reason. */
+  locked: boolean;
   editableUntil: string | null;
 }
 
@@ -113,7 +129,16 @@ const readStoredMode = (): MarkingMode => {
 };
 
 export const FacultyAttendanceView: React.FC = () => {
-  const [view, setView] = useState<'take' | 'summary'>('take');
+  const { user } = useAuth();
+  const isStaffAdmin = user?.role === 'ADMIN' || user?.role === 'DEPT_ADMIN';
+  const [view, setView] = useState<AttendanceView>(() => takeRequestedAttendanceView() ?? 'take');
+  const [corrections, setCorrections] = useState<CorrectionRequest[] | null>(null);
+  const [correctionsError, setCorrectionsError] = useState<string | null>(null);
+  const [correctionReason, setCorrectionReason] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<SessionSummary | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
   const [classes, setClasses] = useState<ClassOption[]>([]);
   const [classesError, setClassesError] = useState<string | null>(null);
   const [classKey, setClassKey] = useState('');
@@ -222,14 +247,41 @@ export const FacultyAttendanceView: React.FC = () => {
     }
   }, [selectedClass]);
 
+  const loadCorrections = useCallback(async () => {
+    try {
+      const res = await apiClient.get<CorrectionRequest[]>('/attendance/corrections');
+      setCorrections(res.data);
+      setCorrectionsError(null);
+    } catch (err) {
+      setCorrectionsError(getApiErrorMessage(err, 'Could not load correction requests.'));
+    }
+  }, []);
+
   useEffect(() => { loadRegister(); }, [loadRegister]);
   useEffect(() => { loadSessions(); }, [loadSessions]);
   useEffect(() => { if (view === 'summary') loadSummary(); }, [view, loadSummary]);
+  // Pending count shows on the tab, so load once up front and again whenever the tab opens.
+  useEffect(() => { loadCorrections(); }, [loadCorrections]);
+  useEffect(() => { if (view === 'corrections') loadCorrections(); }, [view, loadCorrections]);
+
+  // A top-bar notice can ask this screen to switch view while it is already open.
+  useEffect(() => {
+    const onRequest = (e: Event) => {
+      const v = (e as CustomEvent<AttendanceView>).detail;
+      takeRequestedAttendanceView();
+      if (v) setView(v);
+    };
+    window.addEventListener(ATTENDANCE_VIEW_EVENT, onRequest);
+    return () => window.removeEventListener(ATTENDANCE_VIEW_EVENT, onRequest);
+  }, []);
 
   // ---- marking
   const students = register?.students || [];
   const session = register?.session || null;
   const locked = !!session && !session.editable;
+  /** An admin changing a record that faculty can no longer edit: a reason is required and audited. */
+  const correctingLocked = !!session && session.editable && session.locked;
+  const pendingCorrections = corrections?.length ?? 0;
   const threshold = register?.thresholdPercentage ?? 75;
 
   const isTicked = (id: number) => (mode === 'MARK_ABSENT' ? !presentIds.has(id) : presentIds.has(id));
@@ -281,6 +333,10 @@ export const FacultyAttendanceView: React.FC = () => {
 
   const save = async () => {
     if (!selectedClass) return;
+    if (correctingLocked && correctionReason.trim().length < MIN_CORRECTION_REASON) {
+      setSaveError(`Give a reason for correcting a locked record (at least ${MIN_CORRECTION_REASON} characters).`);
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -296,8 +352,10 @@ export const FacultyAttendanceView: React.FC = () => {
         topicCovered: topic.trim() || null,
         markingMode: mode,
         markedStudentIds,
+        correctionReason: correctingLocked ? correctionReason.trim() : null,
       });
       setConfirmOpen(false);
+      setCorrectionReason('');
       showToast(`${res.data.updated ? 'Attendance updated' : 'Attendance saved'}: ${presentCount} present, ${absentCount} absent.`);
       await Promise.all([loadRegister(), loadSessions()]);
     } catch (err) {
@@ -307,14 +365,32 @@ export const FacultyAttendanceView: React.FC = () => {
     }
   };
 
-  const deleteSession = async (s: SessionSummary) => {
-    if (!window.confirm(`Delete attendance for ${formatDate(s.sessionDate)}, lecture ${s.lectureSlot}? Students' percentages will be recalculated.`)) return;
+  const openDelete = (s: SessionSummary) => {
+    setDeleteTarget(s);
+    setDeleteReason('');
+    setDeleteError(null);
+  };
+
+  const confirmDelete = async () => {
+    const s = deleteTarget;
+    if (!s) return;
+    if (s.locked && deleteReason.trim().length < MIN_CORRECTION_REASON) {
+      setDeleteError(`Give a reason for deleting a locked record (at least ${MIN_CORRECTION_REASON} characters).`);
+      return;
+    }
+    setDeleting(true);
+    setDeleteError(null);
     try {
-      await apiClient.delete(`/attendance/sessions/${s.id}`);
+      await apiClient.delete(`/attendance/sessions/${s.id}`, {
+        params: deleteReason.trim() ? { reason: deleteReason.trim() } : undefined,
+      });
+      setDeleteTarget(null);
       showToast('Attendance session deleted.');
-      await Promise.all([loadRegister(), loadSessions()]);
+      await Promise.all([loadRegister(), loadSessions(), loadCorrections()]);
     } catch (err) {
-      setRegisterError(getApiErrorMessage(err, 'Could not delete the session.'));
+      setDeleteError(getApiErrorMessage(err, 'Could not delete the session.'));
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -346,35 +422,60 @@ export const FacultyAttendanceView: React.FC = () => {
           <div>
             <h1 className="text-xl md:text-2xl font-bold text-[#1E1F20] font-heading tracking-tight">Lecture Attendance</h1>
             <p className="text-xs text-[#737775] mt-1 max-w-2xl">
-              Take attendance for each lecture. Subject and semester attendance percentages are calculated automatically
-              from these records. You can correct a lecture for {register?.editWindowHours ?? 48} hours after saving.
+              {isStaffAdmin ? (
+                <>
+                  Review and correct lecture attendance, follow up on students below the requirement and decide on
+                  students' correction requests. Faculty can edit a lecture for {register?.editWindowHours ?? 48} hours;
+                  after that only administrators can change it, with a reason that is recorded in the audit log.
+                </>
+              ) : (
+                <>
+                  Take attendance for each lecture. Subject and semester attendance percentages are calculated automatically
+                  from these records. You can correct a lecture for {register?.editWindowHours ?? 48} hours after saving.
+                </>
+              )}
             </p>
           </div>
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setView('take')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${view === 'take' ? 'bg-jit-red text-white border-jit-red' : 'bg-white text-[#1E1F20] border-[#E2E2DE]'}`}
-          >
-            <ListChecks className="w-3.5 h-3.5" /> Take attendance
-          </button>
-          <button
-            onClick={() => setView('summary')}
-            className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${view === 'summary' ? 'bg-jit-red text-white border-jit-red' : 'bg-white text-[#1E1F20] border-[#E2E2DE]'}`}
-          >
-            <BarChart3 className="w-3.5 h-3.5" /> Class summary
-          </button>
+        <div className="flex flex-wrap gap-2">
+          <ViewTab active={view === 'take'} onClick={() => setView('take')} icon={<ListChecks className="w-3.5 h-3.5" />} label={isStaffAdmin ? 'Lectures' : 'Take attendance'} />
+          <ViewTab active={view === 'summary'} onClick={() => setView('summary')} icon={<BarChart3 className="w-3.5 h-3.5" />} label="Class summary" />
+          <ViewTab active={view === 'alerts'} onClick={() => setView('alerts')} icon={<Bell className="w-3.5 h-3.5" />} label="Alerts" />
+          <ViewTab
+            active={view === 'corrections'}
+            onClick={() => setView('corrections')}
+            icon={<Inbox className="w-3.5 h-3.5" />}
+            label="Correction requests"
+            badge={pendingCorrections > 0 ? pendingCorrections : undefined}
+          />
         </div>
       </div>
 
       {classesError && <ErrorBox message={classesError} />}
-      {!classesError && classes.length === 0 && (
+      {!classesError && classes.length === 0 && (view === 'take' || view === 'summary') && (
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-6 text-sm text-[#737775]">
-          You have no classes allocated yet. Ask your department admin to allocate subjects to you.
+          {isStaffAdmin
+            ? 'No subjects have been allocated to faculty yet, so there are no classes to show.'
+            : 'You have no classes allocated yet. Ask your department admin to allocate subjects to you.'}
         </div>
       )}
 
-      {classes.length > 0 && (
+      {view === 'alerts' && <AttendanceAlertsPanel />}
+
+      {view === 'corrections' && (
+        <AttendanceCorrectionsPanel
+          items={corrections}
+          error={correctionsError}
+          onChanged={(message) => {
+            showToast(message);
+            loadCorrections();
+            loadRegister();
+            loadSessions();
+          }}
+        />
+      )}
+
+      {classes.length > 0 && (view === 'take' || view === 'summary') && (
         <div className="bg-white rounded-2xl p-4 md:p-5 border border-[#E2E2DE] shadow-2xs grid grid-cols-1 md:grid-cols-12 gap-3">
           <Field label="Class" className="md:col-span-5">
             <select value={classKey} onChange={(e) => setClassKey(e.target.value)} className={inputCls}>
@@ -410,7 +511,7 @@ export const FacultyAttendanceView: React.FC = () => {
         </div>
       )}
 
-      {registerError && <ErrorBox message={registerError} />}
+      {registerError && (view === 'take' || view === 'summary') && <ErrorBox message={registerError} />}
 
       {/* ---------------- TAKE ATTENDANCE ---------------- */}
       {view === 'take' && selectedClass && (
@@ -443,16 +544,23 @@ export const FacultyAttendanceView: React.FC = () => {
 
           {/* Existing session banner */}
           {session && (
-            <div className={`rounded-xl p-3.5 border text-xs flex items-start gap-2 ${locked ? 'bg-[#F4F4F2] border-[#E2E2DE] text-[#454746]' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
-              {locked ? <Lock className="w-4 h-4 mt-0.5 shrink-0" /> : <Pencil className="w-4 h-4 mt-0.5 shrink-0" />}
+            <div className={`rounded-xl p-3.5 border text-xs flex items-start gap-2 ${
+              locked ? 'bg-[#F4F4F2] border-[#E2E2DE] text-[#454746]'
+                : correctingLocked ? 'bg-jit-red-light border-jit-red/30 text-[#1E1F20]'
+                : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+              {locked ? <Lock className="w-4 h-4 mt-0.5 shrink-0" />
+                : correctingLocked ? <ShieldAlert className="w-4 h-4 mt-0.5 shrink-0 text-jit-red" />
+                : <Pencil className="w-4 h-4 mt-0.5 shrink-0" />}
               <div>
                 Attendance for this lecture was recorded by <b>{session.recordedBy}</b> on {formatDateTime(session.createdAt)}
                 {session.lastEditedBy && <> and last edited by <b>{session.lastEditedBy}</b> on {formatDateTime(session.updatedAt)}</>}.{' '}
                 {locked
-                  ? 'It is now locked. Ask your department admin if it needs a correction.'
-                  : session.editableUntil
-                    ? `You are editing it — changes allowed until ${formatDateTime(session.editableUntil)}.`
-                    : 'You are editing it.'}
+                  ? 'It is now locked. Ask your department admin if it needs a correction. Students can also ask for a review of their own absence, which appears under Correction requests.'
+                  : correctingLocked
+                    ? 'This record is past the faculty edit window. You can still correct it as an administrator; you will be asked for a reason, and the change is recorded in the audit log.'
+                    : session.editableUntil
+                      ? `You are editing it — changes allowed until ${formatDateTime(session.editableUntil)}.`
+                      : 'You are editing it.'}
               </div>
             </div>
           )}
@@ -546,9 +654,14 @@ export const FacultyAttendanceView: React.FC = () => {
                         <td className="px-4 py-2">{s.recordedBy}</td>
                         <td className="px-4 py-2">
                           <div className="flex justify-end gap-1.5">
-                            <button onClick={() => openSession(s)} className={smallBtn}>{s.editable ? 'Open / edit' : 'View'}</button>
+                            {s.locked && (
+                              <span className="self-center text-[#737775]" title={s.editable ? 'Past the faculty edit window — changes need a reason' : 'Locked'}>
+                                <Lock className="w-3.5 h-3.5" />
+                              </span>
+                            )}
+                            <button onClick={() => openSession(s)} className={smallBtn}>{s.editable ? (s.locked ? 'Open / correct' : 'Open / edit') : 'View'}</button>
                             {s.editable && (
-                              <button onClick={() => deleteSession(s)} className="p-1.5 rounded-lg border border-[#E2E2DE] text-jit-red hover:bg-jit-red-light" title="Delete">
+                              <button onClick={() => openDelete(s)} className="p-1.5 rounded-lg border border-[#E2E2DE] text-jit-red hover:bg-jit-red-light" title="Delete">
                                 <Trash2 className="w-3.5 h-3.5" />
                               </button>
                             )}
@@ -573,8 +686,8 @@ export const FacultyAttendanceView: React.FC = () => {
                 </div>
                 <div className="flex items-center gap-2">
                   {saveError && <span className="text-xs text-jit-red">{saveError}</span>}
-                  <button onClick={() => { setSaveError(null); setConfirmOpen(true); }} className="px-4 py-2 rounded-xl bg-jit-red hover:bg-jit-red-dark text-white text-xs font-bold flex items-center gap-1.5">
-                    <CheckCircle2 className="w-4 h-4" /> {session ? 'Update attendance' : 'Save attendance'}
+                  <button onClick={() => { setSaveError(null); setCorrectionReason(''); setConfirmOpen(true); }} className="px-4 py-2 rounded-xl bg-jit-red hover:bg-jit-red-dark text-white text-xs font-bold flex items-center gap-1.5">
+                    <CheckCircle2 className="w-4 h-4" /> {correctingLocked ? 'Correct attendance' : session ? 'Update attendance' : 'Save attendance'}
                   </button>
                 </div>
               </div>
@@ -644,7 +757,7 @@ export const FacultyAttendanceView: React.FC = () => {
       {confirmOpen && (
         <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !saving && setConfirmOpen(false)}>
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-            <h3 className="text-base font-bold text-[#1E1F20] font-heading">{session ? 'Update' : 'Save'} attendance?</h3>
+            <h3 className="text-base font-bold text-[#1E1F20] font-heading">{correctingLocked ? 'Correct locked' : session ? 'Update' : 'Save'} attendance?</h3>
             <p className="text-xs text-[#737775] mt-1">
               {selectedClass?.label} · {formatDate(date)} · Lecture {slot}
             </p>
@@ -671,11 +784,73 @@ export const FacultyAttendanceView: React.FC = () => {
                 </div>
               </div>
             )}
+            {correctingLocked && (
+              <label className="block mt-3 text-xs">
+                <span className="block font-bold text-[#1E1F20] mb-1">Reason for the correction (required, audited)</span>
+                <textarea
+                  value={correctionReason}
+                  onChange={(e) => setCorrectionReason(e.target.value)}
+                  maxLength={500}
+                  rows={2}
+                  autoFocus
+                  placeholder="e.g. Faculty marked the wrong division; verified with the lab register."
+                  className="w-full px-3 py-2 text-xs border border-[#E2E2DE] rounded-lg"
+                />
+              </label>
+            )}
             {saveError && <p className="text-xs text-jit-red mt-3">{saveError}</p>}
             <div className="mt-4 flex justify-end gap-2">
               <button disabled={saving} onClick={() => setConfirmOpen(false)} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E2DE]">Back</button>
-              <button disabled={saving} onClick={save} className="px-4 py-2 rounded-xl text-xs font-bold bg-jit-red text-white flex items-center gap-1.5 disabled:opacity-60">
+              <button
+                disabled={saving || (correctingLocked && correctionReason.trim().length < MIN_CORRECTION_REASON)}
+                onClick={save}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-jit-red text-white flex items-center gap-1.5 disabled:opacity-60"
+              >
                 {saving && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Confirm
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Delete dialog */}
+      {deleteTarget && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !deleting && setDeleteTarget(null)}>
+          <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-base font-bold text-[#1E1F20] font-heading flex items-center gap-2">
+              <Trash2 className="w-4 h-4 text-jit-red" /> Delete this lecture's attendance?
+            </h3>
+            <p className="text-xs text-[#737775] mt-1">
+              {selectedClass?.label} · {formatDate(deleteTarget.sessionDate)} · Lecture {deleteTarget.lectureSlot} ·{' '}
+              {deleteTarget.presentCount}/{deleteTarget.totalStudents} present
+            </p>
+            <p className="text-xs text-[#454746] mt-3">
+              All {deleteTarget.totalStudents} records for this lecture are removed and students' percentages are
+              recalculated. Any correction requests for it are removed too.
+            </p>
+            <label className="block mt-3 text-xs">
+              <span className="block font-bold text-[#1E1F20] mb-1">
+                {deleteTarget.locked ? 'Reason (required, audited)' : 'Reason (optional)'}
+              </span>
+              <textarea
+                value={deleteReason}
+                onChange={(e) => setDeleteReason(e.target.value)}
+                maxLength={500}
+                rows={2}
+                autoFocus
+                placeholder="e.g. Recorded under the wrong subject."
+                className="w-full px-3 py-2 text-xs border border-[#E2E2DE] rounded-lg"
+              />
+            </label>
+            {deleteError && <p className="text-xs text-jit-red mt-3">{deleteError}</p>}
+            <div className="mt-4 flex justify-end gap-2">
+              <button disabled={deleting} onClick={() => setDeleteTarget(null)} className="px-4 py-2 rounded-xl text-xs font-semibold border border-[#E2E2DE]">Cancel</button>
+              <button
+                disabled={deleting || (deleteTarget.locked && deleteReason.trim().length < MIN_CORRECTION_REASON)}
+                onClick={confirmDelete}
+                className="px-4 py-2 rounded-xl text-xs font-bold bg-jit-red text-white flex items-center gap-1.5 disabled:opacity-60"
+              >
+                {deleting && <Loader2 className="w-3.5 h-3.5 animate-spin" />} Delete
               </button>
             </div>
           </div>
@@ -684,6 +859,21 @@ export const FacultyAttendanceView: React.FC = () => {
     </div>
   );
 };
+
+const ViewTab: React.FC<{ active: boolean; onClick: () => void; icon: React.ReactNode; label: string; badge?: number }> = ({
+  active, onClick, icon, label, badge,
+}) => (
+  <button
+    onClick={onClick}
+    aria-pressed={active}
+    className={`px-3.5 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 border ${active ? 'bg-jit-red text-white border-jit-red' : 'bg-white text-[#1E1F20] border-[#E2E2DE] hover:bg-[#F7F7F4]'}`}
+  >
+    {icon} {label}
+    {badge != null && (
+      <span className={`ml-0.5 min-w-[18px] px-1 py-px rounded-full text-[10px] leading-4 text-center ${active ? 'bg-white text-jit-red' : 'bg-jit-red text-white'}`}>{badge}</span>
+    )}
+  </button>
+);
 
 const inputCls = 'w-full px-3 py-2 text-xs border border-[#E2E2DE] rounded-lg bg-white disabled:bg-[#F4F4F2] disabled:text-[#737775]';
 const smallBtn = 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-[#E2E2DE] hover:bg-[#F7F7F4] disabled:opacity-50 disabled:cursor-not-allowed';

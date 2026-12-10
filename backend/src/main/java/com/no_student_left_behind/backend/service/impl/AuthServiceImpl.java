@@ -104,6 +104,8 @@ public class AuthServiceImpl implements AuthService {
                 .division(studentOpt.map(StudentProfile::getDivision).orElse(null))
                 .admissionYear(studentOpt.map(StudentProfile::getAdmissionYear).orElse(null))
                 .academicYear(com.no_student_left_behind.backend.config.AcademicCalendar.academicYearLabel(java.time.LocalDate.now()))
+                .passwordChangeRequired(userRepository.findById(userDetails.getId())
+                        .map(u -> Boolean.TRUE.equals(u.getPasswordChangeRequired())).orElse(false))
                 .build();
     }
 

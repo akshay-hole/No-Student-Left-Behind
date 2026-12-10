@@ -66,9 +66,57 @@ public class AttendanceController {
     @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
     public ResponseEntity<Map<String, Object>> deleteSession(
             @PathVariable Long id,
+            @RequestParam(required = false) String reason,
             @AuthenticationPrincipal UserDetails userDetails) {
-        attendanceService.deleteSession(attendanceService.actor(userDetails), id);
+        attendanceService.deleteSession(attendanceService.actor(userDetails), id, reason);
         return ResponseEntity.ok(Map.of("success", true, "id", id));
+    }
+
+    /** Early-warning list: students below the requirement, at the limit or absent repeatedly, per subject. */
+    @GetMapping("/alerts")
+    @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<Map<String, Object>> getAlerts(@AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(attendanceService.getAlerts(attendanceService.actor(userDetails)));
+    }
+
+    /** Students' pending correction requests for the caller's classes. */
+    @GetMapping("/corrections")
+    @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<List<Map<String, Object>>> getPendingCorrections(@AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(attendanceService.getPendingCorrections(attendanceService.actor(userDetails)));
+    }
+
+    @PostMapping("/corrections/{id}/approve")
+    @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<Map<String, Object>> approveCorrection(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(attendanceService.approveCorrection(attendanceService.actor(userDetails), id,
+                body == null ? null : body.get("note")));
+    }
+
+    @PostMapping("/corrections/{id}/reject")
+    @PreAuthorize("hasAnyRole('FACULTY', 'ADMIN', 'DEPT_ADMIN')")
+    public ResponseEntity<Map<String, Object>> rejectCorrection(
+            @PathVariable Long id,
+            @RequestBody(required = false) Map<String, String> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        return ResponseEntity.ok(attendanceService.rejectCorrection(attendanceService.actor(userDetails), id,
+                body == null ? null : body.get("reason")));
+    }
+
+    /** A student asks to correct one of their own absences. Body: {recordId, reason}. */
+    @PostMapping("/me/corrections")
+    @PreAuthorize("hasRole('STUDENT')")
+    public ResponseEntity<Map<String, Object>> requestCorrection(
+            @RequestBody Map<String, Object> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile own = studentSecurityService.resolveStudentProfile(userDetails, null);
+        Object recordId = body.get("recordId");
+        if (!(recordId instanceof Number n)) throw new IllegalArgumentException("recordId is required.");
+        Object reason = body.get("reason");
+        return ResponseEntity.ok(attendanceService.requestCorrection(own, n.longValue(), reason instanceof String s ? s : null));
     }
 
     /** Per-student attendance for a class with defaulters (below threshold) flagged. */

@@ -20,6 +20,8 @@ export interface AuthUser {
   division?: string;
   admissionYear?: number;
   academicYear?: string;
+  /** Set for accounts created by staff or by CSV import: the temporary password must be replaced first. */
+  passwordChangeRequired?: boolean;
 }
 
 export const DEMO_STUDENT: AuthUser = {
@@ -103,6 +105,7 @@ interface AuthContextType {
   registerStudent: (data: RegisterStudentData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   registerAdmin: (data: RegisterAdminData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   logout: () => void;
+  changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
   switchRole: (role: UserRole) => void;
   isAuthenticated: boolean;
   getAuthHeaders: () => Record<string, string>;
@@ -193,7 +196,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         currentSemester: data.currentSemester,
         division: data.division,
         admissionYear: data.admissionYear,
-        academicYear: data.academicYear
+        academicYear: data.academicYear,
+        passwordChangeRequired: data.passwordChangeRequired === true
       };
 
       localStorage.setItem('nslb_user', JSON.stringify(authUser));
@@ -309,6 +313,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.removeItem('nslb_token');
   };
 
+  const changePassword = async (
+    currentPassword: string,
+    newPassword: string
+  ): Promise<{ success: boolean; error?: string }> => {
+    try {
+      await apiClient.post('/account/password', { currentPassword, newPassword });
+      setUser((prev) => (prev ? { ...prev, passwordChangeRequired: false } : prev));
+      return { success: true };
+    } catch (err: unknown) {
+      return { success: false, error: getApiErrorMessage(err, 'Could not change your password.') };
+    }
+  };
+
   const switchRole = (role: UserRole) => {
     let username = 'ananya';
     if (role === 'FACULTY') username = 'prof.kulkarni';
@@ -335,6 +352,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         registerStudent,
         registerAdmin,
         logout,
+        changePassword,
         switchRole,
         isAuthenticated: !!user,
         getAuthHeaders

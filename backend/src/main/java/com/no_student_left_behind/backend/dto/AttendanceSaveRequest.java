@@ -39,4 +39,8 @@ public class AttendanceSaveRequest {
 
     /** Students the faculty member ticked: absentees in MARK_ABSENT mode, presentees in MARK_PRESENT mode. */
     private List<Long> markedStudentIds = new ArrayList<>();
+
+    /** Required when an administrator changes attendance that is already locked for faculty. */
+    @Size(max = 500, message = "Correction reason must be at most 500 characters.")
+    private String correctionReason;
 }

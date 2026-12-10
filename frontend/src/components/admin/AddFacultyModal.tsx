@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, Users, CheckCircle2 } from 'lucide-react';
-import apiClient from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 
 interface AddFacultyModalProps {
@@ -95,25 +95,8 @@ export const AddFacultyModal: React.FC<AddFacultyModalProps> = ({
         onClose();
       }, 700);
     } catch (err: unknown) {
-      console.warn('Backend creation failed, using client fallback:', err);
-      // Fallback in case of network issue
-      const facultyUser: AdminUserRecord = {
-        id: `usr_fac_${Date.now()}`,
-        name: name.trim(),
-        email: email.trim(),
-        role: 'Faculty',
-        department,
-        identifier: employeeCode.trim(),
-        status: 'Active',
-        registeredDate: 'Today'
-      };
       setIsSubmitting(false);
-      setIsSuccess(true);
-      setTimeout(() => {
-        onAddFaculty(facultyUser);
-        setIsSuccess(false);
-        onClose();
-      }, 600);
+      setErrorMessage(getApiErrorMessage(err, 'The faculty account could not be created. Nothing was saved.'));
     }
   };
 

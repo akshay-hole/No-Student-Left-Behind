@@ -22,6 +22,12 @@ public class InstitutionalPolicyProperties {
     /** How many days back faculty may record a missed lecture (admins are not limited). */
     private Integer attendanceBackdateDays = 7;
     private Integer maxLectureSlotsPerDay = 10;
+    /** Percentage-based attendance alerts start once a subject has held at least this many lectures. */
+    private Integer attendanceAlertMinSessions = 4;
+    /** Consecutive absences in one subject that raise an alert even when the percentage is fine. */
+    private Integer attendanceAbsenceStreakAlert = 3;
+    /** Days after a lecture during which a student may ask for an attendance correction. */
+    private Integer attendanceCorrectionRequestDays = 7;
     /** Time zone used to decide what "today" is for attendance. */
     private String institutionTimezone = "Asia/Kolkata";
     private Double standardPassingPercentage = 40.0;

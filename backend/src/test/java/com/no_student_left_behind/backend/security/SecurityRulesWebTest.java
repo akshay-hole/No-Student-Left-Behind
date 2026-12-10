@@ -1,7 +1,10 @@
 package com.no_student_left_behind.backend.security;
 
 import com.no_student_left_behind.backend.config.SecurityConfig;
+import com.no_student_left_behind.backend.controller.AccountController;
 import com.no_student_left_behind.backend.controller.AdminController;
+import com.no_student_left_behind.backend.controller.AttendanceController;
+import com.no_student_left_behind.backend.controller.StudentImportController;
 import com.no_student_left_behind.backend.controller.AiController;
 import com.no_student_left_behind.backend.controller.DepartmentController;
 import com.no_student_left_behind.backend.controller.FacultyController;
@@ -15,7 +18,10 @@ import com.no_student_left_behind.backend.repository.FacultySubjectAssignmentRep
 import com.no_student_left_behind.backend.repository.MentorshipNoteRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
+import com.no_student_left_behind.backend.service.AccountService;
 import com.no_student_left_behind.backend.service.AdminService;
+import com.no_student_left_behind.backend.service.AttendanceService;
+import com.no_student_left_behind.backend.service.StudentImportService;
 import com.no_student_left_behind.backend.service.AiService;
 import com.no_student_left_behind.backend.service.AuditLogService;
 import com.no_student_left_behind.backend.service.DataInitializerService;
@@ -54,7 +60,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * never connects to a database or an AI provider.
  */
 @WebMvcTest(controllers = {AiController.class, AdminController.class, DepartmentController.class, FacultyController.class,
-        QuestionBankController.class, OpportunityCatalogController.class, RecommendationController.class})
+        QuestionBankController.class, OpportunityCatalogController.class, RecommendationController.class,
+        AttendanceController.class, StudentImportController.class, AccountController.class})
 @Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, StudentSecurityService.class})
 class SecurityRulesWebTest {
 
@@ -85,6 +92,9 @@ class SecurityRulesWebTest {
     @MockBean private OpportunityCatalogService opportunityCatalogService;
     @MockBean private OpportunityStudentService opportunityStudentService;
     @MockBean private RecommendationService recommendationService;
+    @MockBean private AttendanceService attendanceService;
+    @MockBean private StudentImportService studentImportService;
+    @MockBean private AccountService accountService;
 
     private final StudentProfile alice = StudentProfile.builder().id(1L).branch("Computer Engineering").build();
     private final StudentProfile bob = StudentProfile.builder().id(2L).branch("Mechanical Engineering").build();
@@ -191,6 +201,41 @@ class SecurityRulesWebTest {
         expect(post("/api/v1/recommendations/opportunities/7/progress").contentType("application/json").content(body), "STUDENT", 200);
         // the profile is always the caller's own, never one named in the request
         verify(opportunityStudentService, times(1)).act(eq(alice), eq(7L), eq("SAVE"), isNull(), isNull());
+    }
+
+    @Test
+    void attendanceAlertsAndCorrectionReviewAreStaffOnly() throws Exception {
+        expect(get("/api/v1/attendance/alerts"), "STUDENT", 403);
+        expect(get("/api/v1/attendance/corrections"), "STUDENT", 403);
+        expect(post("/api/v1/attendance/corrections/1/approve"), "STUDENT", 403);
+        expect(get("/api/v1/attendance/alerts"), "FACULTY", 200);
+        expect(get("/api/v1/attendance/corrections"), "DEPT_ADMIN", 200);
+        verify(attendanceService, never()).approveCorrection(any(), anyLong(), any());
+    }
+
+    @Test
+    void onlyStudentsRequestCorrectionsAndOnlyForThemselves() throws Exception {
+        String body = "{\"recordId\":5,\"reason\":\"I was present in class\"}";
+        expect(post("/api/v1/attendance/me/corrections").contentType("application/json").content(body), "FACULTY", 403);
+        expect(post("/api/v1/attendance/me/corrections").contentType("application/json").content(body), "STUDENT", 200);
+        verify(attendanceService, times(1)).requestCorrection(eq(alice), eq(5L), eq("I was present in class"));
+    }
+
+    @Test
+    void studentImportIsForAdministratorsOnly() throws Exception {
+        String body = "{\"csv\":\"x\",\"dryRun\":true}";
+        expect(post("/api/v1/admin/students/import").contentType("application/json").content(body), "STUDENT", 403);
+        expect(post("/api/v1/admin/students/import").contentType("application/json").content(body), "FACULTY", 403);
+        expect(post("/api/v1/admin/students/import").contentType("application/json").content(body), "DEPT_ADMIN", 200);
+        verify(studentImportService, times(1)).importCsv(any(), eq("x"), eq(true));
+    }
+
+    @Test
+    void changingAPasswordRequiresSigningIn() throws Exception {
+        String body = "{\"currentPassword\":\"old\",\"newPassword\":\"New12345\"}";
+        mvc.perform(post("/api/v1/account/password").contentType("application/json").content(body)).andExpect(status().isUnauthorized());
+        expect(post("/api/v1/account/password").contentType("application/json").content(body), "STUDENT", 200);
+        verify(accountService, times(1)).changePassword("alice", "old", "New12345");
     }
 
     // ------------------------------------------------------------ BOLA

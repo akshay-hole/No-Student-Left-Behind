@@ -125,6 +125,7 @@ public class FacultyServiceImpl implements FacultyService {
                 .firstName(request.getFirstName().trim())
                 .lastName(request.getLastName() != null ? request.getLastName().trim() : "")
                 .isActive(true)
+                .passwordChangeRequired(true) // chosen by staff, not the student
                 .roles(roles)
                 .build();
 

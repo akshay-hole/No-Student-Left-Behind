@@ -28,4 +28,6 @@ public class AuthResponse {
     private String division;
     private Integer admissionYear;
     private String academicYear;
+    /** True when the user must replace a password chosen by an administrator. */
+    private boolean passwordChangeRequired;
 }

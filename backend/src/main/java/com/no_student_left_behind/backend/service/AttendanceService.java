@@ -43,6 +43,9 @@ public class AttendanceService {
     private final StudentAcademicService studentAcademicService;
     private final AuditLogService auditLogService;
     private final InstitutionalPolicyProperties policy;
+    private final AttendanceCorrectionRequestRepository correctionRepository;
+
+    static final int MIN_REASON_LENGTH = 5;
 
     // ------------------------------------------------------------------ pure helpers (unit tested)
 
@@ -166,9 +169,23 @@ public class AttendanceService {
     }
 
     private boolean isEditable(Actor a, AttendanceSession s) {
-        if (a.staffAdmin()) return true;
+        return a.staffAdmin() || withinFacultyWindow(s);
+    }
+
+    /** Faculty may change a lecture only for a limited time after first saving it. */
+    private boolean withinFacultyWindow(AttendanceSession s) {
         LocalDateTime created = s.getCreatedAt() != null ? s.getCreatedAt() : LocalDateTime.now();
         return LocalDateTime.now().isBefore(created.plusHours(policy.getAttendanceEditWindowHours()));
+    }
+
+    /** Administrators may change locked attendance, but must say why (kept in the audit log). */
+    private static String requireCorrectionReason(String reason, String what) {
+        String r = reason == null ? "" : reason.trim();
+        if (r.length() < MIN_REASON_LENGTH) {
+            throw new IllegalArgumentException("This attendance is locked for faculty. Give a reason for " + what
+                    + " (at least " + MIN_REASON_LENGTH + " characters); it is kept in the audit log.");
+        }
+        return r.length() > 500 ? r.substring(0, 500) : r;
     }
 
     private Subject loadSubject(Long subjectId) {
@@ -244,6 +261,8 @@ public class AttendanceService {
         m.put("createdAt", s.getCreatedAt() != null ? s.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant() : null);
         m.put("updatedAt", s.getUpdatedAt() != null ? s.getUpdatedAt().atZone(ZoneId.systemDefault()).toInstant() : null);
         m.put("editable", isEditable(a, s));
+        // Past the faculty edit window: only admins can change it, and they must give a reason.
+        m.put("locked", !withinFacultyWindow(s));
         m.put("editableUntil", a.staffAdmin() || s.getCreatedAt() == null ? null
                 : s.getCreatedAt().plusHours(policy.getAttendanceEditWindowHours()).atZone(ZoneId.systemDefault()).toInstant());
         return m;
@@ -352,12 +371,16 @@ public class AttendanceService {
         Optional<AttendanceSession> existing = sessionRepository
                 .findBySubjectIdAndDivisionAndSessionDateAndLectureSlot(subject.getId(), division, req.getSessionDate(), slot);
         boolean isUpdate = existing.isPresent();
+        String correctionReason = null;
         AttendanceSession session;
         if (isUpdate) {
             session = existing.get();
             if (!isEditable(a, session)) {
                 throw new IllegalStateException("This attendance was recorded more than " + policy.getAttendanceEditWindowHours()
                         + " hours ago and is locked. Ask your department admin to correct it.");
+            }
+            if (!withinFacultyWindow(session)) {
+                correctionReason = requireCorrectionReason(req.getCorrectionReason(), "changing it");
             }
             session.setLastEditedBy(a.username());
         } else {
@@ -401,7 +424,8 @@ public class AttendanceService {
                 ALL_DIVISIONS.equals(division) ? "All" : "Div " + division, req.getSessionDate(), slot);
         String details = String.format("%s: %d present / %d absent of %d (mode %s)%s",
                 isUpdate ? "Updated" : "Recorded", presentCount, students.size() - presentCount, students.size(), mode,
-                isUpdate ? ", " + changed + " status change(s)" : "");
+                isUpdate ? ", " + changed + " status change(s)" : "")
+                + (correctionReason != null ? ". Locked-record correction, reason: " + correctionReason : "");
         auditLogService.record(isUpdate ? "ATTENDANCE_UPDATED" : "ATTENDANCE_RECORDED", target, subject.getDepartment(),
                 details, isUpdate && a.staffAdmin() ? "Warning" : "Info", a.username());
 
@@ -417,22 +441,25 @@ public class AttendanceService {
     }
 
     @Transactional
-    public void deleteSession(Actor a, Long sessionId) {
+    public void deleteSession(Actor a, Long sessionId, String reason) {
         AttendanceSession s = sessionRepository.findByIdWithSubject(sessionId)
                 .orElseThrow(() -> new IllegalArgumentException("Attendance session not found: " + sessionId));
         requireClassAccess(a, s.getSubject(), s.getDivision());
         if (!isEditable(a, s)) {
             throw new IllegalStateException("This attendance is locked. Ask your department admin to remove it.");
         }
+        String why = withinFacultyWindow(s) ? null : requireCorrectionReason(reason, "deleting it");
         List<Long> studentIds = recordRepository.findBySessionIdWithStudent(sessionId).stream()
                 .map(r -> r.getStudentProfile().getId()).toList();
+        correctionRepository.deleteBySessionId(sessionId);
         recordRepository.deleteBySessionId(sessionId);
         sessionRepository.delete(s);
         sessionRepository.flush();
         recomputeSubjectAttendance(s.getSubject().getId(), studentIds);
         auditLogService.record("ATTENDANCE_DELETED",
                 String.format("Attendance %s %s %s L%d", s.getSubject().getCode(), s.getDivision(), s.getSessionDate(), s.getLectureSlot()),
-                s.getSubject().getDepartment(), "Deleted session with " + studentIds.size() + " records", "Warning", a.username());
+                s.getSubject().getDepartment(), "Deleted session with " + studentIds.size() + " records"
+                        + (why != null ? ". Reason: " + why : ""), "Warning", a.username());
     }
 
     @Transactional(readOnly = true)
@@ -485,19 +512,23 @@ public class AttendanceService {
     @Transactional(readOnly = true)
     public Map<String, Object> getStudentAttendance(StudentProfile profile) {
         double threshold = policy.getAttendanceDeficitThresholdPercentage();
-        List<AttendanceRecord> records = recordRepository.findByStudentWithSession(profile.getId());
+        AttendanceAlertRules.Policy alertPolicy = alertPolicy();
+        List<AttendanceRecord> records = recordRepository.findByStudentWithSession(profile.getId()); // newest first
 
         Map<Long, List<AttendanceRecord>> bySubject = records.stream()
                 .collect(Collectors.groupingBy(r -> r.getSession().getSubject().getId(), LinkedHashMap::new, Collectors.toList()));
         long totalHeld = 0, totalAttended = 0;
         List<Map<String, Object>> subjects = new ArrayList<>();
+        List<Map<String, Object>> alerts = new ArrayList<>();
         for (List<AttendanceRecord> list : bySubject.values()) {
             Subject s = list.get(0).getSession().getSubject();
             long held = list.size();
             long attended = list.stream().filter(r -> AttendanceRecord.PRESENT.equals(r.getStatus())).count();
+            int streak = AttendanceAlertRules.absenceStreak(list.stream().map(AttendanceRecord::getStatus).toList());
             totalHeld += held;
             totalAttended += attended;
             Double pct = percentage(attended, held);
+            List<AttendanceAlertRules.Alert> subjectAlerts = AttendanceAlertRules.evaluate(held, attended, streak, alertPolicy);
             Map<String, Object> m = subjectInfo(s);
             m.put("held", held);
             m.put("attended", attended);
@@ -505,14 +536,31 @@ public class AttendanceService {
             m.put("belowThreshold", pct != null && pct < threshold);
             m.put("classesNeeded", classesNeeded(attended, held, threshold));
             m.put("classesCanMiss", classesCanMiss(attended, held, threshold));
+            m.put("absenceStreak", streak);
+            m.put("alerts", subjectAlerts.stream().map(AttendanceService::alertMap).toList());
             subjects.add(m);
+            for (AttendanceAlertRules.Alert al : subjectAlerts) {
+                Map<String, Object> am = alertMap(al);
+                am.put("subjectId", s.getId());
+                am.put("subjectCode", s.getCode());
+                am.put("subjectName", s.getName());
+                alerts.add(am);
+            }
         }
         subjects.sort(Comparator.comparing((Map<String, Object> m) -> (Double) m.get("percentage"),
                 Comparator.nullsLast(Comparator.naturalOrder())));
+        alerts.sort(Comparator.comparing(m -> AttendanceAlertRules.Level.valueOf((String) m.get("level")).ordinal()));
+
+        Map<Long, AttendanceCorrectionRequest> requestByRecord = new HashMap<>();
+        List<AttendanceCorrectionRequest> requests = correctionRepository.findByStudentWithSession(profile.getId());
+        requests.forEach(c -> requestByRecord.put(c.getRecord().getId(), c));
+        LocalDate oldestCorrectable = today().minusDays(policy.getAttendanceCorrectionRequestDays());
 
         List<Map<String, Object>> recent = records.stream().limit(40).map(r -> {
             AttendanceSession s = r.getSession();
+            AttendanceCorrectionRequest c = requestByRecord.get(r.getId());
             Map<String, Object> m = new LinkedHashMap<>();
+            m.put("recordId", r.getId());
             m.put("sessionDate", s.getSessionDate());
             m.put("lectureSlot", s.getLectureSlot());
             m.put("subjectCode", s.getSubject().getCode());
@@ -520,11 +568,17 @@ public class AttendanceService {
             m.put("sessionType", s.getSessionType());
             m.put("topicCovered", s.getTopicCovered());
             m.put("status", r.getStatus());
+            m.put("correctionStatus", c != null ? c.getStatus() : null);
+            m.put("canRequestCorrection", c == null && AttendanceRecord.ABSENT.equals(r.getStatus())
+                    && !s.getSessionDate().isBefore(oldestCorrectable));
             return m;
         }).toList();
 
         Map<String, Object> res = new LinkedHashMap<>();
         res.put("thresholdPercentage", threshold);
+        res.put("correctionWindowDays", policy.getAttendanceCorrectionRequestDays());
+        res.put("alerts", alerts);
+        res.put("corrections", requests.stream().map(c -> correctionMap(c, false)).toList());
         Map<String, Object> overall = new LinkedHashMap<>();
         overall.put("held", totalHeld);
         overall.put("attended", totalAttended);
@@ -533,6 +587,248 @@ public class AttendanceService {
         res.put("subjects", subjects);
         res.put("recent", recent);
         return res;
+    }
+
+    // ------------------------------------------------------------------ early-warning alerts (FR-FAC-04)
+
+    AttendanceAlertRules.Policy alertPolicy() {
+        return new AttendanceAlertRules.Policy(policy.getAttendanceDeficitThresholdPercentage(),
+                policy.getRiskCriticalAttendancePercentage(), policy.getAttendanceAlertMinSessions(),
+                policy.getAttendanceAbsenceStreakAlert());
+    }
+
+    private static Map<String, Object> alertMap(AttendanceAlertRules.Alert a) {
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("level", a.level().name());
+        m.put("code", a.code());
+        m.put("text", a.text());
+        return m;
+    }
+
+    /**
+     * Per-subject attendance alerts for every class the caller teaches or administers: below the
+     * requirement, below the critical level, at the limit, or a run of consecutive absences. Only
+     * active students currently in that subject's semester are considered.
+     */
+    @Transactional(readOnly = true)
+    public Map<String, Object> getAlerts(Actor a) {
+        AttendanceAlertRules.Policy p = alertPolicy();
+        Map<Long, Subject> subjects = new LinkedHashMap<>();
+        Map<Long, Set<String>> divisions = new HashMap<>();
+        for (ClassKey c : classesFor(a)) {
+            subjects.putIfAbsent(c.subject().getId(), c.subject());
+            divisions.computeIfAbsent(c.subject().getId(), k -> new HashSet<>()).add(c.division());
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        if (!subjects.isEmpty()) {
+            Map<String, long[]> stats = new HashMap<>(); // "student|subject" -> [held, attended]
+            for (Object[] r : recordRepository.countBySubjects(subjects.keySet())) {
+                long attended = r[3] == null ? 0 : ((Number) r[3]).longValue();
+                stats.put(r[0] + "|" + r[1], new long[]{((Number) r[2]).longValue(), attended});
+            }
+            Map<String, List<String>> recent = new HashMap<>();
+            for (Object[] r : recordRepository.recentStatusesBySubjects(subjects.keySet(), today().minusDays(45))) {
+                recent.computeIfAbsent(r[0] + "|" + r[1], k -> new ArrayList<>()).add((String) r[2]);
+            }
+
+            Map<String, List<AttendanceAlertRules.Alert>> flagged = new LinkedHashMap<>();
+            for (Map.Entry<String, long[]> e : stats.entrySet()) {
+                int streak = AttendanceAlertRules.absenceStreak(recent.getOrDefault(e.getKey(), List.of()));
+                List<AttendanceAlertRules.Alert> alerts = AttendanceAlertRules.evaluate(e.getValue()[0], e.getValue()[1], streak, p);
+                if (!alerts.isEmpty()) flagged.put(e.getKey(), alerts);
+            }
+            Set<Long> studentIds = flagged.keySet().stream().map(k -> Long.valueOf(k.substring(0, k.indexOf('|'))))
+                    .collect(Collectors.toSet());
+            Map<Long, StudentProfile> students = studentIds.isEmpty() ? Map.of()
+                    : studentProfileRepository.findByIdInWithUser(studentIds).stream()
+                        .collect(Collectors.toMap(StudentProfile::getId, s -> s));
+
+            for (Map.Entry<String, List<AttendanceAlertRules.Alert>> e : flagged.entrySet()) {
+                String[] key = e.getKey().split("\\|");
+                StudentProfile s = students.get(Long.valueOf(key[0]));
+                Subject subject = subjects.get(Long.valueOf(key[1]));
+                if (s == null || subject == null || s.getUser() == null || Boolean.FALSE.equals(s.getUser().getIsActive())) continue;
+                Integer subjectSem = subject.getSemester() != null ? subject.getSemester().getSemesterNumber() : null;
+                if (subjectSem != null && s.getCurrentSemester() != null && !subjectSem.equals(s.getCurrentSemester())) continue;
+                Set<String> divs = divisions.getOrDefault(subject.getId(), Set.of());
+                if (!divs.contains(ALL_DIVISIONS) && !divs.contains(normalizeDivision(s.getDivision()))) continue;
+
+                long[] st = stats.get(e.getKey());
+                int streak = AttendanceAlertRules.absenceStreak(recent.getOrDefault(e.getKey(), List.of()));
+                Map<String, Object> m = new LinkedHashMap<>();
+                m.put("studentProfileId", s.getId());
+                m.put("name", studentName(s));
+                m.put("rollNumber", s.getRollNumber());
+                m.put("department", s.getBranch());
+                m.put("division", s.getDivision());
+                m.put("subjectId", subject.getId());
+                m.put("subjectCode", subject.getCode());
+                m.put("subjectName", subject.getName());
+                m.put("held", st[0]);
+                m.put("attended", st[1]);
+                m.put("percentage", percentage(st[1], st[0]));
+                m.put("classesNeeded", classesNeeded(st[1], st[0], p.threshold()));
+                m.put("absenceStreak", streak);
+                m.put("level", AttendanceAlertRules.worst(e.getValue()).name());
+                m.put("alerts", e.getValue().stream().map(AttendanceService::alertMap).toList());
+                rows.add(m);
+            }
+            rows.sort(Comparator
+                    .comparing((Map<String, Object> m) -> AttendanceAlertRules.Level.valueOf((String) m.get("level")).ordinal())
+                    .thenComparing(m -> (Double) m.get("percentage"), Comparator.nullsLast(Comparator.naturalOrder()))
+                    .thenComparing(m -> String.valueOf(m.get("rollNumber"))));
+        }
+
+        Map<String, Long> counts = new LinkedHashMap<>();
+        for (AttendanceAlertRules.Level l : AttendanceAlertRules.Level.values()) {
+            counts.put(l.name(), rows.stream().filter(m -> l.name().equals(m.get("level"))).count());
+        }
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("thresholdPercentage", p.threshold());
+        res.put("criticalPercentage", p.critical());
+        res.put("minSessions", p.minSessions());
+        res.put("streakLimit", p.streakLimit());
+        res.put("counts", counts);
+        res.put("studentsFlagged", rows.stream().map(m -> m.get("studentProfileId")).distinct().count());
+        res.put("alerts", rows);
+        return res;
+    }
+
+    // ------------------------------------------------------------------ correction requests
+
+    /** A student asks to correct one of their own ABSENT records (e.g. present but marked absent). */
+    @Transactional
+    public Map<String, Object> requestCorrection(StudentProfile profile, Long recordId, String reason) {
+        if (profile == null) throw new IllegalArgumentException("Student profile required.");
+        AttendanceRecord record = recordRepository.findByIdWithSession(recordId)
+                .orElseThrow(() -> new IllegalArgumentException("Attendance record not found: " + recordId));
+        if (!record.getStudentProfile().getId().equals(profile.getId())) {
+            throw new AccessDeniedException("You can only ask to correct your own attendance.");
+        }
+        if (!AttendanceRecord.ABSENT.equals(record.getStatus())) {
+            throw new IllegalStateException("You are already marked present for this lecture.");
+        }
+        int days = policy.getAttendanceCorrectionRequestDays();
+        if (record.getSession().getSessionDate().isBefore(today().minusDays(days))) {
+            throw new IllegalStateException("Corrections can only be requested within " + days
+                    + " days of the lecture. Speak to your faculty directly.");
+        }
+        if (correctionRepository.existsByRecordId(recordId)) {
+            throw new IllegalStateException("You have already asked for a correction for this lecture.");
+        }
+        String why = reason == null ? "" : reason.trim();
+        if (why.length() < 10) throw new IllegalArgumentException("Explain what happened (at least 10 characters).");
+        if (why.length() > 500) throw new IllegalArgumentException("Keep the explanation under 500 characters.");
+
+        AttendanceCorrectionRequest c = correctionRepository.save(AttendanceCorrectionRequest.builder()
+                .record(record)
+                .session(record.getSession())
+                .studentProfile(record.getStudentProfile())
+                .status(AttendanceCorrectionRequest.PENDING)
+                .reason(why)
+                .build());
+        return correctionMap(c, false);
+    }
+
+    /** Pending requests for classes the caller teaches or administers, oldest first. */
+    @Transactional(readOnly = true)
+    public List<Map<String, Object>> getPendingCorrections(Actor a) {
+        Set<String> classes = a.admin() ? null : classesFor(a).stream()
+                .map(c -> c.subject().getId() + "|" + c.division()).collect(Collectors.toSet());
+        return correctionRepository.findByStatusWithDetails(AttendanceCorrectionRequest.PENDING).stream()
+                .filter(c -> classes == null
+                        || classes.contains(c.getSession().getSubject().getId() + "|" + c.getSession().getDivision())
+                        || classes.contains(c.getSession().getSubject().getId() + "|" + ALL_DIVISIONS))
+                .map(c -> correctionMap(c, true))
+                .toList();
+    }
+
+    @Transactional
+    public Map<String, Object> approveCorrection(Actor a, Long requestId, String note) {
+        AttendanceCorrectionRequest c = requirePendingCorrection(a, requestId);
+        AttendanceSession session = c.getSession();
+        AttendanceRecord record = c.getRecord();
+        boolean changed = AttendanceRecord.ABSENT.equals(record.getStatus());
+        if (changed) {
+            record.setStatus(AttendanceRecord.PRESENT);
+            recordRepository.save(record);
+            session.setPresentCount(Math.min(session.getTotalStudents(), session.getPresentCount() + 1));
+            session.setLastEditedBy(a.username());
+            sessionRepository.save(session);
+        }
+        c.setStatus(AttendanceCorrectionRequest.APPROVED);
+        String cleanNote = note == null || note.isBlank() ? null : note.trim();
+        c.setReviewerNote(cleanNote != null && cleanNote.length() > 500 ? cleanNote.substring(0, 500) : cleanNote);
+        c.setReviewedBy(a.username());
+        c.setReviewedAt(LocalDateTime.now());
+        correctionRepository.saveAndFlush(c);
+        if (changed) recomputeSubjectAttendance(session.getSubject().getId(), List.of(c.getStudentProfile().getId()));
+
+        auditLogService.record("ATTENDANCE_CORRECTED", correctionTarget(c), session.getSubject().getDepartment(),
+                "Approved correction request: " + c.getStudentProfile().getRollNumber() + " ABSENT -> PRESENT"
+                        + (changed ? "" : " (already present)") + ". Student's reason: " + c.getReason(),
+                withinFacultyWindow(session) ? "Info" : "Warning", a.username());
+        return correctionMap(c, true);
+    }
+
+    @Transactional
+    public Map<String, Object> rejectCorrection(Actor a, Long requestId, String reason) {
+        String why = reason == null ? "" : reason.trim();
+        if (why.length() < MIN_REASON_LENGTH) throw new IllegalArgumentException("Tell the student why (at least " + MIN_REASON_LENGTH + " characters).");
+        AttendanceCorrectionRequest c = requirePendingCorrection(a, requestId);
+        c.setStatus(AttendanceCorrectionRequest.REJECTED);
+        c.setReviewerNote(why.length() > 500 ? why.substring(0, 500) : why);
+        c.setReviewedBy(a.username());
+        c.setReviewedAt(LocalDateTime.now());
+        correctionRepository.saveAndFlush(c);
+        auditLogService.record("ATTENDANCE_CORRECTION_REJECTED", correctionTarget(c), c.getSession().getSubject().getDepartment(),
+                "Rejected correction request from " + c.getStudentProfile().getRollNumber() + ": " + why, "Info", a.username());
+        return correctionMap(c, true);
+    }
+
+    private AttendanceCorrectionRequest requirePendingCorrection(Actor a, Long requestId) {
+        AttendanceCorrectionRequest c = correctionRepository.findByIdWithDetails(requestId)
+                .orElseThrow(() -> new IllegalArgumentException("Correction request not found: " + requestId));
+        requireClassAccess(a, c.getSession().getSubject(), c.getSession().getDivision());
+        if (!AttendanceCorrectionRequest.PENDING.equals(c.getStatus())) {
+            throw new IllegalStateException("This request was already " + c.getStatus().toLowerCase(Locale.ROOT) + ".");
+        }
+        return c;
+    }
+
+    private static String correctionTarget(AttendanceCorrectionRequest c) {
+        AttendanceSession s = c.getSession();
+        return String.format("Attendance %s %s %s L%d", s.getSubject().getCode(),
+                ALL_DIVISIONS.equals(s.getDivision()) ? "All" : "Div " + s.getDivision(), s.getSessionDate(), s.getLectureSlot());
+    }
+
+    private static Map<String, Object> correctionMap(AttendanceCorrectionRequest c, boolean withStudent) {
+        AttendanceSession s = c.getSession();
+        Map<String, Object> m = new LinkedHashMap<>();
+        m.put("id", c.getId());
+        m.put("status", c.getStatus());
+        m.put("reason", c.getReason());
+        m.put("reviewerNote", c.getReviewerNote());
+        m.put("reviewedBy", c.getReviewedBy());
+        m.put("reviewedAt", c.getReviewedAt() != null ? c.getReviewedAt().atZone(ZoneId.systemDefault()).toInstant() : null);
+        m.put("createdAt", c.getCreatedAt() != null ? c.getCreatedAt().atZone(ZoneId.systemDefault()).toInstant() : null);
+        m.put("sessionId", s.getId());
+        m.put("sessionDate", s.getSessionDate());
+        m.put("lectureSlot", s.getLectureSlot());
+        m.put("division", s.getDivision());
+        m.put("subjectId", s.getSubject().getId());
+        m.put("subjectCode", s.getSubject().getCode());
+        m.put("subjectName", s.getSubject().getName());
+        m.put("topicCovered", s.getTopicCovered());
+        if (withStudent) {
+            StudentProfile p = c.getStudentProfile();
+            m.put("studentProfileId", p.getId());
+            m.put("studentName", studentName(p));
+            m.put("rollNumber", p.getRollNumber());
+            m.put("recordedBy", s.getRecordedBy());
+        }
+        return m;
     }
 
     // ------------------------------------------------------------------ derived percentages

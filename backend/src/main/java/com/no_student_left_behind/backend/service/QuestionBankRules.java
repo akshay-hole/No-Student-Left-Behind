@@ -1,5 +1,6 @@
 package com.no_student_left_behind.backend.service;
 
+import com.no_student_left_behind.backend.util.CsvParser;
 import com.no_student_left_behind.backend.dto.QuestionBankRequest;
 
 import java.util.ArrayList;
@@ -97,64 +98,9 @@ public final class QuestionBankRules {
 
     // ------------------------------------------------------------------------ CSV
 
-    /**
-     * RFC 4180 style parser: comma separated, double-quoted fields may contain commas, quotes
-     * ("" = one quote) and line breaks. Blank lines are skipped. Each {@link CsvRow} records
-     * the 1-based line number it starts on, for error messages.
-     */
+    /** Parses CSV text (see {@link CsvParser}); each row keeps its 1-based starting line number. */
     public static List<CsvRow> parseCsv(String text) {
-        List<CsvRow> rows = new ArrayList<>();
-        if (text == null) return rows;
-        String s = text.startsWith("﻿") ? text.substring(1) : text;
-
-        List<String> fields = new ArrayList<>();
-        StringBuilder cell = new StringBuilder();
-        boolean inQuotes = false;
-        int line = 1;
-        int rowStartLine = 1;
-
-        for (int i = 0; i < s.length(); i++) {
-            char c = s.charAt(i);
-            if (inQuotes) {
-                if (c == '"') {
-                    if (i + 1 < s.length() && s.charAt(i + 1) == '"') {
-                        cell.append('"');
-                        i++;
-                    } else {
-                        inQuotes = false;
-                    }
-                } else {
-                    if (c == '\n') line++;
-                    cell.append(c);
-                }
-                continue;
-            }
-            if (c == '"') {
-                inQuotes = true;
-            } else if (c == ',') {
-                fields.add(cell.toString());
-                cell.setLength(0);
-            } else if (c == '\r') {
-                // handled with the following \n (or ignored if alone)
-            } else if (c == '\n') {
-                fields.add(cell.toString());
-                cell.setLength(0);
-                addRow(rows, fields, rowStartLine);
-                fields = new ArrayList<>();
-                line++;
-                rowStartLine = line;
-            } else {
-                cell.append(c);
-            }
-        }
-        fields.add(cell.toString());
-        addRow(rows, fields, rowStartLine);
-        return rows;
-    }
-
-    private static void addRow(List<CsvRow> rows, List<String> fields, int line) {
-        boolean blank = fields.stream().allMatch(f -> f == null || f.isBlank());
-        if (!blank) rows.add(new CsvRow(line, List.copyOf(fields)));
+        return CsvParser.parse(text).stream().map(r -> new CsvRow(r.line(), r.cells())).toList();
     }
 
     /** True when the row is the template header (first cell "topic"). */

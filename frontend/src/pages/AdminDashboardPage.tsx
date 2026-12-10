@@ -8,7 +8,7 @@ import {
   AlertTriangle,
   ArrowRight
 } from 'lucide-react';
-import { Settings, RefreshCw, Server, Shield, Layers, BookOpen } from 'lucide-react';
+import { Settings, RefreshCw, Server, Shield, Layers, BookOpen, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type AdminDashboardData, type AdminUserRecord, type SystemAuditEvent } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
@@ -27,6 +27,8 @@ import { CurriculumManagementView } from '../components/admin/CurriculumManageme
 import { AssessmentSchemeManagerView } from '../components/admin/AssessmentSchemeManagerView';
 import { QuestionBankView } from '../components/faculty/QuestionBankView';
 import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
+import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
+import { StudentImportModal } from '../components/admin/StudentImportModal';
 import { EditUserModal } from '../components/admin/EditUserModal';
 import apiClient from '../services/apiClient';
 
@@ -65,6 +67,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [isResettingData, setIsResettingData] = useState(false);
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [isCreateDeptOpen, setIsCreateDeptOpen] = useState(false);
   const [deptToEdit, setDeptToEdit] = useState<DepartmentRecord | null>(null);
   const [deptToAppointHod, setDeptToAppointHod] = useState<DepartmentRecord | null>(null);
@@ -395,6 +398,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="bg-white hover:bg-[#F7F7F4] text-[#1E1F20] border border-[#E2E2DE] text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Import CSV</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setIsAddStudentOpen(true)}
                 className="bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
               >
@@ -659,6 +670,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* 5c. LEARNING OPPORTUNITIES (catalogue + completion claims) */}
       {currentTab === 'admin-opportunities' && (
         <OpportunityCatalogView />
+      )}
+
+      {/* 5d. ATTENDANCE: locked-record corrections, alerts and student correction requests */}
+      {currentTab === 'admin-attendance' && (
+        <FacultyAttendanceView />
       )}
 
       {/* 6. SECURITY & AUDIT LOGS DEDICATED FULL PAGE */}
@@ -1087,6 +1103,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         isOpen={isAddStudentOpen}
         onClose={() => setIsAddStudentOpen(false)}
         onAddStudent={handleAddStudent}
+      />
+
+      <StudentImportModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onImported={(count) => {
+          fetchAdminLive();
+          showToast(`${count} students imported. They must set a new password at first sign-in.`);
+        }}
       />
 
       <DeactivateAccountModal

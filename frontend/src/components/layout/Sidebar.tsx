@@ -52,6 +52,7 @@ export type NavTab =
   | 'admin-assessments'
   | 'admin-question-bank'
   | 'admin-opportunities'
+  | 'admin-attendance'
   | 'admin-audit'
   | 'admin-settings';
 
@@ -96,7 +97,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const facultyNavItems = [
     { id: 'faculty-overview' as NavTab, label: 'Cohort Overview', icon: BookOpen },
     { id: 'faculty-students' as NavTab, label: 'Authorized Students', icon: Users },
-    { id: 'faculty-attendance' as NavTab, label: 'Take Attendance', icon: CalendarCheck },
+    { id: 'faculty-attendance' as NavTab, label: 'Attendance & Alerts', icon: CalendarCheck },
     { id: 'faculty-assignments' as NavTab, label: 'Exam Results & Remedial Tracker', icon: ClipboardCheck },
     { id: 'diagnostics' as NavTab, label: 'Diagnostics & Clusters', icon: Stethoscope },
     { id: 'faculty-question-bank' as NavTab, label: 'Question Bank', icon: Library },
@@ -115,6 +116,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'admin-assessments' as NavTab, label: 'Assessment Schemes', icon: Calculator },
     { id: 'admin-question-bank' as NavTab, label: 'Question Bank', icon: Library },
     { id: 'admin-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
+    { id: 'admin-attendance' as NavTab, label: 'Attendance & Corrections', icon: CalendarCheck },
     { id: 'admin-audit' as NavTab, label: 'Security & Audit Logs', icon: Terminal },
     { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
   ];

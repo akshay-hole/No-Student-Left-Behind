@@ -25,6 +25,7 @@ import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceVi
 import { StudentAttendanceView } from '../components/student/StudentAttendanceView';
 import { QuestionBankView } from '../components/faculty/QuestionBankView';
 import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
+import { ChangePasswordModal } from '../components/layout/ChangePasswordModal';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
@@ -56,6 +57,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-assessments': '/admin/assessments',
   'admin-question-bank': '/admin/question-bank',
   'admin-opportunities': '/admin/opportunities',
+  'admin-attendance': '/admin/attendance',
   'admin-audit': '/admin/audit',
   'admin-settings': '/admin/settings',
 };
@@ -285,6 +287,10 @@ const AuthenticatedLayout: React.FC = () => {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onNavigateLogin={() => {}}
+        onNavigateTab={(tab) => {
+          handleSelectTab(tab);
+          mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -306,6 +312,9 @@ const AuthenticatedLayout: React.FC = () => {
           {renderActiveView()}
         </main>
       </div>
+
+      {/* Accounts created by staff or CSV import must replace their temporary password first. */}
+      {user.passwordChangeRequired && <ChangePasswordModal required />}
     </div>
   );
 };
