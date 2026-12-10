@@ -5,7 +5,9 @@ import com.no_student_left_behind.backend.controller.AdminController;
 import com.no_student_left_behind.backend.controller.AiController;
 import com.no_student_left_behind.backend.controller.DepartmentController;
 import com.no_student_left_behind.backend.controller.FacultyController;
+import com.no_student_left_behind.backend.controller.OpportunityCatalogController;
 import com.no_student_left_behind.backend.controller.QuestionBankController;
+import com.no_student_left_behind.backend.controller.RecommendationController;
 import com.no_student_left_behind.backend.entity.FacultyProfile;
 import com.no_student_left_behind.backend.entity.StudentProfile;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
@@ -23,7 +25,10 @@ import com.no_student_left_behind.backend.service.DepartmentService;
 import com.no_student_left_behind.backend.service.FacultyAssignmentService;
 import com.no_student_left_behind.backend.service.FacultyInsightsService;
 import com.no_student_left_behind.backend.service.FacultyService;
+import com.no_student_left_behind.backend.service.OpportunityCatalogService;
+import com.no_student_left_behind.backend.service.OpportunityStudentService;
 import com.no_student_left_behind.backend.service.QuestionBankService;
+import com.no_student_left_behind.backend.service.RecommendationService;
 import com.no_student_left_behind.backend.service.TeachingAllocationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -49,7 +54,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * never connects to a database or an AI provider.
  */
 @WebMvcTest(controllers = {AiController.class, AdminController.class, DepartmentController.class, FacultyController.class,
-        QuestionBankController.class})
+        QuestionBankController.class, OpportunityCatalogController.class, RecommendationController.class})
 @Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, StudentSecurityService.class})
 class SecurityRulesWebTest {
 
@@ -77,6 +82,9 @@ class SecurityRulesWebTest {
     @MockBean private StudentProfileRepository studentProfileRepository;
     @MockBean private UserRepository userRepository;
     @MockBean private QuestionBankService questionBankService;
+    @MockBean private OpportunityCatalogService opportunityCatalogService;
+    @MockBean private OpportunityStudentService opportunityStudentService;
+    @MockBean private RecommendationService recommendationService;
 
     private final StudentProfile alice = StudentProfile.builder().id(1L).branch("Computer Engineering").build();
     private final StudentProfile bob = StudentProfile.builder().id(2L).branch("Mechanical Engineering").build();
@@ -164,6 +172,25 @@ class SecurityRulesWebTest {
         expect(get("/api/v1/question-bank/subjects"), "FACULTY", 200);
         expect(get("/api/v1/question-bank/subjects"), "DEPT_ADMIN", 200);
         verify(questionBankService, never()).setActive(any(), anyLong(), anyBoolean());
+    }
+
+    @Test
+    void opportunityCatalogueAndClaimReviewAreStaffOnly() throws Exception {
+        expect(get("/api/v1/opportunities/manage"), "STUDENT", 403);
+        expect(get("/api/v1/opportunities/manage/claims"), "STUDENT", 403);
+        expect(post("/api/v1/opportunities/manage/claims/1/verify"), "STUDENT", 403);
+        expect(get("/api/v1/opportunities/manage"), "FACULTY", 200);
+        expect(get("/api/v1/opportunities/manage/claims"), "DEPT_ADMIN", 200);
+        verify(opportunityCatalogService, never()).verify(any(), anyLong(), any());
+    }
+
+    @Test
+    void onlyStudentsRecordTheirOwnOpportunityProgress() throws Exception {
+        String body = "{\"action\":\"SAVE\"}";
+        expect(post("/api/v1/recommendations/opportunities/7/progress").contentType("application/json").content(body), "FACULTY", 403);
+        expect(post("/api/v1/recommendations/opportunities/7/progress").contentType("application/json").content(body), "STUDENT", 200);
+        // the profile is always the caller's own, never one named in the request
+        verify(opportunityStudentService, times(1)).act(eq(alice), eq(7L), eq("SAVE"), isNull(), isNull());
     }
 
     // ------------------------------------------------------------ BOLA

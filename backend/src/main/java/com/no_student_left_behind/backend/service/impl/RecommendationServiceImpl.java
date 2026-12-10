@@ -3,9 +3,8 @@ package com.no_student_left_behind.backend.service.impl;
 import com.no_student_left_behind.backend.dto.OpportunityDto;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.CareerGuidanceRecordRepository;
-import com.no_student_left_behind.backend.repository.LearningOpportunityRepository;
-import com.no_student_left_behind.backend.repository.StudentOpportunityRecommendationRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
+import com.no_student_left_behind.backend.service.OpportunityStudentService;
 import com.no_student_left_behind.backend.service.RecommendationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -15,53 +14,27 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class RecommendationServiceImpl implements RecommendationService {
 
-    private final LearningOpportunityRepository opportunityRepository;
-    private final StudentOpportunityRecommendationRepository recommendationRepository;
+    private final OpportunityStudentService opportunityStudentService;
     private final CareerGuidanceRecordRepository careerRepository;
     private final StudentProfileRepository profileRepository;
 
+    /**
+     * Personalised catalogue: relevance is explained from the student's recorded weak topics and
+     * marks (see {@link OpportunityStudentService}); no invented match percentages.
+     */
     @Override
     @Transactional(readOnly = true)
     public List<OpportunityDto> getOpportunitiesForStudent(Long studentProfileId) {
-        if (studentProfileId != null) {
-            List<StudentOpportunityRecommendation> recs = recommendationRepository
-                    .findByStudentProfileIdOrderByMatchScoreDesc(studentProfileId);
-            if (!recs.isEmpty()) {
-                return recs.stream().map(r -> {
-                    LearningOpportunity op = r.getOpportunity();
-                    return OpportunityDto.builder()
-                            .id(op.getId())
-                            .title(op.getTitle())
-                            .provider(op.getProvider())
-                            .badge(op.getBadgeText())
-                            .domain(op.getDomain())
-                            .matchScore(r.getMatchScore())
-                            .externalUrl(op.getExternalUrl())
-                            .deadline(op.getDeadlineStr())
-                            .points(op.getAdvisoryPointsReward())
-                            .build();
-                }).collect(Collectors.toList());
-            }
-        }
-
-        return opportunityRepository.findByIsActiveTrue().stream().map(op -> OpportunityDto.builder()
-                .id(op.getId())
-                .title(op.getTitle())
-                .provider(op.getProvider())
-                .badge(op.getBadgeText())
-                .domain(op.getDomain())
-                .matchScore(94.0)
-                .externalUrl(op.getExternalUrl())
-                .deadline(op.getDeadlineStr())
-                .points(op.getAdvisoryPointsReward())
-                .build()).collect(Collectors.toList());
+        if (studentProfileId == null) return List.of();
+        return profileRepository.findById(studentProfileId)
+                .map(opportunityStudentService::listForStudent)
+                .orElse(List.of());
     }
 
     @Override

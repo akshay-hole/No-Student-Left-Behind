@@ -19,7 +19,8 @@ import {
   Building2,
   Calculator,
   CalendarCheck,
-  Library
+  Library,
+  Award
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -42,6 +43,7 @@ export type NavTab =
   | 'faculty-assignments'
   | 'faculty-attendance'
   | 'faculty-question-bank'
+  | 'faculty-opportunities'
   | 'admin-overview'
   | 'admin-students'
   | 'admin-faculty'
@@ -49,6 +51,7 @@ export type NavTab =
   | 'admin-curriculum'
   | 'admin-assessments'
   | 'admin-question-bank'
+  | 'admin-opportunities'
   | 'admin-audit'
   | 'admin-settings';
 
@@ -97,6 +100,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'faculty-assignments' as NavTab, label: 'Exam Results & Remedial Tracker', icon: ClipboardCheck },
     { id: 'diagnostics' as NavTab, label: 'Diagnostics & Clusters', icon: Stethoscope },
     { id: 'faculty-question-bank' as NavTab, label: 'Question Bank', icon: Library },
+    { id: 'faculty-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
     { id: 'faculty-interventions' as NavTab, label: 'At-Risk Interventions', icon: AlertTriangle },
     { id: 'faculty-grades' as NavTab, label: 'Official Grade Sheet', icon: FileSpreadsheet },
     { id: 'academic-history' as NavTab, label: 'Longitudinal Profiles', icon: History },
@@ -110,6 +114,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'admin-curriculum' as NavTab, label: 'Curriculum & Syllabus', icon: BookOpen },
     { id: 'admin-assessments' as NavTab, label: 'Assessment Schemes', icon: Calculator },
     { id: 'admin-question-bank' as NavTab, label: 'Question Bank', icon: Library },
+    { id: 'admin-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
     { id: 'admin-audit' as NavTab, label: 'Security & Audit Logs', icon: Terminal },
     { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
   ];

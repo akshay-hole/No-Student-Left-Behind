@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.no_student_left_behind.backend.config.AcademicCalendar;
 import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
+import com.no_student_left_behind.backend.service.OpportunityStudentService;
 import com.no_student_left_behind.backend.service.StudentAcademicService;
 
 import java.time.Duration;
@@ -32,14 +33,13 @@ public class DashboardServiceImpl implements DashboardService {
     private final StudentProfileRepository studentProfileRepository;
     private final AssignedMicroTaskRepository microTaskRepository;
     private final StudentWeakTopicRepository weakTopicRepository;
-    private final LearningOpportunityRepository opportunityRepository;
-    private final StudentOpportunityRecommendationRepository recommendationRepository;
     private final AdvisoryPointsLedgerRepository pointsLedgerRepository;
     private final SubjectRepository subjectRepository;
     private final SyllabusTopicRepository topicRepository;
     private final SubjectEnrollmentRepository enrollmentRepository;
     private final StudentAcademicService studentAcademicService;
     private final InstitutionalPolicyProperties policy;
+    private final OpportunityStudentService opportunityStudentService;
 
     @Override
     @Transactional(readOnly = true)
@@ -108,16 +108,12 @@ public class DashboardServiceImpl implements DashboardService {
                 .collect(Collectors.toList());
         int resolvedTopics = (int) weakTopics.stream().filter(w -> Boolean.TRUE.equals(w.getIsResolved())).count();
 
-        // Opportunities: personalised recommendations carry a real match score; the general
-        // catalogue is shown without one rather than with an invented percentage.
-        List<StudentOpportunityRecommendation> recs = recommendationRepository.findByStudentProfileIdOrderByMatchScoreDesc(profile.getId());
-        List<OpportunityDto> oppDtos;
-        if (!recs.isEmpty()) {
-            oppDtos = recs.stream().map(r -> toOpportunity(r.getOpportunity(), r.getMatchScore())).collect(Collectors.toList());
-        } else {
-            oppDtos = opportunityRepository.findByIsActiveTrue().stream()
-                    .map(op -> toOpportunity(op, null)).collect(Collectors.toList());
-        }
+        // Opportunities: the most relevant open items, each with the real reasons it was suggested.
+        List<OpportunityDto> oppDtos = opportunityStudentService.listForStudent(profile).stream()
+                .filter(o -> o.getProgressStatus() == null || !"VERIFIED".equals(o.getProgressStatus()))
+                .filter(o -> !o.isExpired())
+                .limit(4)
+                .collect(Collectors.toList());
 
         // Recent activity: the real points ledger.
         List<AdvisoryPointsLedger> ledger = pointsLedgerRepository.findByStudentProfileIdOrderByRecordedAtDesc(profile.getId());
@@ -186,20 +182,6 @@ public class DashboardServiceImpl implements DashboardService {
             log.warn("Could not build skill radar for student {}: {}", profile.getId(), e.getMessage());
             return List.of();
         }
-    }
-
-    private static OpportunityDto toOpportunity(LearningOpportunity op, Double matchScore) {
-        return OpportunityDto.builder()
-                .id(op.getId())
-                .title(op.getTitle())
-                .provider(op.getProvider())
-                .badge(op.getBadgeText())
-                .domain(op.getDomain())
-                .matchScore(matchScore)
-                .externalUrl(op.getExternalUrl())
-                .deadline(op.getDeadlineStr())
-                .points(op.getAdvisoryPointsReward())
-                .build();
     }
 
     private static String formatDue(AssignedMicroTask t, LocalDate today) {

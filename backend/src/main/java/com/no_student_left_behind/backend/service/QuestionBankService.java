@@ -3,19 +3,12 @@ package com.no_student_left_behind.backend.service;
 import com.no_student_left_behind.backend.dto.QuestionBankRequest;
 import com.no_student_left_behind.backend.entity.DiagnosticQuestion;
 import com.no_student_left_behind.backend.entity.DiagnosticQuiz;
-import com.no_student_left_behind.backend.entity.FacultyProfile;
-import com.no_student_left_behind.backend.entity.FacultySubjectAssignment;
 import com.no_student_left_behind.backend.entity.Subject;
 import com.no_student_left_behind.backend.entity.SyllabusTopic;
 import com.no_student_left_behind.backend.repository.DiagnosticQuestionRepository;
 import com.no_student_left_behind.backend.repository.DiagnosticQuizRepository;
-import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
-import com.no_student_left_behind.backend.repository.FacultySubjectAssignmentRepository;
-import com.no_student_left_behind.backend.repository.SubjectRepository;
 import com.no_student_left_behind.backend.repository.SyllabusTopicRepository;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -37,71 +30,26 @@ public class QuestionBankService {
 
     private final DiagnosticQuestionRepository questionRepository;
     private final DiagnosticQuizRepository quizRepository;
-    private final SubjectRepository subjectRepository;
     private final SyllabusTopicRepository topicRepository;
-    private final FacultyProfileRepository facultyProfileRepository;
-    private final FacultySubjectAssignmentRepository assignmentRepository;
-    private final DepartmentScopeService departmentScopeService;
+    private final StaffScopeService staffScopeService;
     private final AuditLogService auditLogService;
 
-    record Actor(String username, boolean admin, boolean deptAdmin, FacultyProfile faculty) {}
+    private static final String DENIED = "Only faculty and administrators can manage the question bank.";
+    private static final String SUBJECT_DENIED = "You do not manage questions for this subject.";
 
-    private Actor actor(UserDetails userDetails) {
-        if (userDetails == null) throw new AccessDeniedException("Authentication required.");
-        Set<String> roles = userDetails.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
-        boolean admin = roles.contains("ROLE_ADMIN");
-        boolean deptAdmin = roles.contains("ROLE_DEPT_ADMIN");
-        FacultyProfile faculty = facultyProfileRepository.findByUserUsername(userDetails.getUsername()).orElse(null);
-        if (!admin && !deptAdmin && (!roles.contains("ROLE_FACULTY") || faculty == null)) {
-            throw new AccessDeniedException("Only faculty and administrators can manage the question bank.");
-        }
-        return new Actor(userDetails.getUsername(), admin, deptAdmin, faculty);
+    private StaffScopeService.Actor actor(UserDetails userDetails) {
+        return staffScopeService.actor(userDetails, DENIED);
     }
 
-    private List<Subject> manageableSubjects(Actor a) {
-        List<Subject> subjects;
-        if (a.admin()) {
-            subjects = subjectRepository.findAll();
-        } else if (a.deptAdmin()) {
-            subjects = departmentScopeService.getUserAuthorizedDepartmentNames(a.username()).stream()
-                    .flatMap(d -> subjectRepository.findByDepartment(d).stream()).toList();
-        } else {
-            List<Subject> allocated = assignmentRepository.findByFacultyProfileId(a.faculty().getId()).stream()
-                    .filter(x -> !Boolean.FALSE.equals(x.getIsActive()) && x.getSubject() != null)
-                    .map(FacultySubjectAssignment::getSubject)
-                    .toList();
-            subjects = !allocated.isEmpty() || a.faculty().getDepartment() == null
-                    ? allocated
-                    : subjectRepository.findByDepartment(a.faculty().getDepartment());
-        }
-        Map<Long, Subject> unique = new LinkedHashMap<>();
-        for (Subject s : subjects) {
-            if (Boolean.FALSE.equals(s.getIsActive()) || "ARCHIVED".equalsIgnoreCase(s.getStatus())) continue;
-            unique.putIfAbsent(s.getId(), s);
-        }
-        return unique.values().stream()
-                .sorted(Comparator.comparing((Subject s) -> s.getCode() == null ? "" : s.getCode()))
-                .toList();
-    }
-
-    private Subject requireSubject(Actor a, Long subjectId) {
-        Subject subject = subjectRepository.findById(subjectId)
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found: " + subjectId));
-        if (a.admin()) return subject;
-        if (a.deptAdmin() && departmentScopeService.isUserAuthorizedForDepartmentName(a.username(), subject.getDepartment())) {
-            return subject;
-        }
-        boolean allowed = manageableSubjects(a).stream().anyMatch(s -> s.getId().equals(subjectId));
-        if (!allowed) throw new AccessDeniedException("You do not manage questions for this subject.");
-        return subject;
+    private Subject requireSubject(StaffScopeService.Actor a, Long subjectId) {
+        return staffScopeService.requireSubject(a, subjectId, SUBJECT_DENIED);
     }
 
     // ------------------------------------------------------------------------ reads
 
     @Transactional(readOnly = true)
     public List<Map<String, Object>> listSubjects(UserDetails userDetails) {
-        List<Subject> subjects = manageableSubjects(actor(userDetails));
+        List<Subject> subjects = staffScopeService.manageableSubjects(actor(userDetails));
         Map<Long, Long> counts = new HashMap<>();
         if (!subjects.isEmpty()) {
             for (Object[] r : questionRepository.countActiveBySubject(subjects.stream().map(Subject::getId).toList())) {
@@ -117,7 +65,7 @@ public class QuestionBankService {
 
     @Transactional(readOnly = true)
     public Map<String, Object> getBank(UserDetails userDetails, Long subjectId) {
-        Actor a = actor(userDetails);
+        StaffScopeService.Actor a = actor(userDetails);
         Subject subject = requireSubject(a, subjectId);
         List<DiagnosticQuestion> questions = questionRepository.findBankBySubjectId(subjectId);
         List<SyllabusTopic> topics = activeTopics(subjectId);
@@ -156,7 +104,7 @@ public class QuestionBankService {
 
     @Transactional
     public Map<String, Object> create(UserDetails userDetails, Long subjectId, QuestionBankRequest raw) {
-        Actor a = actor(userDetails);
+        StaffScopeService.Actor a = actor(userDetails);
         Subject subject = requireSubject(a, subjectId);
         QuestionBankRequest req = QuestionBankRules.normalize(raw);
         throwIfInvalid(QuestionBankRules.validate(req));
@@ -178,7 +126,7 @@ public class QuestionBankService {
 
     @Transactional
     public Map<String, Object> update(UserDetails userDetails, Long questionId, QuestionBankRequest raw) {
-        Actor a = actor(userDetails);
+        StaffScopeService.Actor a = actor(userDetails);
         DiagnosticQuestion q = loadQuestion(questionId);
         Subject subject = requireSubject(a, q.getQuiz().getSubject().getId());
         QuestionBankRequest req = QuestionBankRules.normalize(raw);
@@ -194,7 +142,7 @@ public class QuestionBankService {
 
     @Transactional
     public Map<String, Object> setActive(UserDetails userDetails, Long questionId, boolean active) {
-        Actor a = actor(userDetails);
+        StaffScopeService.Actor a = actor(userDetails);
         DiagnosticQuestion q = loadQuestion(questionId);
         Subject subject = requireSubject(a, q.getQuiz().getSubject().getId());
         if (active) {
@@ -215,7 +163,7 @@ public class QuestionBankService {
      */
     @Transactional
     public Map<String, Object> importCsv(UserDetails userDetails, Long subjectId, String csv, boolean dryRun) {
-        Actor a = actor(userDetails);
+        StaffScopeService.Actor a = actor(userDetails);
         Subject subject = requireSubject(a, subjectId);
         if (csv == null || csv.isBlank()) throw new IllegalArgumentException("The CSV file is empty.");
         if (csv.length() > QuestionBankRules.MAX_IMPORT_CHARS) {

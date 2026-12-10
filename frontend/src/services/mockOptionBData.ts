@@ -49,10 +49,17 @@ export interface OptionBDashboardData {
   }[];
   learningOpportunities: {
     id: string;
-    provider: 'NPTEL' | 'Microsoft' | 'Google' | 'Coursera';
+    provider: string;
     title: string;
     details: string;
     url?: string;
+    /** Real reasons it was suggested (open weak topic, recorded marks). */
+    reasons?: string[];
+    description?: string | null;
+    deadline?: string | null;
+    points?: number | null;
+    estimatedHours?: number | null;
+    progressStatus?: string | null;
   }[];
 }
 

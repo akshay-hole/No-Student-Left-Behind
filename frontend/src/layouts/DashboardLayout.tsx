@@ -24,6 +24,7 @@ import { useAuth } from '../context/AuthContext';
 import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
 import { StudentAttendanceView } from '../components/student/StudentAttendanceView';
 import { QuestionBankView } from '../components/faculty/QuestionBankView';
+import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
@@ -45,6 +46,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'faculty-grades': '/faculty/grades',
   'faculty-attendance': '/faculty/attendance',
   'faculty-question-bank': '/faculty/question-bank',
+  'faculty-opportunities': '/faculty/opportunities',
   // Admin & Department Admin views
   'admin-overview': '/admin/overview',
   'admin-students': '/admin/students',
@@ -53,6 +55,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-curriculum': '/admin/curriculum',
   'admin-assessments': '/admin/assessments',
   'admin-question-bank': '/admin/question-bank',
+  'admin-opportunities': '/admin/opportunities',
   'admin-audit': '/admin/audit',
   'admin-settings': '/admin/settings',
 };
@@ -214,6 +217,8 @@ const AuthenticatedLayout: React.FC = () => {
           return <FacultyAttendanceView />;
         case 'faculty-question-bank':
           return <QuestionBankView />;
+        case 'faculty-opportunities':
+          return <OpportunityCatalogView />;
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
         case 'faculty-interventions':
@@ -247,7 +252,7 @@ const AuthenticatedLayout: React.FC = () => {
     // 3. If active role is STUDENT
     switch (currentTab) {
       case 'dashboard':
-        return <DashboardPage searchQuery={searchQuery} />;
+        return <DashboardPage searchQuery={searchQuery} onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
       case 'exam-assessments':
         return <StudentExamAssessmentsView />;
       case 'attendance':
@@ -267,7 +272,7 @@ const AuthenticatedLayout: React.FC = () => {
       case 'academic-history':
         return <AcademicHistoryView onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
       default:
-        return <DashboardPage searchQuery={searchQuery} />;
+        return <DashboardPage searchQuery={searchQuery} onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
     }
   };
 

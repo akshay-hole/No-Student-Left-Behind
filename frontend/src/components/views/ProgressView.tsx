@@ -60,6 +60,7 @@ const ACTIVITY_LABELS: Record<string, string> = {
   REASSESSMENT_IMPROVEMENT: 'Re-assessment',
   PHYSICAL_ASSIGNMENT_VERIFICATION: 'Faculty verified',
   OPPORTUNITY_ENROLL: 'Opportunity',
+  OPPORTUNITY_COMPLETION: 'Verified course completion',
   ENROLLMENT_BONUS: 'Enrollment bonus',
 };
 

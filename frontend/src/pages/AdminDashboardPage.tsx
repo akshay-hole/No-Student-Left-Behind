@@ -26,6 +26,7 @@ import { AssignDeptAdminModal } from '../components/admin/AssignDeptAdminModal';
 import { CurriculumManagementView } from '../components/admin/CurriculumManagementView';
 import { AssessmentSchemeManagerView } from '../components/admin/AssessmentSchemeManagerView';
 import { QuestionBankView } from '../components/faculty/QuestionBankView';
+import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
 import { EditUserModal } from '../components/admin/EditUserModal';
 import apiClient from '../services/apiClient';
 
@@ -653,6 +654,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* 5b. QUESTION BANK (diagnostic & re-assessment questions) */}
       {currentTab === 'admin-question-bank' && (
         <QuestionBankView />
+      )}
+
+      {/* 5c. LEARNING OPPORTUNITIES (catalogue + completion claims) */}
+      {currentTab === 'admin-opportunities' && (
+        <OpportunityCatalogView />
       )}
 
       {/* 6. SECURITY & AUDIT LOGS DEDICATED FULL PAGE */}

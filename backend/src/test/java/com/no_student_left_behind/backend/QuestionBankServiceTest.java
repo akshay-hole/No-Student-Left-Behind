@@ -33,7 +33,7 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import(QuestionBankService.class)
+@Import({QuestionBankService.class, com.no_student_left_behind.backend.service.StaffScopeService.class})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:nslb_question_bank;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
         "spring.datasource.username=sa",

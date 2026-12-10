@@ -75,19 +75,6 @@ export interface MicroTask {
   syllabusRef: string;
 }
 
-export interface LearningOpportunity {
-  id: string;
-  title: string;
-  provider: string;
-  type: 'BOOTCAMP' | 'WEBINAR' | 'TRAINING_PROGRAM' | 'CERTIFICATION';
-  targetTopic: string;
-  duration: string;
-  date: string;
-  isRegistered?: boolean;
-  matchScore: number; // percentage match to student's gap
-  url?: string;
-}
-
 export interface CareerPathRecommendation {
   roleTitle: string;
   matchPercentage: number | null;

@@ -15,9 +15,10 @@ import apiClient from '../services/apiClient';
 
 interface DashboardPageProps {
   searchQuery: string;
+  onNavigateTab?: (tab: string) => void;
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => {
+export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNavigateTab }) => {
   const { user } = useAuth();
   const [data, setData] = useState<OptionBDashboardData>(() => createEmptyDashboardData(user));
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
@@ -84,9 +85,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   id: op.id || idx + 1,
                   title: op.title,
                   type: op.provider || 'Certification',
-                  description: op.matchScore != null
-                    ? `${op.domain || 'General'} · ${Math.round(op.matchScore)}% match to your recorded gaps`
-                    : `${op.domain || 'General'} · open to all students`,
+                  description: Array.isArray(op.matchReasons) && op.matchReasons.length > 0
+                    ? op.matchReasons[0]
+                    : (op.domain || 'Open to all students'),
                 }))
               : (user ? [] : prev.recommendations),
             learningOpportunities: Array.isArray(json.opportunities)
@@ -94,8 +95,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   id: String(op.id),
                   provider: op.provider || 'NPTEL',
                   title: op.title,
-                  details: [op.domain, op.matchScore != null ? `Match: ${Math.round(op.matchScore)}%` : null, op.badge].filter(Boolean).join(' • '),
+                  details: [op.subjectCode, op.deadline, op.points ? `${op.points} pts` : null].filter(Boolean).join(' • '),
                   url: op.externalUrl,
+                  reasons: Array.isArray(op.matchReasons) ? op.matchReasons : [],
+                  description: op.description,
+                  deadline: op.deadline,
+                  points: op.points,
+                  estimatedHours: op.estimatedHours,
+                  progressStatus: op.progressStatus,
                 }))
               : [],
             upcomingTasks: Array.isArray(json.upcomingTasks)
@@ -285,7 +292,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
           <LearningOpportunitiesCard
             opportunities={filteredOpportunities}
             onExplore={(id) => setSelectedOpportunityId(id)}
-            onViewAll={() => {}}
+            onViewAll={() => onNavigateTab?.('learning-hub')}
           />
         </div>
       </div>
@@ -300,6 +307,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
         opportunityId={selectedOpportunityId}
         onClose={() => setSelectedOpportunityId(null)}
         opportunities={data.learningOpportunities}
+        onOpenHub={() => {
+          setSelectedOpportunityId(null);
+          onNavigateTab?.('learning-hub');
+        }}
       />
 
       {/* Remedial Quiz Modal */}
