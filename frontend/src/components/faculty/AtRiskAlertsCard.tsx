@@ -43,7 +43,7 @@ export const AtRiskAlertsCard: React.FC<AtRiskAlertsCardProps> = ({
               </div>
               <h4 className="text-xs font-bold text-[#1E1F20]">No Mentees Currently At-Risk</h4>
               <p className="text-[11px] text-[#737775] mt-1 max-w-xs mx-auto leading-relaxed">
-                All authorized students in this cohort meet attendance thresholds and diagnostic mastery benchmarks.
+                No student in this cohort is flagged by the attendance, weak-topic, CGPA or overdue-task rules.
               </p>
             </div>
           ) : (
@@ -73,7 +73,7 @@ export const AtRiskAlertsCard: React.FC<AtRiskAlertsCardProps> = ({
                   </div>
                   <div className="text-[11px] text-jit-red font-medium mt-0.5 flex items-center gap-1">
                     <AlertCircle className="w-3 h-3" />
-                    {alert.primaryRisk} (Attn: {alert.attendance}%)
+                    {alert.primaryRisk}{alert.attendance != null ? ` · Attendance ${alert.attendance}%` : ''}
                   </div>
                 </div>
 

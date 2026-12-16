@@ -12,7 +12,6 @@ import lombok.NoArgsConstructor;
 public class AdminDashboardDto {
     private long totalStudents;
     private long activeFaculty;
-    private double systemHealthPercentage;
     private long totalUsers;
     private long deactivatedAccounts;
 }

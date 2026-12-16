@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
-import { type OptionBDashboardData, OPTION_B_DATA } from '../services/mockOptionBData';
+import { type OptionBDashboardData, createEmptyDashboardData } from '../services/mockOptionBData';
 import { WelcomeHeader } from '../components/dashboard/WelcomeHeader';
 import { MetricCards } from '../components/dashboard/MetricCards';
 import { AcademicSkillProfile } from '../components/dashboard/AcademicSkillProfile';
@@ -15,40 +15,18 @@ import apiClient from '../services/apiClient';
 
 interface DashboardPageProps {
   searchQuery: string;
+  onNavigateTab?: (tab: string) => void;
 }
 
-export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => {
+export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNavigateTab }) => {
   const { user } = useAuth();
-  const [data, setData] = useState<OptionBDashboardData>(() => ({
-    ...OPTION_B_DATA,
-    student: {
-      name: user?.name || OPTION_B_DATA.student.name,
-      initials: user?.initials || OPTION_B_DATA.student.initials,
-      branch: user?.department || OPTION_B_DATA.student.branch,
-      year: user?.titleOrYear || OPTION_B_DATA.student.year,
-      dateStr: 'TODAY, ACTIVE SESSION',
-    },
-    metrics: user ? {
-      subjectsCount: 0,
-      topicsMastered: 0,
-      totalTopics: 0,
-      pendingTasksCount: 0,
-      overallProgressPercent: 0,
-    } : OPTION_B_DATA.metrics,
-    skillProfile: user ? [] : OPTION_B_DATA.skillProfile,
-    improvementAreas: user ? [] : OPTION_B_DATA.improvementAreas,
-    recentActivity: user ? [] : OPTION_B_DATA.recentActivity,
-    recommendations: user ? [] : OPTION_B_DATA.recommendations,
-    learningOpportunities: user ? [] : OPTION_B_DATA.learningOpportunities,
-    upcomingTasks: user ? [] : OPTION_B_DATA.upcomingTasks,
-  }));
+  const [data, setData] = useState<OptionBDashboardData>(() => createEmptyDashboardData(user));
   const [isAnalysisModalOpen, setIsAnalysisModalOpen] = useState(false);
   const [selectedOpportunityId, setSelectedOpportunityId] = useState<string | null>(null);
   const [activeRemedialQuiz, setActiveRemedialQuiz] = useState<{
-    topicId?: number;
+    weakTopicId: number;
     topicTitle: string;
     subjectName: string;
-    currentMasteryPercent: number;
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -64,7 +42,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
               ...prev.student,
               name: user?.name || json.studentName || prev.student.name,
               branch: user?.department || json.department || prev.student.branch,
-              year: user?.titleOrYear || json.academicYearLabel || (json.yearCode ? `${json.yearCode} (2025 - 26)` : prev.student.year),
+              year: json.academicYearLabel || user?.titleOrYear || prev.student.year,
               dateStr: json.currentDateBadge || prev.student.dateStr,
             },
             metrics: {
@@ -80,16 +58,17 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
               ? json.radarSkills.map((s: any) => ({
                   skill: s.subject || s.skill || 'Skill',
                   studentScore: Math.round(s.studentScore ?? 0),
-                  deptAverage: Math.round(s.departmentAverage ?? s.deptAverage ?? 60),
+                  deptAverage: s.departmentAverage != null ? Math.round(s.departmentAverage) : null,
                   fullMark: s.fullMark || 100,
                 }))
-              : prev.skillProfile,
+              : [],
             improvementAreas: Array.isArray(json.improvementAreas)
               ? json.improvementAreas.map((item: any, idx: number) => ({
                   id: item.id || idx + 1,
                   name: item.title || item.name || `${item.subject || 'Core'} - Concept Gap`,
                   percentage: Math.round(item.score ?? item.percentage ?? 0),
                   rootCause: item.rootCause || undefined,
+                  subject: item.subject || undefined,
                 }))
               : (user ? [] : prev.improvementAreas),
             recentActivity: Array.isArray(json.recentActivities) && json.recentActivities.length > 0
@@ -106,7 +85,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   id: op.id || idx + 1,
                   title: op.title,
                   type: op.provider || 'Certification',
-                  description: `Recommended for ${op.domain || 'academic growth'} based on your department curriculum.`,
+                  description: Array.isArray(op.matchReasons) && op.matchReasons.length > 0
+                    ? op.matchReasons[0]
+                    : (op.domain || 'Open to all students'),
                 }))
               : (user ? [] : prev.recommendations),
             learningOpportunities: Array.isArray(json.opportunities)
@@ -114,8 +95,14 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
                   id: String(op.id),
                   provider: op.provider || 'NPTEL',
                   title: op.title,
-                  details: `${op.domain || 'Engineering'} • Match: ${Math.round(op.matchScore || 90)}% • ${op.badge || 'Verified'}`,
+                  details: [op.subjectCode, op.deadline, op.points ? `${op.points} pts` : null].filter(Boolean).join(' • '),
                   url: op.externalUrl,
+                  reasons: Array.isArray(op.matchReasons) ? op.matchReasons : [],
+                  description: op.description,
+                  deadline: op.deadline,
+                  points: op.points,
+                  estimatedHours: op.estimatedHours,
+                  progressStatus: op.progressStatus,
                 }))
               : [],
             upcomingTasks: Array.isArray(json.upcomingTasks)
@@ -254,10 +241,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
           <button
             type="button"
             onClick={() => setActiveRemedialQuiz({
-              topicId: typeof urgentWeakTopic.id === 'number' ? urgentWeakTopic.id : 1,
+              weakTopicId: urgentWeakTopic.id,
               topicTitle: urgentWeakTopic.name,
-              subjectName: urgentWeakTopic.name.includes('-') ? urgentWeakTopic.name.split('-')[0].trim() : 'Core Engineering',
-              currentMasteryPercent: urgentWeakTopic.percentage
+              subjectName: urgentWeakTopic.subject || 'Core Engineering'
             })}
             className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-hover text-white text-xs font-bold transition-all shadow-md hover:shadow-lg flex items-center justify-center gap-2 cursor-pointer shrink-0"
           >
@@ -285,10 +271,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
             data={data}
             onOpenAnalysisModal={() => setIsAnalysisModalOpen(true)}
             onLaunchDrill={(item) => setActiveRemedialQuiz({
-              topicId: typeof item.id === 'number' ? item.id : 1,
+              weakTopicId: item.id,
               topicTitle: item.name,
-              subjectName: item.name.includes('-') ? item.name.split('-')[0].trim() : 'Core Engineering',
-              currentMasteryPercent: item.percentage
+              subjectName: item.subject || 'Core Engineering'
             })}
           />
         </div>
@@ -307,7 +292,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
           <LearningOpportunitiesCard
             opportunities={filteredOpportunities}
             onExplore={(id) => setSelectedOpportunityId(id)}
-            onViewAll={() => {}}
+            onViewAll={() => onNavigateTab?.('learning-hub')}
           />
         </div>
       </div>
@@ -322,6 +307,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
         opportunityId={selectedOpportunityId}
         onClose={() => setSelectedOpportunityId(null)}
         opportunities={data.learningOpportunities}
+        onOpenHub={() => {
+          setSelectedOpportunityId(null);
+          onNavigateTab?.('learning-hub');
+        }}
       />
 
       {/* Remedial Quiz Modal */}
@@ -329,10 +318,9 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery }) => 
         <RemedialQuizModal
           isOpen={activeRemedialQuiz !== null}
           onClose={() => setActiveRemedialQuiz(null)}
-          topicId={activeRemedialQuiz.topicId}
+          weakTopicId={activeRemedialQuiz.weakTopicId}
           topicTitle={activeRemedialQuiz.topicTitle}
           subjectName={activeRemedialQuiz.subjectName}
-          currentMasteryPercent={activeRemedialQuiz.currentMasteryPercent}
           onMasteryResolved={handleMasteryResolved}
         />
       )}

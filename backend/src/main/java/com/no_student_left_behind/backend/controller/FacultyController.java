@@ -9,6 +9,7 @@ import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -19,14 +20,78 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/faculty")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class FacultyController {
 
     private final FacultyService facultyService;
+    private final com.no_student_left_behind.backend.service.FacultyInsightsService facultyInsightsService;
     private final TeachingAllocationService teachingAllocationService;
     private final FacultyAssignmentService facultyAssignmentService;
     private final FacultyProfileRepository facultyProfileRepository;
     private final DepartmentScopeService departmentScopeService;
+    private final com.no_student_left_behind.backend.repository.MentorshipNoteRepository mentorshipNoteRepository;
+    private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
+    private final com.no_student_left_behind.backend.repository.UserRepository userRepository;
+    private final com.no_student_left_behind.backend.security.StudentSecurityService studentSecurityService;
+
+    private static final int MAX_NOTE_LENGTH = 2000;
+
+    /** Confidential mentorship notes on a student's longitudinal record (newest first). */
+    @GetMapping("/students/{studentProfileId}/notes")
+    public ResponseEntity<List<Map<String, Object>>> getMentorshipNotes(
+            @PathVariable Long studentProfileId,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        com.no_student_left_behind.backend.entity.StudentProfile student = requireStudentInScope(studentProfileId, userDetails);
+        return ResponseEntity.ok(mentorshipNoteRepository.findByStudentProfileIdOrderByCreatedAtDesc(student.getId())
+                .stream().map(this::toNoteDto).toList());
+    }
+
+    @PostMapping("/students/{studentProfileId}/notes")
+    public ResponseEntity<Map<String, Object>> addMentorshipNote(
+            @PathVariable Long studentProfileId,
+            @RequestBody Map<String, String> body,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        com.no_student_left_behind.backend.entity.StudentProfile student = requireStudentInScope(studentProfileId, userDetails);
+        String text = body != null && body.get("note") != null ? body.get("note").trim() : "";
+        if (text.isEmpty()) {
+            throw new IllegalArgumentException("Note text is required.");
+        }
+        if (text.length() > MAX_NOTE_LENGTH) {
+            throw new IllegalArgumentException("Note must be at most " + MAX_NOTE_LENGTH + " characters.");
+        }
+        com.no_student_left_behind.backend.entity.User author = userRepository.findByUsername(userDetails.getUsername())
+                .orElseThrow(() -> new IllegalArgumentException("Author account not found."));
+        com.no_student_left_behind.backend.entity.MentorshipNote saved = mentorshipNoteRepository.save(
+                com.no_student_left_behind.backend.entity.MentorshipNote.builder()
+                        .studentProfile(student)
+                        .author(author)
+                        .noteText(text)
+                        .build());
+        return ResponseEntity.ok(toNoteDto(saved));
+    }
+
+    private Map<String, Object> toNoteDto(com.no_student_left_behind.backend.entity.MentorshipNote n) {
+        Map<String, Object> m = new java.util.LinkedHashMap<>();
+        m.put("id", n.getId());
+        m.put("note", n.getNoteText());
+        m.put("authorName", n.getAuthor() != null
+                ? (n.getAuthor().getFirstName() + " " + n.getAuthor().getLastName()).trim() : "Faculty");
+        m.put("createdAt", n.getCreatedAt());
+        return m;
+    }
+
+    /**
+     * ADMIN: any student. DEPT_ADMIN: students in their authorised departments.
+     * FACULTY: students in their own department or in subjects they teach (see StudentSecurityService).
+     */
+    private com.no_student_left_behind.backend.entity.StudentProfile requireStudentInScope(Long studentProfileId, UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        com.no_student_left_behind.backend.entity.StudentProfile student = studentProfileRepository.findById(studentProfileId)
+                .orElseThrow(() -> new IllegalArgumentException("Student profile not found with ID: " + studentProfileId));
+        studentSecurityService.requireStaffScope(userDetails, student);
+        return student;
+    }
 
     @GetMapping
     public ResponseEntity<List<Map<String, Object>>> getAllFaculty(
@@ -41,10 +106,8 @@ public class FacultyController {
             if (!isSuperAdmin) {
                 List<String> authDepts = departmentScopeService.getUserAuthorizedDepartmentNames(username);
                 profiles = profiles.stream()
-                        .filter(f -> authDepts.stream().anyMatch(d -> 
-                                d.equalsIgnoreCase(f.getDepartment()) || 
-                                f.getDepartment().toLowerCase().contains(d.toLowerCase()) || 
-                                d.toLowerCase().contains(f.getDepartment().toLowerCase())))
+                        .filter(f -> f.getDepartment() != null && authDepts.stream()
+                                .anyMatch(d -> d != null && d.trim().equalsIgnoreCase(f.getDepartment().trim())))
                         .collect(java.util.stream.Collectors.toList());
             }
         }
@@ -66,8 +129,22 @@ public class FacultyController {
 
     @GetMapping("/cohort")
     public ResponseEntity<List<FacultyCohortStudentDto>> getCohortStudents(@AuthenticationPrincipal UserDetails userDetails) {
-        String username = userDetails != null ? userDetails.getUsername() : null;
-        return ResponseEntity.ok(facultyService.getCohortStudents(username));
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        return ResponseEntity.ok(facultyInsightsService.scopeForCaller(userDetails));
+    }
+
+    /**
+     * Early-warning insights for the caller's cohort, computed from recorded attendance,
+     * weak topics, CGPA, diagnostics and remedial tasks (no estimated values).
+     */
+    @GetMapping("/insights")
+    public ResponseEntity<Map<String, Object>> getInsights(@AuthenticationPrincipal UserDetails userDetails) {
+        if (userDetails == null) {
+            throw new org.springframework.security.access.AccessDeniedException("Authentication required.");
+        }
+        return ResponseEntity.ok(facultyInsightsService.getInsights(userDetails));
     }
 
     @PostMapping("/students")
@@ -101,15 +178,17 @@ public class FacultyController {
         if (userDetails == null) {
             throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
         }
-        String username = userDetails.getUsername();
-        return ResponseEntity.ok(teachingAllocationService.getStudentsBySubject(subjectId, username));
+        return ResponseEntity.ok(teachingAllocationService.getStudentsBySubject(subjectId, userDetails));
     }
 
+    /** Allocating subjects is an administrative act: faculty cannot allocate subjects, not even to themselves. */
     @PostMapping("/assign-subject")
+    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
     public ResponseEntity<FacultySubjectAssignmentDto> assignSubject(
-            @Valid @RequestBody AssignSubjectRequest request
+            @Valid @RequestBody AssignSubjectRequest request,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return ResponseEntity.ok(teachingAllocationService.assignSubject(request));
+        return ResponseEntity.ok(teachingAllocationService.assignSubject(request, userDetails));
     }
 
     @PostMapping("/marks")
@@ -120,24 +199,25 @@ public class FacultyController {
         if (userDetails == null) {
             throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
         }
-        String username = userDetails.getUsername();
-        return ResponseEntity.ok(teachingAllocationService.recordExamMarks(request, username));
+        return ResponseEntity.ok(teachingAllocationService.recordExamMarks(request, userDetails));
     }
 
     @GetMapping("/marks")
     public ResponseEntity<List<StudentMarkEntryDto>> getExistingMarks(
             @RequestParam Long subjectId,
             @RequestParam String examType,
-            @RequestParam(required = false) Long topicId
+            @RequestParam(required = false) Long topicId,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return ResponseEntity.ok(teachingAllocationService.getExistingMarks(subjectId, examType, topicId));
+        return ResponseEntity.ok(teachingAllocationService.getExistingMarks(subjectId, examType, topicId, userDetails));
     }
 
     @GetMapping("/grade-sheet/{subjectId}")
     public ResponseEntity<CourseGradeSheetDto> getGradeSheet(
-            @PathVariable Long subjectId
+            @PathVariable Long subjectId,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return ResponseEntity.ok(teachingAllocationService.getCourseGradeSheet(subjectId));
+        return ResponseEntity.ok(teachingAllocationService.getCourseGradeSheet(subjectId, userDetails));
     }
 
     // --- NEW ASSIGNMENT & EXAM-WISE TRACKING ENDPOINTS ---
@@ -150,25 +230,26 @@ public class FacultyController {
         if (userDetails == null) {
             throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
         }
-        String username = userDetails.getUsername();
-        return ResponseEntity.ok(facultyAssignmentService.uploadAssignment(request, username));
+        return ResponseEntity.ok(facultyAssignmentService.uploadAssignment(request, userDetails));
     }
 
     @GetMapping("/assignments")
     public ResponseEntity<List<FacultyAssignmentDto>> getAssignments(
             @RequestParam(required = false) Long subjectId,
-            @RequestParam(required = false) String assignmentType
+            @RequestParam(required = false) String assignmentType,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return ResponseEntity.ok(facultyAssignmentService.getAssignments(subjectId, assignmentType));
+        return ResponseEntity.ok(facultyAssignmentService.getAssignments(subjectId, assignmentType, userDetails));
     }
 
     @GetMapping("/exam-tracker")
     public ResponseEntity<List<ExamTrackerRowDto>> getExamTracker(
             @RequestParam Long subjectId,
             @RequestParam(defaultValue = "UNIT_TEST_1") String examType,
-            @RequestParam(required = false, defaultValue = "ALL") String statusFilter
+            @RequestParam(required = false, defaultValue = "ALL") String statusFilter,
+            @AuthenticationPrincipal UserDetails userDetails
     ) {
-        return ResponseEntity.ok(facultyAssignmentService.getExamTracker(subjectId, examType, statusFilter));
+        return ResponseEntity.ok(facultyAssignmentService.getExamTracker(subjectId, examType, statusFilter, userDetails));
     }
 
     @PostMapping("/assignments/{taskId}/verify-physical")
@@ -180,9 +261,8 @@ public class FacultyController {
         if (userDetails == null) {
             throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
         }
-        String username = userDetails.getUsername();
         String remarks = request != null ? request.getRemarks() : "Assignment checked physically.";
-        return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, remarks, username));
+        return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, remarks, userDetails));
     }
 
     @PostMapping("/assignments/verify-physical")
@@ -199,6 +279,6 @@ public class FacultyController {
         Long subjectId = body != null && body.get("subjectId") != null ? Long.valueOf(body.get("subjectId").toString()) : null;
         String examType = body != null && body.get("examType") != null ? body.get("examType").toString() : "UNIT_TEST_1";
         String remarks = body != null && body.get("remarks") != null ? body.get("remarks").toString() : "Assignment checked physically.";
-        return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, studentProfileId, subjectId, examType, remarks, username));
+        return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, studentProfileId, subjectId, examType, remarks, userDetails));
     }
 }

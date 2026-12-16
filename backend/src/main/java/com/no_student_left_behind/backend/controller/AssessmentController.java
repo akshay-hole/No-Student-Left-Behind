@@ -5,8 +5,10 @@ import com.no_student_left_behind.backend.entity.DiagnosticQuiz;
 import com.no_student_left_behind.backend.entity.StudentProfile;
 import com.no_student_left_behind.backend.security.StudentSecurityService;
 import com.no_student_left_behind.backend.service.AssessmentService;
+import com.no_student_left_behind.backend.service.ReassessmentService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
@@ -17,11 +19,11 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/assessments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AssessmentController {
 
     private final AssessmentService assessmentService;
     private final StudentSecurityService studentSecurityService;
+    private final ReassessmentService reassessmentService;
 
     @GetMapping("/quizzes")
     public ResponseEntity<List<Map<String, Object>>> getQuizzes(@RequestParam(required = false) String yearCode) {
@@ -60,17 +62,47 @@ public class AssessmentController {
         return ResponseEntity.ok(assessmentService.getRemedialQuestionsForSubject(subjectId, subjectName));
     }
 
-    @PostMapping("/reassess")
+    /**
+     * Issues a server-scored re-assessment for one of the student's weak topics, or for a subject.
+     * Questions are returned without answers; the answers stay on the server.
+     */
+    @PostMapping("/reassessments/start")
+    public ResponseEntity<Map<String, Object>> startReassessment(
+            @RequestParam(required = false) Long weakTopicId,
+            @RequestParam(required = false) Long subjectId,
+            @RequestParam(required = false) String subjectName,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile profile = requireOwnStudentProfile(userDetails);
+        return ResponseEntity.ok(reassessmentService.startReassessment(profile.getId(), weakTopicId, subjectId, subjectName));
+    }
+
+    /** Scores an issued attempt once. Body: { "questionId": selectedOptionIndex, ... }. */
+    @PostMapping("/reassessments/{attemptId}/submit")
     public ResponseEntity<Map<String, Object>> submitReassessment(
+            @PathVariable Long attemptId,
+            @RequestBody Map<Long, Integer> answers,
+            @AuthenticationPrincipal UserDetails userDetails) {
+        StudentProfile profile = requireOwnStudentProfile(userDetails);
+        return ResponseEntity.ok(reassessmentService.submitReassessment(attemptId, profile.getId(), answers));
+    }
+
+    @GetMapping("/reassessments/overview")
+    public ResponseEntity<Map<String, Object>> getReassessmentOverview(
             @RequestParam(required = false) Long studentProfileId,
-            @RequestParam(defaultValue = "1") Long topicId,
-            @RequestParam Double preScore,
-            @RequestParam Double postScore,
             @AuthenticationPrincipal UserDetails userDetails) {
         StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, studentProfileId);
         if (profile == null) {
             throw new IllegalArgumentException("Student profile required.");
         }
-        return ResponseEntity.ok(assessmentService.submitReassessment(profile.getId(), topicId, preScore, postScore));
+        return ResponseEntity.ok(reassessmentService.getOverview(profile.getId()));
+    }
+
+    /** Re-assessments are taken by the student themself; staff cannot take one on a student's behalf. */
+    private StudentProfile requireOwnStudentProfile(UserDetails userDetails) {
+        StudentProfile profile = studentSecurityService.resolveStudentProfile(userDetails, null);
+        if (profile == null) {
+            throw new AccessDeniedException("Only students can take re-assessments.");
+        }
+        return profile;
     }
 }

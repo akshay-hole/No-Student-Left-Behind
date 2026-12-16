@@ -44,6 +44,13 @@ public class User {
     @Builder.Default
     private Boolean isActive = true;
 
+    /**
+     * Set when someone else chose the password (admin-created or bulk-imported accounts). The user
+     * must set their own password before using the app. Null is treated as false.
+     */
+    @Column(name = "password_change_required")
+    private Boolean passwordChangeRequired;
+
     @ManyToMany(fetch = FetchType.LAZY)
     @JoinTable(
         name = "user_roles",

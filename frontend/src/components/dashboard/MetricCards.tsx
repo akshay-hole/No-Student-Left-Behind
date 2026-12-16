@@ -16,7 +16,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
   pendingTasksCount,
   overallProgressPercent
 }) => {
-  const masteryPercentage = Math.round((topicsMastered / totalTopics) * 100);
+  const masteryPercentage = totalTopics > 0 ? Math.round((topicsMastered / totalTopics) * 100) : 0;
 
   // Circular gauge calculations for 68%
   const radius = 22;

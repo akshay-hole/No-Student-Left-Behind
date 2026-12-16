@@ -9,10 +9,12 @@ import com.no_student_left_behind.backend.entity.RoleName;
 import com.no_student_left_behind.backend.entity.StudentProfile;
 import com.no_student_left_behind.backend.entity.User;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
+import com.no_student_left_behind.backend.repository.FacultySubjectAssignmentRepository;
 import com.no_student_left_behind.backend.repository.RoleRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.FacultyService;
+import com.no_student_left_behind.backend.security.StudentSecurityService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -34,6 +36,7 @@ public class FacultyServiceImpl implements FacultyService {
     private final UserRepository userRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final FacultyProfileRepository facultyProfileRepository;
+    private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
     private final RoleRepository roleRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -42,49 +45,55 @@ public class FacultyServiceImpl implements FacultyService {
     @Override
     @Transactional(readOnly = true)
     public List<FacultyCohortStudentDto> getCohortStudents(String facultyUsername) {
-        String facultyDept = null;
-        if (facultyUsername != null) {
-            Optional<User> facUser = userRepository.findByUsername(facultyUsername);
-            if (facUser.isPresent()) {
-                Optional<FacultyProfile> profile = facultyProfileRepository.findByUserId(facUser.get().getId());
-                if (profile.isPresent()) {
-                    facultyDept = profile.get().getDepartment();
-                }
-            }
-        }
+        // Fail closed: no faculty profile means no cohort. Previously a missing profile or department
+        // returned every student in the institution.
+        if (facultyUsername == null) return List.of();
+        Optional<FacultyProfile> profile = facultyProfileRepository.findByUserUsername(facultyUsername);
+        if (profile.isEmpty()) return List.of();
 
-        final String targetDept = facultyDept;
+        String facultyDept = profile.get().getDepartment();
+        Set<Long> taught = new HashSet<>(facultySubjectAssignmentRepository.findTaughtStudentIds(facultyUsername));
 
-        List<StudentProfile> allProfiles = studentProfileRepository.findAll();
-        return allProfiles.stream()
-                .filter(sp -> targetDept == null || sp.getBranch() == null || sp.getBranch().equalsIgnoreCase(targetDept) || targetDept.toLowerCase().contains(sp.getBranch().toLowerCase()))
-                .map(sp -> {
-                    User u = sp.getUser();
-                    String name = u != null ? (u.getFirstName() + " " + u.getLastName()) : "Student";
-                    String email = u != null ? u.getEmail() : "";
-                    String username = u != null ? u.getUsername() : "";
-                    boolean isActive = u != null && Boolean.TRUE.equals(u.getIsActive());
-
-                    Double cgpa = sp.getCurrentCgpa();
-                    String riskLevel = cgpa != null ? (cgpa < 6.5 ? "High" : (cgpa < 8.0 ? "Moderate" : "Low")) : "Unassessed";
-
-                    return FacultyCohortStudentDto.builder()
-                            .id(sp.getId())
-                            .name(name)
-                            .rollNumber(sp.getRollNumber())
-                            .email(email)
-                            .department(sp.getBranch())
-                            .currentYearCode(sp.getCurrentYearCode())
-                            .currentSemester(sp.getCurrentSemester())
-                            .division(sp.getDivision())
-                            .currentCgpa(cgpa)
-                            .advisoryPoints(sp.getTotalAdvisoryPoints() != null ? sp.getTotalAdvisoryPoints() : 0)
-                            .riskLevel(riskLevel)
-                            .status(isActive ? "Active" : "Inactive")
-                            .username(username)
-                            .build();
-                })
+        return studentProfileRepository.findAll().stream()
+                .filter(sp -> StudentSecurityService.facultyCohortMatches(facultyDept, sp.getBranch())
+                        || taught.contains(sp.getId()))
+                .map(this::toCohortDto)
                 .collect(Collectors.toList());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FacultyCohortStudentDto> getAllCohortStudents() {
+        return studentProfileRepository.findAll().stream()
+                .map(this::toCohortDto)
+                .collect(Collectors.toList());
+    }
+
+    private FacultyCohortStudentDto toCohortDto(StudentProfile sp) {
+        User u = sp.getUser();
+        String name = u != null ? (u.getFirstName() + " " + u.getLastName()) : "Student";
+        String email = u != null ? u.getEmail() : "";
+        String username = u != null ? u.getUsername() : "";
+        boolean isActive = u != null && Boolean.TRUE.equals(u.getIsActive());
+
+        Double cgpa = sp.getCurrentCgpa();
+        String riskLevel = cgpa != null ? (cgpa < 6.5 ? "High" : (cgpa < 8.0 ? "Moderate" : "Low")) : "Unassessed";
+
+        return FacultyCohortStudentDto.builder()
+                .id(sp.getId())
+                .name(name)
+                .rollNumber(sp.getRollNumber())
+                .email(email)
+                .department(sp.getBranch())
+                .currentYearCode(sp.getCurrentYearCode())
+                .currentSemester(sp.getCurrentSemester())
+                .division(sp.getDivision())
+                .currentCgpa(cgpa)
+                .advisoryPoints(sp.getTotalAdvisoryPoints() != null ? sp.getTotalAdvisoryPoints() : 0)
+                .riskLevel(riskLevel)
+                .status(isActive ? "Active" : "Inactive")
+                .username(username)
+                .build();
     }
 
     @Override
@@ -125,6 +134,7 @@ public class FacultyServiceImpl implements FacultyService {
                 .firstName(request.getFirstName().trim())
                 .lastName(request.getLastName() != null ? request.getLastName().trim() : "")
                 .isActive(true)
+                .passwordChangeRequired(true) // chosen by staff, not the student
                 .roles(roles)
                 .build();
 

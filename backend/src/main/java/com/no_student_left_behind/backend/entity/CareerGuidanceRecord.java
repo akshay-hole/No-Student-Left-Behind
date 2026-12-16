@@ -42,6 +42,20 @@ public class CareerGuidanceRecord {
     @Column(name = "recommended_next_milestone", columnDefinition = "TEXT")
     private String recommendedNextMilestone;
 
+    /** Full AI recommendation payload (JSON) so cached guidance survives restarts. */
+    @Column(name = "recommendation_json", columnDefinition = "TEXT")
+    private String recommendationJson;
+
+    /**
+     * SHA-256 of the academic inputs the guidance was generated from. When marks change the
+     * fingerprint changes and fresh guidance is generated instead of serving a stale cache.
+     */
+    @Column(name = "transcript_fingerprint", length = 64)
+    private String transcriptFingerprint;
+
+    @Column(name = "ai_model_used", length = 100)
+    private String aiModelUsed;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

@@ -17,7 +17,10 @@ import {
   Settings,
   AlertTriangle,
   Building2,
-  Calculator
+  Calculator,
+  CalendarCheck,
+  Library,
+  Award
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 
@@ -31,18 +34,25 @@ export type NavTab =
   | 'career-guidance' 
   | 'academic-history'
   | 'exam-assessments'
+  | 'attendance'
   // Faculty & Admin tabs
   | 'faculty-overview'
   | 'faculty-students'
   | 'faculty-interventions'
   | 'faculty-grades'
   | 'faculty-assignments'
+  | 'faculty-attendance'
+  | 'faculty-question-bank'
+  | 'faculty-opportunities'
   | 'admin-overview'
   | 'admin-students'
   | 'admin-faculty'
   | 'admin-departments'
   | 'admin-curriculum'
   | 'admin-assessments'
+  | 'admin-question-bank'
+  | 'admin-opportunities'
+  | 'admin-attendance'
   | 'admin-audit'
   | 'admin-settings';
 
@@ -74,6 +84,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const studentNavItems = [
     { id: 'dashboard' as NavTab, label: 'Dashboard Overview', icon: BookOpen },
     { id: 'exam-assessments' as NavTab, label: 'Exam Results & Remedial', icon: FileSpreadsheet },
+    { id: 'attendance' as NavTab, label: 'My Attendance', icon: CalendarCheck },
     { id: 'diagnostics' as NavTab, label: 'Diagnostic Tests', icon: Stethoscope },
     { id: 'tasks' as NavTab, label: 'Daily Micro-Tasks', icon: ClipboardCheck },
     { id: 'progress' as NavTab, label: 'Academic & Points', icon: TrendingUp },
@@ -86,8 +97,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const facultyNavItems = [
     { id: 'faculty-overview' as NavTab, label: 'Cohort Overview', icon: BookOpen },
     { id: 'faculty-students' as NavTab, label: 'Authorized Students', icon: Users },
+    { id: 'faculty-attendance' as NavTab, label: 'Attendance & Alerts', icon: CalendarCheck },
     { id: 'faculty-assignments' as NavTab, label: 'Exam Results & Remedial Tracker', icon: ClipboardCheck },
     { id: 'diagnostics' as NavTab, label: 'Diagnostics & Clusters', icon: Stethoscope },
+    { id: 'faculty-question-bank' as NavTab, label: 'Question Bank', icon: Library },
+    { id: 'faculty-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
     { id: 'faculty-interventions' as NavTab, label: 'At-Risk Interventions', icon: AlertTriangle },
     { id: 'faculty-grades' as NavTab, label: 'Official Grade Sheet', icon: FileSpreadsheet },
     { id: 'academic-history' as NavTab, label: 'Longitudinal Profiles', icon: History },
@@ -100,12 +114,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
     { id: 'admin-departments' as NavTab, label: 'Departments & HODs', icon: Building2 },
     { id: 'admin-curriculum' as NavTab, label: 'Curriculum & Syllabus', icon: BookOpen },
     { id: 'admin-assessments' as NavTab, label: 'Assessment Schemes', icon: Calculator },
+    { id: 'admin-question-bank' as NavTab, label: 'Question Bank', icon: Library },
+    { id: 'admin-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
+    { id: 'admin-attendance' as NavTab, label: 'Attendance & Corrections', icon: CalendarCheck },
     { id: 'admin-audit' as NavTab, label: 'Security & Audit Logs', icon: Terminal },
     { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
   ];
 
-  const navItems = currentRole === 'ADMIN' || currentRole === 'DEPT_ADMIN' 
-    ? adminNavItems 
+  const navItems = currentRole === 'ADMIN'
+    ? adminNavItems
+    : currentRole === 'DEPT_ADMIN'
+    ? adminNavItems.filter((item) => item.id !== 'admin-departments')
     : currentRole === 'FACULTY' 
     ? facultyNavItems 
     : studentNavItems;
@@ -131,12 +150,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const shortDept = getDeptShortName(deptName);
 
   const facultyBatches = [
-    `FE ${shortDept} - Div A`,
-    `SE ${shortDept} - Div A`,
-    `TE ${shortDept} - Div A`,
-    `TE ${shortDept} - Div B`,
-    `BE ${shortDept} - Div A`,
-    `BE ${shortDept} - Honors`
+    'All Authorized Cohorts',
+    ...['FE', 'SE', 'TE', 'BE'].flatMap((y) => [`${y} ${shortDept} - Div A`, `${y} ${shortDept} - Div B`])
   ];
 
   return (

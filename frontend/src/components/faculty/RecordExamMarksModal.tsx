@@ -2,9 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { 
   AlertCircle, 
   CheckCircle2, 
-  PenTool, 
-  Sparkles, 
-  X, 
+  PenTool,
+  X,
   Zap,
   Pencil,
   RotateCcw,
@@ -247,24 +246,6 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
     setStudents(updated);
   };
 
-  const handleSimulateClass = () => {
-    const updated = students.map((s, idx) => {
-      // Intentionally give student 0 or index 0 a low mark (< 50%) to demonstrate weak area detection
-      const score = idx === 0 
-        ? Math.round(maxMarks * 0.32 * 10) / 10 // 32% = weak
-        : Math.round((maxMarks * (0.65 + (idx % 4) * 0.08)) * 10) / 10;
-      
-      const remark = idx === 0 ? 'Struggled with unit calculations' : 'Solid conceptual clarity';
-      return {
-        ...s,
-        obtainedMarks: Math.min(score, maxMarks),
-        remarks: remark,
-        isEditing: true
-      };
-    });
-    setStudents(updated);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedTopicId) {
@@ -491,14 +472,6 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                 </p>
               </div>
 
-              <button
-                type="button"
-                onClick={handleSimulateClass}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-jit-red/10 text-jit-red hover:bg-jit-red hover:text-white transition-all text-xs font-semibold cursor-pointer"
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Simulate Demo Marks</span>
-              </button>
             </div>
 
             {isLoadingStudents ? (

@@ -58,6 +58,20 @@ public class DiagnosticQuestion {
     @Builder.Default
     private String difficultyLevel = "MEDIUM"; // 'EASY', 'MEDIUM', 'HARD'
 
+    /**
+     * Archived questions (false) are kept for past attempts but never served to students.
+     * Nullable so the column can be added to existing tables; NULL counts as active.
+     */
+    @Column(name = "is_active")
+    @Builder.Default
+    private Boolean isActive = true;
+
+    @Column(name = "created_by", length = 100)
+    private String createdBy;
+
+    @Column(name = "updated_by", length = 100)
+    private String updatedBy;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;

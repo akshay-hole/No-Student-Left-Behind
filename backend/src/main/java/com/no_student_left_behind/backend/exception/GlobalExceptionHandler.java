@@ -42,7 +42,9 @@ public class GlobalExceptionHandler {
     public ResponseEntity<Map<String, Object>> handleDataIntegrityViolation(org.springframework.dao.DataIntegrityViolationException ex) {
         String msg = "A record with this Roll Number, Email, or Username already exists in the database.";
         String exMsg = ex.getMessage() != null ? ex.getMessage() : "";
-        if (exMsg.contains("roll_number")) {
+        if (exMsg.contains("uk_attendance_session_slot") || exMsg.contains("uk_attendance_record_student")) {
+            msg = "Attendance for this lecture was just saved by someone else. Reload the register and try again.";
+        } else if (exMsg.contains("roll_number")) {
             msg = "A student with this Roll Number is already registered!";
         } else if (exMsg.contains("email")) {
             msg = "This email address is already in use!";
@@ -62,6 +64,24 @@ public class GlobalExceptionHandler {
         body.put("error", "Forbidden");
         body.put("message", ex.getMessage());
         return ResponseEntity.status(HttpStatus.FORBIDDEN).body(body);
+    }
+
+    /** Business-state conflicts, e.g. submitting an already-submitted or expired attempt. */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<Map<String, Object>> handleIllegalState(IllegalStateException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("error", "Conflict");
+        body.put("message", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
+
+    /** Two people changed the same record at once (e.g. two reviewers verifying one claim). */
+    @ExceptionHandler(org.springframework.orm.ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<Map<String, Object>> handleOptimisticLock(org.springframework.orm.ObjectOptimisticLockingFailureException ex) {
+        Map<String, Object> body = new HashMap<>();
+        body.put("error", "Conflict");
+        body.put("message", "Someone else updated this record at the same time. Refresh and try again.");
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
     }
 
     @ExceptionHandler(Exception.class)

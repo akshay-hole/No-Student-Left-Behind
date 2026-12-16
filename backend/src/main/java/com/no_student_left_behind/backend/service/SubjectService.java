@@ -14,5 +14,8 @@ public interface SubjectService {
     SubjectResponseDto createSubject(CreateSubjectRequest request);
     SubjectResponseDto updateSubject(Long id, com.no_student_left_behind.backend.dto.UpdateSubjectRequest request);
     void archiveSubject(Long id);
+
+    /** Reverses {@link #archiveSubject}: re-activates the course and sets it back to PUBLISHED. */
+    SubjectResponseDto restoreSubject(Long id);
     List<SyllabusTopicDto> getSubjectTopics(Long subjectId);
 }

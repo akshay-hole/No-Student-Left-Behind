@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/layout/Sidebar';
 import type { NavTab } from '../components/layout/Sidebar';
-import { OPTION_B_DATA } from '../services/mockOptionBData';
+import { createEmptyDashboardData } from '../services/mockOptionBData';
 import { DashboardPage } from '../pages/DashboardPage';
 import { FacultyDashboardPage } from '../pages/FacultyDashboardPage';
 import { AdminDashboardPage } from '../pages/AdminDashboardPage';
@@ -21,11 +21,17 @@ import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
 import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
 import { StudentExamAssessmentsView } from '../components/student/StudentExamAssessmentsView';
 import { useAuth } from '../context/AuthContext';
+import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
+import { StudentAttendanceView } from '../components/student/StudentAttendanceView';
+import { QuestionBankView } from '../components/faculty/QuestionBankView';
+import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
+import { ChangePasswordModal } from '../components/layout/ChangePasswordModal';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
   'dashboard': '/student/dashboard',
   'exam-assessments': '/student/exam-assessments',
+  'attendance': '/student/attendance',
   'diagnostics': '/student/diagnostics',
   'tasks': '/student/tasks',
   'progress': '/student/progress',
@@ -39,6 +45,9 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'faculty-assignments': '/faculty/assignments',
   'faculty-interventions': '/faculty/interventions',
   'faculty-grades': '/faculty/grades',
+  'faculty-attendance': '/faculty/attendance',
+  'faculty-question-bank': '/faculty/question-bank',
+  'faculty-opportunities': '/faculty/opportunities',
   // Admin & Department Admin views
   'admin-overview': '/admin/overview',
   'admin-students': '/admin/students',
@@ -46,6 +55,9 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-departments': '/admin/departments',
   'admin-curriculum': '/admin/curriculum',
   'admin-assessments': '/admin/assessments',
+  'admin-question-bank': '/admin/question-bank',
+  'admin-opportunities': '/admin/opportunities',
+  'admin-attendance': '/admin/attendance',
   'admin-audit': '/admin/audit',
   'admin-settings': '/admin/settings',
 };
@@ -55,15 +67,49 @@ export const PATH_TO_TAB: Record<string, NavTab> = Object.entries(TAB_TO_PATH).r
   return acc;
 }, {} as Record<string, NavTab>);
 
+/**
+ * Auth gate. The signed-in workspace is a separate component keyed by user, so every
+ * login mounts it fresh: hook order stays stable across login/logout (no blank screen)
+ * and per-user UI state (tab, year, batch) never leaks between accounts.
+ */
 export const DashboardLayout: React.FC = () => {
   const { user } = useAuth();
-  const [data] = useState(OPTION_B_DATA);
+
+  if (!user) {
+    return (
+      <LoginPage
+        onLoginSuccess={() => {
+          const stored = localStorage.getItem('nslb_user');
+          if (stored) {
+            try {
+              const u = JSON.parse(stored);
+              const path = u.role === 'ADMIN' || u.role === 'DEPT_ADMIN'
+                ? '/admin/overview'
+                : u.role === 'FACULTY'
+                ? '/faculty/students'
+                : '/student/dashboard';
+              window.history.pushState({}, '', path);
+            } catch (ignored) {}
+          }
+        }}
+      />
+    );
+  }
+
+  return <AuthenticatedLayout key={`${user.id}:${user.role}`} />;
+};
+
+const AuthenticatedLayout: React.FC = () => {
+  const { user } = useAuth();
+  const [data] = useState(() => createEmptyDashboardData(user));
+  const mainRef = React.useRef<HTMLElement>(null);
 
   const getInitialTab = (): NavTab => {
     const currentPath = window.location.pathname;
     const mapped = PATH_TO_TAB[currentPath];
     if (mapped) {
       if (user?.role === 'ADMIN' || user?.role === 'DEPT_ADMIN') {
+        if (mapped === 'admin-departments' && user?.role === 'DEPT_ADMIN') return 'admin-overview';
         if (mapped.startsWith('admin-')) return mapped;
         return 'admin-overview';
       }
@@ -85,23 +131,7 @@ export const DashboardLayout: React.FC = () => {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedYear, setSelectedYear] = useState(() => user?.titleOrYear || 'FE (2025 - 26)');
-  const [facultyBatch, setFacultyBatch] = useState(() => {
-    const dept = user?.department?.toLowerCase() || '';
-    const deptCode = dept.includes('robot')
-      ? 'Robotics'
-      : dept.includes('it') || dept.includes('information')
-      ? 'IT'
-      : dept.includes('ai') || dept.includes('data')
-      ? 'AIDS'
-      : dept.includes('mech')
-      ? 'Mech'
-      : dept.includes('civil')
-      ? 'Civil'
-      : dept.includes('telecom') || dept.includes('entc')
-      ? 'ENTC'
-      : 'Comp';
-    return `TE ${deptCode} - Div A`;
-  });
+  const [facultyBatch, setFacultyBatch] = useState('All Authorized Cohorts');
 
   // Updates the browser URL address bar dynamically as tabs change
   const handleSelectTab = (tab: NavTab) => {
@@ -167,26 +197,8 @@ export const DashboardLayout: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, [user]);
 
-  if (!user) {
-    return (
-      <LoginPage
-        onLoginSuccess={() => {
-          const stored = localStorage.getItem('nslb_user');
-          if (stored) {
-            try {
-              const u = JSON.parse(stored);
-              const path = u.role === 'ADMIN' || u.role === 'DEPT_ADMIN'
-                ? '/admin/overview'
-                : u.role === 'FACULTY'
-                ? '/faculty/students'
-                : '/student/dashboard';
-              window.history.pushState({}, '', path);
-            } catch (ignored) {}
-          }
-        }}
-      />
-    );
-  }
+  // All hooks are above this line; the gate in DashboardLayout guarantees a user here.
+  if (!user) return null;
 
   const renderActiveView = () => {
     // 1. If active role is FACULTY
@@ -203,6 +215,12 @@ export const DashboardLayout: React.FC = () => {
           );
         case 'faculty-assignments':
           return <FacultyExamTrackerView />;
+        case 'faculty-attendance':
+          return <FacultyAttendanceView />;
+        case 'faculty-question-bank':
+          return <QuestionBankView />;
+        case 'faculty-opportunities':
+          return <OpportunityCatalogView />;
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
         case 'faculty-interventions':
@@ -236,9 +254,11 @@ export const DashboardLayout: React.FC = () => {
     // 3. If active role is STUDENT
     switch (currentTab) {
       case 'dashboard':
-        return <DashboardPage searchQuery={searchQuery} />;
+        return <DashboardPage searchQuery={searchQuery} onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
       case 'exam-assessments':
         return <StudentExamAssessmentsView />;
+      case 'attendance':
+        return <StudentAttendanceView />;
       case 'diagnostics':
         return <DiagnosticsView />;
       case 'tasks':
@@ -254,11 +274,9 @@ export const DashboardLayout: React.FC = () => {
       case 'academic-history':
         return <AcademicHistoryView onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
       default:
-        return <DashboardPage searchQuery={searchQuery} />;
+        return <DashboardPage searchQuery={searchQuery} onNavigateTab={(t) => handleSelectTab(t as NavTab)} />;
     }
   };
-
-  const mainRef = React.useRef<HTMLElement>(null);
 
   return (
     <div className="h-screen overflow-hidden bg-[#F7F7F4] flex flex-col font-sans">
@@ -269,6 +287,10 @@ export const DashboardLayout: React.FC = () => {
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         onNavigateLogin={() => {}}
+        onNavigateTab={(tab) => {
+          handleSelectTab(tab);
+          mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+        }}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -290,6 +312,9 @@ export const DashboardLayout: React.FC = () => {
           {renderActiveView()}
         </main>
       </div>
+
+      {/* Accounts created by staff or CSV import must replace their temporary password first. */}
+      {user.passwordChangeRequired && <ChangePasswordModal required />}
     </div>
   );
 };

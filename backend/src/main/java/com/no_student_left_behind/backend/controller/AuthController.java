@@ -17,7 +17,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AuthController {
 
     private final AuthService authService;
@@ -33,8 +32,11 @@ public class AuthController {
     }
 
     @PostMapping("/register-admin")
-    public ResponseEntity<AuthResponse> registerAdmin(@Valid @RequestBody RegisterAdminRequest registerAdminRequest) {
-        return ResponseEntity.ok(authService.registerAdmin(registerAdminRequest));
+    public ResponseEntity<AuthResponse> registerAdmin(@Valid @RequestBody RegisterAdminRequest registerAdminRequest,
+                                                      @AuthenticationPrincipal UserDetails userDetails) {
+        boolean callerIsAdmin = userDetails != null && userDetails.getAuthorities().stream()
+                .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return ResponseEntity.ok(authService.registerAdmin(registerAdminRequest, callerIsAdmin));
     }
 
     @GetMapping("/me")

@@ -8,7 +8,7 @@ import {
   AlertTriangle,
   ArrowRight
 } from 'lucide-react';
-import { Settings, RefreshCw, Server, Shield, Layers, BookOpen } from 'lucide-react';
+import { Settings, RefreshCw, Server, Shield, Layers, BookOpen, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type AdminDashboardData, type AdminUserRecord, type SystemAuditEvent } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
@@ -25,6 +25,10 @@ import { HodHistoryDrawer } from '../components/admin/HodHistoryDrawer';
 import { AssignDeptAdminModal } from '../components/admin/AssignDeptAdminModal';
 import { CurriculumManagementView } from '../components/admin/CurriculumManagementView';
 import { AssessmentSchemeManagerView } from '../components/admin/AssessmentSchemeManagerView';
+import { QuestionBankView } from '../components/faculty/QuestionBankView';
+import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
+import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
+import { StudentImportModal } from '../components/admin/StudentImportModal';
 import { EditUserModal } from '../components/admin/EditUserModal';
 import apiClient from '../services/apiClient';
 
@@ -46,11 +50,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     institutionalStats: {
       totalStudents: 0,
       activeFaculty: 0,
-      systemHealthPercent: 99.8,
       deactivatedAccounts: 0,
       totalDepartments: 0,
-      totalCourses: 24,
-      diagnosticCompletionRate: 94.6
+      diagnosticCompletionRate: null,
+      diagnosticTakenCount: null,
+      goodStandingCount: null,
+      atRiskCount: null,
+      criticalCount: null,
+      warningCount: null
     },
     users: [],
     auditLogs: []
@@ -60,6 +67,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [isResettingData, setIsResettingData] = useState(false);
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
+  const [isImportOpen, setIsImportOpen] = useState(false);
   const [isCreateDeptOpen, setIsCreateDeptOpen] = useState(false);
   const [deptToEdit, setDeptToEdit] = useState<DepartmentRecord | null>(null);
   const [deptToAppointHod, setDeptToAppointHod] = useState<DepartmentRecord | null>(null);
@@ -84,12 +92,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const fetchAdminLive = async () => {
     try {
-      const [dashRes, usersRes, deptsRes, auditRes] = await Promise.all([
+      const [dashRes, usersRes, deptsRes, auditRes, insightsRes] = await Promise.all([
         apiClient.get('/admin/dashboard'),
         apiClient.get('/admin/users'),
         apiClient.get('/departments'),
-        apiClient.get('/admin/audit-logs').catch(() => ({ data: [] }))
+        apiClient.get('/admin/audit-logs').catch(() => ({ data: [] })),
+        apiClient.get('/faculty/insights').catch(() => ({ data: null }))
       ]);
+      const insightMetrics = insightsRes.data?.metrics ?? null;
 
       const dashStats = dashRes.data;
       const usersList: any[] = usersRes.data;
@@ -139,9 +149,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           ...prev.institutionalStats,
           totalStudents: dashStats.totalStudents,
           activeFaculty: dashStats.activeFaculty,
-          systemHealthPercent: dashStats.systemHealthPercentage ?? 99.8,
           deactivatedAccounts: dashStats.deactivatedAccounts,
-          totalDepartments: deptsList.length
+          totalDepartments: deptsList.length,
+          diagnosticTakenCount: insightMetrics ? insightMetrics.diagnosticTakenCount : null,
+          diagnosticCompletionRate: insightMetrics && insightMetrics.totalStudents > 0
+            ? Math.round((insightMetrics.diagnosticTakenCount / insightMetrics.totalStudents) * 1000) / 10
+            : null,
+          goodStandingCount: insightMetrics ? insightMetrics.goodStandingCount : null,
+          atRiskCount: insightMetrics ? insightMetrics.atRiskCount : null,
+          criticalCount: insightMetrics ? insightMetrics.criticalCount : null,
+          warningCount: insightMetrics ? insightMetrics.warningCount : null
         },
         users: mappedUsers,
         auditLogs: liveAuditLogs
@@ -381,6 +398,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="flex items-center gap-2.5">
               <button
                 type="button"
+                onClick={() => setIsImportOpen(true)}
+                className="bg-white hover:bg-[#F7F7F4] text-[#1E1F20] border border-[#E2E2DE] text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4" />
+                <span>Import CSV</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setIsAddStudentOpen(true)}
                 className="bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold px-4 py-2.5 rounded-xl flex items-center gap-2 shadow-xs transition-colors cursor-pointer"
               >
@@ -406,9 +431,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <CheckCircle2 className="w-4 h-4 text-academic-green" />
               </div>
               <div className="text-2xl font-bold text-[#1E1F20] mt-2 font-heading">
-                {Math.round(activeStudents.length * 0.94)}
+                {data.institutionalStats.goodStandingCount ?? '—'}
               </div>
-              <div className="text-[11px] text-academic-green-dark font-medium mt-1">94.6% Diagnostic Health Rate</div>
+              <div className="text-[11px] text-academic-green-dark font-medium mt-1">No attendance, weak-topic, CGPA or task flags</div>
             </div>
 
             <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -417,9 +442,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <AlertTriangle className="w-4 h-4 text-amber-500" />
               </div>
               <div className="text-2xl font-bold text-[#1E1F20] mt-2 font-heading">
-                {Math.max(1, Math.round(activeStudents.length * 0.06))}
+                {data.institutionalStats.atRiskCount ?? '—'}
               </div>
-              <div className="text-[11px] text-[#737775] mt-1">Remedial micro-tasks assigned</div>
+              <div className="text-[11px] text-[#737775] mt-1">
+                {data.institutionalStats.atRiskCount != null
+                  ? `${data.institutionalStats.criticalCount} critical · ${data.institutionalStats.warningCount} warning`
+                  : 'Early-warning data unavailable'}
+              </div>
             </div>
 
             <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -538,7 +567,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       )}
 
       {/* 3. DEPARTMENTS & HODS DEDICATED FULL PAGE */}
-      {currentTab === 'admin-departments' && (
+      {currentTab === 'admin-departments' && user?.role !== 'DEPT_ADMIN' && (
         <div className="space-y-5 animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
@@ -554,7 +583,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </p>
             </div>
 
-            {user?.role !== 'DEPT_ADMIN' && (
+            {(
               <div className="flex items-center gap-2.5">
                 <button
                   type="button"
@@ -608,7 +637,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           <DepartmentManagementTable
             departments={departments}
-            canCreateDepartment={user?.role !== 'DEPT_ADMIN'}
+            canCreateDepartment={true}
             onCreateDepartmentClick={() => setIsCreateDeptOpen(true)}
             onEditDepartmentClick={(dept) => setDeptToEdit(dept)}
             onAppointHodClick={(dept) => setDeptToAppointHod(dept)}
@@ -631,6 +660,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         <div className="space-y-5 animate-in fade-in duration-200">
           <AssessmentSchemeManagerView />
         </div>
+      )}
+
+      {/* 5b. QUESTION BANK (diagnostic & re-assessment questions) */}
+      {currentTab === 'admin-question-bank' && (
+        <QuestionBankView />
+      )}
+
+      {/* 5c. LEARNING OPPORTUNITIES (catalogue + completion claims) */}
+      {currentTab === 'admin-opportunities' && (
+        <OpportunityCatalogView />
+      )}
+
+      {/* 5d. ATTENDANCE: locked-record corrections, alerts and student correction requests */}
+      {currentTab === 'admin-attendance' && (
+        <FacultyAttendanceView />
       )}
 
       {/* 6. SECURITY & AUDIT LOGS DEDICATED FULL PAGE */}
@@ -912,9 +956,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           <AdminMetricCards
             totalStudents={data.institutionalStats.totalStudents}
             activeFaculty={data.institutionalStats.activeFaculty}
-            systemHealthPercent={data.institutionalStats.systemHealthPercent}
             deactivatedAccounts={data.institutionalStats.deactivatedAccounts}
             diagnosticCompletionRate={data.institutionalStats.diagnosticCompletionRate}
+            diagnosticTakenCount={data.institutionalStats.diagnosticTakenCount}
           />
 
           {/* Quick Navigation Hub to Dedicated Modules */}
@@ -951,6 +995,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             </div>
 
+            {user?.role !== 'DEPT_ADMIN' && (
             <div 
               onClick={() => onSelectTab?.('admin-departments')}
               className="bg-white p-4 rounded-xl border border-[#E2E2DE] hover:border-jit-red/40 hover:shadow-md transition-all cursor-pointer group"
@@ -966,6 +1011,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <p className="text-[11px] text-[#737775] mt-0.5">{departments.length} autonomous engineering disciplines</p>
               </div>
             </div>
+            )}
 
             <div 
               onClick={() => onSelectTab?.('admin-curriculum')}
@@ -1057,6 +1103,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         isOpen={isAddStudentOpen}
         onClose={() => setIsAddStudentOpen(false)}
         onAddStudent={handleAddStudent}
+      />
+
+      <StudentImportModal
+        isOpen={isImportOpen}
+        onClose={() => setIsImportOpen(false)}
+        onImported={(count) => {
+          fetchAdminLive();
+          showToast(`${count} students imported. They must set a new password at first sign-in.`);
+        }}
       />
 
       <DeactivateAccountModal

@@ -15,7 +15,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/admin")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AdminController {
 
     private final AdminService adminService;
@@ -45,6 +44,7 @@ public class AdminController {
     }
 
     @PostMapping("/seed-student-scores/{username}")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> seedStudentScores(@PathVariable String username) {
         dataInitializerService.seedStudentExamScores(username);
         return ResponseEntity.ok(Map.of(
@@ -54,6 +54,7 @@ public class AdminController {
     }
 
     @PostMapping("/reset-and-seed")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> resetAndSeedAllData() {
         dataInitializerService.resetAndSeedAllData();
         return ResponseEntity.ok(Map.of(
@@ -145,11 +146,13 @@ public class AdminController {
     }
 
     @GetMapping("/department-admins")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<DepartmentAdminAssignmentResponse>> getAllDepartmentAdmins() {
         return ResponseEntity.ok(departmentService.getAllDepartmentAdmins());
     }
 
     @PostMapping("/department-admins")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DepartmentAdminAssignmentResponse> assignDepartmentAdmin(
             @Valid @RequestBody DepartmentAdminAssignmentRequest request,
             @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails

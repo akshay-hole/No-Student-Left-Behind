@@ -23,6 +23,16 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     long countByIsActiveFalse();
 
+    /** Lower-cased usernames among {@code names} (already lower-cased) that are taken. */
+    @Query("SELECT LOWER(u.username) FROM User u WHERE LOWER(u.username) IN :names")
+    List<String> findTakenUsernames(@org.springframework.data.repository.query.Param("names") java.util.Collection<String> names);
+
+    /** Lower-cased emails among {@code emails} (already lower-cased) that are taken. */
+    @Query("SELECT LOWER(u.email) FROM User u WHERE LOWER(u.email) IN :emails")
+    List<String> findTakenEmails(@org.springframework.data.repository.query.Param("emails") java.util.Collection<String> emails);
+
+    long countByRolesName(com.no_student_left_behind.backend.entity.RoleName roleName);
+
     @Query("SELECT COUNT(u) FROM User u WHERE u.id IN :ids AND u.isActive = false")
     long countByIdInAndIsActiveFalse(@org.springframework.data.repository.query.Param("ids") java.util.Collection<Long> ids);
 }

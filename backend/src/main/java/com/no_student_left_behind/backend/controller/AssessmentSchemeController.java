@@ -15,7 +15,6 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/assessments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class AssessmentSchemeController {
 
     private final AssessmentSchemeService assessmentSchemeService;

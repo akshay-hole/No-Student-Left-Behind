@@ -16,7 +16,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/departments")
 @RequiredArgsConstructor
-@CrossOrigin(origins = "*")
 public class DepartmentController {
 
     private final DepartmentService departmentService;
@@ -39,7 +38,7 @@ public class DepartmentController {
     }
 
     @PutMapping("/{id}")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<DepartmentResponse> updateDepartment(
             @PathVariable Long id,
             @Valid @RequestBody UpdateDepartmentRequest request,
@@ -58,7 +57,7 @@ public class DepartmentController {
     }
 
     @PostMapping("/{id}/hod")
-    @PreAuthorize("hasAnyRole('ADMIN', 'DEPT_ADMIN')")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<HodAppointmentResponse> appointHod(
             @PathVariable Long id,
             @Valid @RequestBody AppointHodRequest request,

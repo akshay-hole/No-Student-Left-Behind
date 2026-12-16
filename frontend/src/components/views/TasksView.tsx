@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ClipboardList, CheckCircle2, Circle, Clock, Loader2 } from 'lucide-react';
-import apiClient from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { OptionBDashboardData } from '../../services/mockOptionBData';
 
 interface TasksViewProps {
@@ -8,9 +8,18 @@ interface TasksViewProps {
   onToggleTask?: (taskId: string) => void;
 }
 
+/** Live task row: server status and real point value travel with the task. */
+type TaskRow = OptionBDashboardData['upcomingTasks'][number] & {
+  serverStatus?: string;
+  points?: number | null;
+};
+
+const LOCKED_STATUSES = new Set(['SUBMITTED_FOR_REVIEW', 'COMPLETED_VERIFIED']);
+
 export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggleTask }) => {
-  const [tasks, setTasks] = useState<OptionBDashboardData['upcomingTasks']>(propTasks || []);
+  const [tasks, setTasks] = useState<TaskRow[]>(propTasks || []);
   const [isLoading, setIsLoading] = useState(!propTasks);
+  const [notice, setNotice] = useState<string | null>(null);
 
   useEffect(() => {
     if (propTasks) {
@@ -28,7 +37,9 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
             date: t.dueTime || 'Today',
             task: t.title || 'Remedial Task',
             type: t.subject || 'Academic',
-            status: t.status === 'COMPLETED' ? 'Completed' : 'Pending'
+            status: t.status === 'COMPLETED' || t.status === 'COMPLETED_VERIFIED' ? 'Completed' : 'Pending',
+            serverStatus: t.status,
+            points: t.points ?? null,
           }))
         );
       } catch (err) {
@@ -48,6 +59,11 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
     }
     const target = tasks.find((t) => t.id === taskId);
     if (!target) return;
+    if (target.serverStatus && LOCKED_STATUSES.has(target.serverStatus)) {
+      setNotice('This assignment is handled through faculty verification and cannot be changed here.');
+      return;
+    }
+    setNotice(null);
     const willComplete = target.status !== 'Completed';
     setTasks((prev) =>
       prev.map((t) => (t.id === taskId ? { ...t, status: willComplete ? 'Completed' : 'Pending' } : t))
@@ -59,6 +75,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
       setTasks((prev) =>
         prev.map((t) => (t.id === taskId ? { ...t, status: willComplete ? 'Pending' : 'Completed' } : t))
       );
+      setNotice(getApiErrorMessage(err, 'Could not update this task. Please try again.'));
     }
   };
 
@@ -79,6 +96,12 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
           </div>
         </div>
       </div>
+
+      {notice && (
+        <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900">
+          {notice}
+        </div>
+      )}
 
       {isLoading ? (
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
@@ -122,7 +145,8 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
 
                 <div className="pt-3 mt-3 border-t border-[#F0F0EC] flex items-center justify-between text-xs">
                   <span className="text-[11px] text-[#737775] flex items-center gap-1">
-                    <Clock className="w-3 h-3" /> 15 min drill • +15 advisory pts
+                    <Clock className="w-3 h-3" />
+                    {t.points != null ? `+${t.points} advisory pts` : 'Practice drill'}
                   </span>
                   <button
                     onClick={(e) => {
@@ -131,7 +155,17 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
                     }}
                     className="flex items-center gap-1.5 font-semibold text-xs focus:outline-none"
                   >
-                    {isCompleted ? (
+                    {t.serverStatus === 'COMPLETED_VERIFIED' ? (
+                      <>
+                        <CheckCircle2 className="w-4 h-4 text-academic-green" />
+                        <span className="text-academic-green-dark">Verified</span>
+                      </>
+                    ) : t.serverStatus === 'SUBMITTED_FOR_REVIEW' ? (
+                      <>
+                        <Clock className="w-4 h-4 text-amber-600" />
+                        <span className="text-amber-700">Awaiting verification</span>
+                      </>
+                    ) : isCompleted ? (
                       <>
                         <CheckCircle2 className="w-4 h-4 text-academic-green" />
                         <span className="text-academic-green-dark">Logged</span>

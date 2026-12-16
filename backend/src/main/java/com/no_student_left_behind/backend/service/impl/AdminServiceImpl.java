@@ -84,7 +84,6 @@ public class AdminServiceImpl implements AdminService {
                     return AdminDashboardDto.builder()
                             .totalStudents(totalStudents)
                             .activeFaculty(activeFaculty)
-                            .systemHealthPercentage(99.8)
                             .totalUsers(totalStudents + activeFaculty)
                             .deactivatedAccounts(deactivatedCount)
                             .build();
@@ -102,7 +101,6 @@ public class AdminServiceImpl implements AdminService {
         return AdminDashboardDto.builder()
                 .totalStudents(totalStudents)
                 .activeFaculty(activeFaculty)
-                .systemHealthPercentage(99.8)
                 .totalUsers(totalUsers)
                 .deactivatedAccounts(deactivatedCount)
                 .build();
@@ -381,6 +379,7 @@ public class AdminServiceImpl implements AdminService {
                 .lastName(request.getLastName())
                 .phoneNumber(request.getPhoneNumber() != null ? request.getPhoneNumber() : "+91 9800000000")
                 .isActive(true)
+                .passwordChangeRequired(true) // an admin chose this password
                 .roles(Set.of(facultyRole))
                 .build();
 
@@ -455,6 +454,7 @@ public class AdminServiceImpl implements AdminService {
                 .firstName(request.getFirstName())
                 .lastName(request.getLastName())
                 .isActive(true)
+                .passwordChangeRequired(true) // an admin chose this password
                 .roles(Set.of(studentRole))
                 .build();
 
@@ -466,9 +466,9 @@ public class AdminServiceImpl implements AdminService {
                 .branch(request.getBranch() != null ? request.getBranch() : "Computer Engineering")
                 .currentYearCode(request.getCurrentYearCode() != null ? request.getCurrentYearCode() : "FE")
                 .currentSemester(request.getCurrentSemester() != null ? request.getCurrentSemester() : 1)
-                .admissionYear(2025)
-                .graduationYearExpected(2029)
-                .totalAdvisoryPoints(100)
+                .admissionYear(admissionYearFor(request.getCurrentYearCode()))
+                .graduationYearExpected(admissionYearFor(request.getCurrentYearCode()) + 4)
+                .totalAdvisoryPoints(0) // points come only from the ledger
                 .currentCgpa(null)
                 .build();
 
@@ -495,6 +495,18 @@ public class AdminServiceImpl implements AdminService {
                 .registeredDate("Today")
                 .username(user.getUsername())
                 .build();
+    }
+
+    /** Academic-year start minus years already completed (FE=0 ... BE=3). */
+    private static int admissionYearFor(String yearCode) {
+        int start = com.no_student_left_behind.backend.config.AcademicCalendar.academicYearStart(java.time.LocalDate.now());
+        int done = switch (yearCode == null ? "FE" : yearCode.trim().toUpperCase(java.util.Locale.ROOT)) {
+            case "SE" -> 1;
+            case "TE" -> 2;
+            case "BE" -> 3;
+            default -> 0;
+        };
+        return start - done;
     }
 
     @Override

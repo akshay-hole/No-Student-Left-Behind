@@ -1,15 +1,20 @@
 import React, { useState } from 'react';
-import { 
-  Search, 
-  Bell, 
-  ChevronDown, 
-  Menu, 
-  X, 
-  CheckCircle2, 
-  LogOut 
+import {
+  Search,
+  Bell,
+  ChevronDown,
+  Menu,
+  X,
+  CheckCircle2,
+  LogOut,
+  KeyRound
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import type { OptionBDashboardData } from '../../services/mockOptionBData';
+import type { NavTab } from './Sidebar';
+import { ChangePasswordModal } from './ChangePasswordModal';
+import { useAttendanceNotices, type NoticeTone } from './useAttendanceNotices';
+import { requestAttendanceView } from '../faculty/attendanceViewRequest';
 
 interface NavbarProps {
   data: OptionBDashboardData;
@@ -18,7 +23,15 @@ interface NavbarProps {
   searchQuery: string;
   onSearchChange: (query: string) => void;
   onNavigateLogin?: () => void;
+  onNavigateTab?: (tab: NavTab) => void;
 }
+
+const NOTICE_TONE: Record<NoticeTone, string> = {
+  critical: 'border-l-jit-red',
+  warning: 'border-l-amber-500',
+  info: 'border-l-[#9A9C9A]',
+  good: 'border-l-academic-green',
+};
 
 export const Navbar: React.FC<NavbarProps> = ({
   data,
@@ -26,15 +39,19 @@ export const Navbar: React.FC<NavbarProps> = ({
   isSidebarOpen,
   searchQuery,
   onSearchChange,
-  onNavigateLogin
+  onNavigateLogin,
+  onNavigateTab
 }) => {
   const { user, logout } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showChangePassword, setShowChangePassword] = useState(false);
+  const { notices, loaded: noticesLoaded, refresh: refreshNotices } = useAttendanceNotices(user?.role);
 
   const currentRole = user?.role || 'STUDENT';
 
   return (
+    <>
     <header className="sticky top-0 z-30 bg-[#F7F7F4] border-b border-[#E2E2DE] px-4 md:px-6 py-2.5 font-sans">
       <div className="flex items-center justify-between gap-4">
         {/* Left: Mobile Toggle & Brand Logo */}
@@ -88,12 +105,17 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Notification Button */}
           <div className="relative">
             <button
-              onClick={() => setShowNotifications(!showNotifications)}
+              onClick={() => {
+                if (!showNotifications) refreshNotices();
+                setShowNotifications(!showNotifications);
+              }}
               className="p-2 rounded-full hover:bg-[#E5E5E2] text-[#454746] transition-colors relative cursor-pointer"
-              aria-label="Notifications"
+              aria-label={notices.length > 0 ? `Notifications (${notices.length})` : 'Notifications'}
             >
               <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-jit-red rounded-full ring-2 ring-[#F7F7F4]"></span>
+              {notices.length > 0 && (
+                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-jit-red rounded-full ring-2 ring-[#F7F7F4]"></span>
+              )}
             </button>
 
             {/* Notifications Dropdown */}
@@ -101,44 +123,33 @@ export const Navbar: React.FC<NavbarProps> = ({
               <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-lg border border-[#E2E2DE] p-3 z-50 animate-in fade-in slide-in-from-top-2">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#E2E2DE]">
                   <span className="font-semibold text-xs text-[#1E1F20] uppercase tracking-wider">
-                    {currentRole === 'STUDENT' ? 'Student Alerts' : currentRole === 'FACULTY' ? 'Cohort Alerts' : 'System Alerts'}
+                    {currentRole === 'STUDENT' ? 'Attendance Alerts' : 'Attendance Follow-ups'}
                   </span>
-                  <span className="text-[10px] bg-jit-red/10 text-jit-red px-2 py-0.5 rounded-full font-medium">3 New</span>
+                  {notices.length > 0 && (
+                    <span className="text-[10px] bg-jit-red/10 text-jit-red px-2 py-0.5 rounded-full font-medium">{notices.length}</span>
+                  )}
                 </div>
-                <div className="space-y-2 text-xs text-[#454746]">
-                  {currentRole === 'STUDENT' ? (
-                    <>
-                      <div className="p-2 bg-[#F7F7F4] rounded-lg">
-                        <p className="font-medium text-[#1E1F20]">Diagnostic Quiz Scheduled</p>
-                        <p className="text-[11px] text-[#737775]">DBMS Unit 3 Normalization opens today</p>
-                      </div>
-                      <div className="p-2 bg-[#F7F7F4] rounded-lg">
-                        <p className="font-medium text-[#1E1F20]">Persistent Gap Flagged</p>
-                        <p className="text-[11px] text-[#737775]">Pointers concept linked from SE into OS</p>
-                      </div>
-                    </>
-                  ) : currentRole === 'FACULTY' ? (
-                    <>
-                      <div className="p-2 bg-[#F7F7F4] rounded-lg">
-                        <p className="font-medium text-[#1E1F20]">At-Risk Attendance Alert</p>
-                        <p className="text-[11px] text-[#737775]">Rohan Deshmukh attendance dipped to 68%</p>
-                      </div>
-                      <div className="p-2 bg-[#F7F7F4] rounded-lg">
-                        <p className="font-medium text-[#1E1F20]">Class-Wide Diagnostic Update</p>
-                        <p className="text-[11px] text-[#737775]">58/64 students completed Unit 3 quiz</p>
-                      </div>
-                    </>
+                <div className="space-y-2 text-xs text-[#454746] max-h-80 overflow-y-auto">
+                  {notices.length === 0 ? (
+                    <p className="p-2 text-[11px] text-[#737775]">
+                      {noticesLoaded ? 'Nothing needs your attention right now.' : 'Loading…'}
+                    </p>
                   ) : (
-                    <>
-                      <div className="p-2 bg-[#F7F7F4] rounded-lg">
-                        <p className="font-medium text-[#1E1F20]">Admissions Intake Complete</p>
-                        <p className="text-[11px] text-[#737775]">1,420 students enrolled across FE–BE</p>
-                      </div>
-                      <div className="p-2 bg-[#F7F7F4] rounded-lg">
-                        <p className="font-medium text-[#1E1F20]">Audit Log Check</p>
-                        <p className="text-[11px] text-[#737775]">Zero security violations in last 24h</p>
-                      </div>
-                    </>
+                    notices.map((n) => (
+                      <button
+                        key={n.key}
+                        type="button"
+                        onClick={() => {
+                          if (n.view) requestAttendanceView(n.view);
+                          onNavigateTab?.(n.tab);
+                          setShowNotifications(false);
+                        }}
+                        className={`w-full text-left p-2 bg-[#F7F7F4] hover:bg-[#EFEFEC] rounded-lg border-l-4 ${NOTICE_TONE[n.tone]} cursor-pointer`}
+                      >
+                        <p className="font-medium text-[#1E1F20]">{n.title}</p>
+                        <p className="text-[11px] text-[#737775]">{n.text}</p>
+                      </button>
+                    ))
                   )}
                 </div>
               </div>
@@ -195,6 +206,17 @@ export const Navbar: React.FC<NavbarProps> = ({
                   
 
 
+                  <button
+                    onClick={() => {
+                      setShowUserMenu(false);
+                      setShowChangePassword(true);
+                    }}
+                    className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-[#454746] hover:bg-[#F7F7F4] rounded-lg transition-colors cursor-pointer"
+                  >
+                    <KeyRound className="w-3.5 h-3.5" />
+                    <span>Change password</span>
+                  </button>
+
                   <div className="border-t border-[#E2E2DE] pt-1.5">
                     <button
                       onClick={() => {
@@ -215,5 +237,7 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
     </header>
+    {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} />}
+    </>
   );
 };

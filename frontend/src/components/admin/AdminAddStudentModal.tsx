@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { X, GraduationCap, CheckCircle2 } from 'lucide-react';
-import apiClient from '../../services/apiClient';
+import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { AdminUserRecord } from '../../services/mockAdminData';
 
 interface AdminAddStudentModalProps {
@@ -97,24 +97,8 @@ export const AdminAddStudentModal: React.FC<AdminAddStudentModalProps> = ({
         onClose();
       }, 700);
     } catch (err) {
-      console.warn('Backend student enrollment failed, using fallback:', err);
-      const studentUser: AdminUserRecord = {
-        id: `usr_stu_${Date.now()}`,
-        name: name.trim(),
-        email: email.trim(),
-        role: 'Student',
-        department,
-        identifier: rollNumber.trim(),
-        status: 'Active',
-        registeredDate: 'Today'
-      };
       setIsSubmitting(false);
-      setIsSuccess(true);
-      setTimeout(() => {
-        onAddStudent(studentUser);
-        setIsSuccess(false);
-        onClose();
-      }, 600);
+      setErrorMessage(getApiErrorMessage(err, 'The student could not be enrolled. Nothing was saved.'));
     }
   };
 

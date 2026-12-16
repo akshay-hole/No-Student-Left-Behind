@@ -7,6 +7,8 @@ import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.HashSet;
+import java.util.Set;
 
 @Entity
 @Table(name = "learning_opportunities")
@@ -56,6 +58,32 @@ public class LearningOpportunity {
     @Column(name = "is_active", nullable = false)
     @Builder.Default
     private Boolean isActive = true;
+
+    /** Subject this opportunity helps with; null = not tied to a subject. */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "subject_id")
+    private Subject subject;
+
+    /** Specific syllabus topics of {@link #subject} it covers (optional). */
+    @ManyToMany(fetch = FetchType.LAZY)
+    @JoinTable(name = "learning_opportunity_topics",
+            joinColumns = @JoinColumn(name = "learning_opportunity_id"),
+            inverseJoinColumns = @JoinColumn(name = "syllabus_topic_id"))
+    @Builder.Default
+    private Set<SyllabusTopic> topics = new HashSet<>();
+
+    /** Only students of this department see it; null = every department. */
+    @Column(length = 100)
+    private String department;
+
+    @Column(name = "estimated_hours")
+    private Integer estimatedHours;
+
+    @Column(name = "created_by", length = 100)
+    private String createdBy;
+
+    @Column(name = "updated_by", length = 100)
+    private String updatedBy;
 
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)

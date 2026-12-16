@@ -12,7 +12,9 @@ import {
   Sparkles,
   Loader2
 } from 'lucide-react';
-import apiClient from '../../services/apiClient';
+import { getApiErrorMessage } from '../../services/apiClient';
+import { fetchFacultyInsights, toAlert, openRemedialTracker, openStudentTrajectory, type FacultyInsights } from '../../services/facultyInsights';
+import { LogInterventionModal } from './LogInterventionModal';
 import type { AtRiskStudentAlert } from '../../services/mockFacultyData';
 
 interface FacultyInterventionsViewProps {
@@ -24,54 +26,32 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
   const [searchQuery, setSearchQuery] = useState('');
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [allAlerts, setAllAlerts] = useState<AtRiskStudentAlert[]>([]);
-  const [totalCohortCount, setTotalCohortCount] = useState(0);
-  const [goodStandingCount, setGoodStandingCount] = useState(0);
-  const [avgCgpa, setAvgCgpa] = useState<number | null>(null);
+  const [insights, setInsights] = useState<FacultyInsights | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [interventionTarget, setInterventionTarget] = useState<AtRiskStudentAlert | null>(null);
 
   useEffect(() => {
-    const fetchLiveAlerts = async () => {
-      setIsLoading(true);
-      try {
-        const res = await apiClient.get<any[]>('/faculty/cohort');
-        const cohortList = Array.isArray(res.data) ? res.data : [];
-        setTotalCohortCount(cohortList.length);
-
-        const cgpList = cohortList.map((s) => s.currentCgpa).filter((c): c is number => typeof c === 'number' && c > 0);
-        setAvgCgpa(cgpList.length > 0 ? Number((cgpList.reduce((a, b) => a + b, 0) / cgpList.length).toFixed(2)) : null);
-
-        const flagged = cohortList.filter(
-          (s) => s.riskLevel === 'High' || s.riskLevel === 'Moderate' || (typeof s.currentCgpa === 'number' && s.currentCgpa < 7.0)
-        );
-        setGoodStandingCount(Math.max(0, cohortList.length - flagged.length));
-
-        const mappedAlerts: AtRiskStudentAlert[] = flagged.map((s) => {
-          const isCritical = s.riskLevel === 'High' || (typeof s.currentCgpa === 'number' && s.currentCgpa < 6.0);
-          return {
-            id: `alert_${s.id}`,
-            studentId: String(s.id),
-            name: s.name || 'Student',
-            rollNumber: s.rollNumber || `STU-${s.id}`,
-            attendance: null,
-            weakTopicsCount: isCritical ? 3 : 1,
-            primaryRisk: s.currentCgpa != null
-              ? `CGPA ${Number(s.currentCgpa).toFixed(2)} (${s.riskLevel || 'Attention Needed'})`
-              : `Academic Risk Flag: ${s.riskLevel || 'Attention Needed'}`,
-            persistentGap: `${s.department || 'Department'} · ${s.currentYearCode || ''} Sem ${s.currentSemester || 1}`.trim(),
-            severity: isCritical ? 'Critical' : 'Warning',
-            recommendedIntervention: 'Schedule 1-on-1 Academic Review & Assign Subject Remedial Drill'
-          };
-        });
-        setAllAlerts(mappedAlerts);
-      } catch (err) {
-        console.warn('Could not load live intervention alerts:', err);
-        setAllAlerts([]);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchLiveAlerts();
+    let cancelled = false;
+    setIsLoading(true);
+    fetchFacultyInsights()
+      .then((data) => {
+        if (cancelled) return;
+        setInsights(data);
+        setAllAlerts(data.alerts.map(toAlert));
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setAllAlerts([]);
+          setLoadError(getApiErrorMessage(err, 'Could not load early-warning alerts.'));
+        }
+      })
+      .finally(() => { if (!cancelled) setIsLoading(false); });
+    return () => { cancelled = true; };
   }, []);
+
+  const t = insights?.thresholds;
+  const m = insights?.metrics;
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -111,18 +91,19 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
               At-Risk Student Interventions & Remedial Action Center
             </h1>
             <p className="text-xs text-[#737775] mt-1 max-w-2xl">
-              Algorithmic early-warning flags for students falling below attendance thresholds (&lt;75%), failing continuous CIE evaluations, or carrying unresolved multi-semester prerequisite gaps.
+              Students are flagged from recorded data only: current-semester attendance, unresolved weak topics,
+              CGPA and overdue remedial tasks. Every flag lists the exact reason.
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button
-            onClick={() => showToast('Batch intervention dispatched: 10-day diagnostic micro-drills assigned to all flagged mentees.')}
+            onClick={openRemedialTracker}
             className="px-4 py-2 text-xs font-semibold rounded-xl bg-jit-red hover:bg-jit-red-hover text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
           >
             <Zap className="w-3.5 h-3.5" />
-            <span>Dispatch Batch Micro-Drill</span>
+            <span>Open Remedial Tracker</span>
           </button>
         </div>
       </div>
@@ -137,7 +118,7 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
           <div className="text-2xl font-bold text-jit-red font-heading">
             {allAlerts.filter(a => a.severity === 'Critical').length} Students
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Attendance &lt; 70% or 3+ failed units</p>
+          <p className="text-[11px] text-[#737775] mt-1">{t ? `Attendance < ${t.criticalAttendance}%, ${t.criticalOpenWeakTopics}+ weak topics or CGPA < ${t.criticalCgpa}` : '—'}</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -148,7 +129,7 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
           <div className="text-2xl font-bold text-amber-600 font-heading">
             {allAlerts.filter(a => a.severity === 'Warning').length} Students
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Marginal attendance (70% - 75%)</p>
+          <p className="text-[11px] text-[#737775] mt-1">{t ? `Attendance < ${t.attendance}%, a weak topic, CGPA < ${t.warningCgpa} or overdue tasks` : '—'}</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -157,9 +138,9 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
             <TrendingDown className="w-4 h-4 text-jit-red" />
           </div>
           <div className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {avgCgpa != null ? avgCgpa.toFixed(2) : '—'}
+            {m?.averageCgpa != null ? m.averageCgpa.toFixed(2) : '—'}
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Across {totalCohortCount} enrolled mentees</p>
+          <p className="text-[11px] text-[#737775] mt-1">Across {m?.totalStudents ?? 0} active students</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -168,9 +149,9 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
             <CheckCircle2 className="w-4 h-4 text-academic-green" />
           </div>
           <div className="text-2xl font-bold text-academic-green-dark font-heading">
-            {goodStandingCount} Students
+            {m?.goodStandingCount ?? 0} Students
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Meeting academic thresholds</p>
+          <p className="text-[11px] text-[#737775] mt-1">No flags on any rule</p>
         </div>
       </div>
 
@@ -206,6 +187,10 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
         </div>
       </div>
 
+      {loadError && (
+        <div className="p-3 rounded-lg bg-jit-red-light border border-jit-red/30 text-xs text-jit-red">{loadError}</div>
+      )}
+
       {/* Detailed Intervention Cards */}
       <div className="space-y-4">
         {isLoading ? (
@@ -217,7 +202,7 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
           <div className="bg-white rounded-2xl p-12 text-center border border-[#E2E2DE]">
             <CheckCircle2 className="w-10 h-10 text-academic-green mx-auto mb-2" />
             <h3 className="text-sm font-bold text-[#1E1F20]">No Students Matching Selected Filter</h3>
-            <p className="text-xs text-[#737775] mt-1">All other cohort mentees meet safety guidelines.</p>
+            <p className="text-xs text-[#737775] mt-1">No student matches this filter.</p>
           </div>
         ) : (
           filteredAlerts.map((alert) => (
@@ -254,18 +239,18 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
                       <AlertTriangle className="w-3.5 h-3.5" />
                       <span>Primary Academic Risk</span>
                     </div>
-                    <p className="text-xs text-[#1E1F20] font-medium">
-                      {alert.primaryRisk}
-                    </p>
+                    <ul className="text-xs text-[#1E1F20] font-medium list-disc pl-4 space-y-0.5">
+                      {(alert.reasons && alert.reasons.length > 0 ? alert.reasons : [alert.primaryRisk]).map((r) => <li key={r}>{r}</li>)}
+                    </ul>
                   </div>
 
                   <div className="p-3 rounded-xl bg-[#FAF8F5] border border-[#E8DEC8] space-y-1">
                     <div className="text-[11px] font-bold text-[#6B5838] flex items-center gap-1.5">
                       <Sparkles className="w-3.5 h-3.5 text-jit-gold" />
-                      <span>Multi-Year Persistent Root Cause</span>
+                      <span>Weakest Open Topic</span>
                     </div>
                     <p className="text-xs text-[#454746]">
-                      {alert.persistentGap}
+                      {alert.persistentGap || 'No unresolved weak topic'}
                     </p>
                   </div>
                 </div>
@@ -280,20 +265,20 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
               <div className="flex md:flex-col gap-2 shrink-0 md:w-56 pt-3 md:pt-0 border-t md:border-t-0 md:border-l border-[#F0F0EC] md:pl-5">
                 <button
                   type="button"
-                  onClick={() => showToast(`1-on-1 Academic Remedial Clinic scheduled with ${alert.name}. Meeting invite sent to student portal.`)}
+                  onClick={() => setInterventionTarget(alert)}
                   className="flex-1 md:flex-none px-3.5 py-2 text-xs font-semibold text-white bg-jit-red hover:bg-jit-red-hover rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5 shadow-xs"
                 >
                   <Calendar className="w-3.5 h-3.5" />
-                  <span>Schedule 1-on-1 Clinic</span>
+                  <span>Log Intervention</span>
                 </button>
 
                 <button
                   type="button"
-                  onClick={() => showToast(`Targeted micro-drill assigned to ${alert.name} (${alert.rollNumber}). Progress tracking active.`)}
+                  onClick={openRemedialTracker}
                   className="flex-1 md:flex-none px-3.5 py-2 text-xs font-semibold text-[#1E1F20] bg-[#F7F7F4] hover:bg-[#EAEAE6] border border-[#E2E2DE] rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Zap className="w-3.5 h-3.5 text-jit-red" />
-                  <span>Assign Micro-Drill</span>
+                  <span>Assign Remedial Work</span>
                 </button>
 
                 <button
@@ -302,7 +287,7 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
                     if (onSelectStudent) {
                       onSelectStudent(alert.studentId);
                     } else {
-                      showToast(`Navigating to 4-year transcript for ${alert.name}...`);
+                      openStudentTrajectory(alert.studentId);
                     }
                   }}
                   className="flex-1 md:flex-none px-3.5 py-2 text-xs font-semibold text-[#737775] hover:text-[#1E1F20] hover:bg-[#F7F7F4] rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
@@ -315,6 +300,15 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
           ))
         )}
       </div>
+
+      {interventionTarget && (
+        <LogInterventionModal
+          student={interventionTarget}
+          suggestedAction={interventionTarget.recommendedIntervention}
+          onClose={() => setInterventionTarget(null)}
+          onSaved={showToast}
+        />
+      )}
     </div>
   );
 };

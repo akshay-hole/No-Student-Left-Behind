@@ -62,6 +62,19 @@ public class AuthServiceImpl implements AuthService {
         Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(userDetails.getId());
 
         String department = studentOpt.map(StudentProfile::getBranch).orElse(null);
+        if (roles.contains("ROLE_DEPT_ADMIN")) {
+            // A department admin's scope is their ACTIVE admin assignment, which is exactly what the
+            // backend uses to filter users. Prefer it over any faculty-profile department.
+            String assigned = departmentAdminAssignmentRepository.findByUserIdAndStatus(userDetails.getId(), "ACTIVE")
+                    .stream()
+                    .filter(a -> a.getDepartment() != null)
+                    .findFirst()
+                    .map(a -> a.getDepartment().getName())
+                    .orElse(null);
+            if (assigned != null) {
+                department = assigned;
+            }
+        }
         if (department == null) {
             department = facultyProfileRepository.findByUserId(userDetails.getId())
                     .map(com.no_student_left_behind.backend.entity.FacultyProfile::getDepartment)
@@ -90,7 +103,9 @@ public class AuthServiceImpl implements AuthService {
                 .currentSemester(studentOpt.map(StudentProfile::getCurrentSemester).orElse(null))
                 .division(studentOpt.map(StudentProfile::getDivision).orElse(null))
                 .admissionYear(studentOpt.map(StudentProfile::getAdmissionYear).orElse(null))
-                .academicYear("AY 2025-2026")
+                .academicYear(com.no_student_left_behind.backend.config.AcademicCalendar.academicYearLabel(java.time.LocalDate.now()))
+                .passwordChangeRequired(userRepository.findById(userDetails.getId())
+                        .map(u -> Boolean.TRUE.equals(u.getPasswordChangeRequired())).orElse(false))
                 .build();
     }
 
@@ -129,8 +144,8 @@ public class AuthServiceImpl implements AuthService {
                 .branch(registerRequest.getBranch() != null ? registerRequest.getBranch() : "Computer Engineering")
                 .currentYearCode(registerRequest.getCurrentYearCode() != null ? registerRequest.getCurrentYearCode() : (registerRequest.getCurrentSemester() != null ? (registerRequest.getCurrentSemester() <= 2 ? "FE" : (registerRequest.getCurrentSemester() <= 4 ? "SE" : (registerRequest.getCurrentSemester() <= 6 ? "TE" : "BE"))) : "FE"))
                 .currentSemester(registerRequest.getCurrentSemester() != null ? registerRequest.getCurrentSemester() : 1)
-                .admissionYear(2023)
-                .graduationYearExpected(2027)
+                .admissionYear(admissionYearFor(registerRequest.getCurrentYearCode(), registerRequest.getCurrentSemester()))
+                .graduationYearExpected(admissionYearFor(registerRequest.getCurrentYearCode(), registerRequest.getCurrentSemester()) + 4)
                 .totalAdvisoryPoints(0)
                 .currentCgpa(null)
                 .build();
@@ -154,13 +169,18 @@ public class AuthServiceImpl implements AuthService {
                 .currentSemester(profile.getCurrentSemester())
                 .division(profile.getDivision())
                 .admissionYear(profile.getAdmissionYear())
-                .academicYear("AY 2025-2026")
+                .academicYear(com.no_student_left_behind.backend.config.AcademicCalendar.academicYearLabel(java.time.LocalDate.now()))
                 .build();
     }
 
     @Override
     @Transactional
-    public AuthResponse registerAdmin(com.no_student_left_behind.backend.dto.RegisterAdminRequest request) {
+    public AuthResponse registerAdmin(com.no_student_left_behind.backend.dto.RegisterAdminRequest request, boolean callerIsAdmin) {
+        if (!callerIsAdmin && userRepository.countByRolesName(RoleName.ROLE_ADMIN) > 0) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "An administrator already exists. New administrators must be created by an existing administrator.");
+        }
+
         if (userRepository.existsByUsername(request.getUsername())) {
             throw new IllegalArgumentException("Username is already taken!");
         }
@@ -200,5 +220,18 @@ public class AuthServiceImpl implements AuthService {
                 .department(request.getDepartment() != null ? request.getDepartment() : "Office of Academic Affairs")
                 .rollNumber("ADM-" + String.format("%04d", user.getId()))
                 .build();
+    }
+
+    /** Admission year implied by the current year of study (FE = admitted this academic year). */
+    static int admissionYearFor(String yearCode, Integer semester) {
+        int idx;
+        if (yearCode != null) {
+            idx = switch (yearCode.trim().toUpperCase()) { case "SE" -> 1; case "TE" -> 2; case "BE" -> 3; default -> 0; };
+        } else if (semester != null) {
+            idx = Math.max(0, Math.min(3, (semester - 1) / 2));
+        } else {
+            idx = 0;
+        }
+        return com.no_student_left_behind.backend.config.AcademicCalendar.academicYearStart(java.time.LocalDate.now()) - idx;
     }
 }
