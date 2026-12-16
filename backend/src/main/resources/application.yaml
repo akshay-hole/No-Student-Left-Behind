@@ -6,9 +6,12 @@ spring:
     name: no-student-left-behind-backend
 
   # Secrets come from environment variables, or from backend/.env (gitignored) for local dev.
-  # See backend/.env.example.
+  # See backend/.env.example. Both paths are listed so it loads whether the app is started from
+  # backend/ (Gradle) or from the repository root (IntelliJ's default working directory).
   config:
-    import: optional:file:.env[.properties]
+    import:
+      - optional:file:.env[.properties]
+      - optional:file:backend/.env[.properties]
 
   datasource:
     url: ${SPRING_DATASOURCE_URL}
