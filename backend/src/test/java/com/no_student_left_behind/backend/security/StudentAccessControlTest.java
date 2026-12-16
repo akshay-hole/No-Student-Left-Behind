@@ -145,9 +145,14 @@ class StudentAccessControlTest {
     @Test
     void cohortRuleMatchesFacultyCohortList() {
         assertTrue(StudentSecurityService.facultyCohortMatches("Computer Engineering", "computer engineering"));
-        assertTrue(StudentSecurityService.facultyCohortMatches("Computer Engineering", "Computer"));
+        assertTrue(StudentSecurityService.facultyCohortMatches(" Computer Engineering ", "Computer Engineering"));
         assertFalse(StudentSecurityService.facultyCohortMatches("Computer Engineering", "Mechanical Engineering"));
-        // Mirrors FacultyServiceImpl#getCohortStudents: no department on the faculty profile = unscoped.
-        assertTrue(StudentSecurityService.facultyCohortMatches(null, "Mechanical Engineering"));
+        // Exact department names only: a partial name is a different department.
+        assertFalse(StudentSecurityService.facultyCohortMatches("Computer Engineering", "Computer"));
+        assertFalse(StudentSecurityService.facultyCohortMatches("Engineering", "Computer Engineering"));
+        // Fails closed: a missing department on either side matches nobody.
+        assertFalse(StudentSecurityService.facultyCohortMatches(null, "Mechanical Engineering"));
+        assertFalse(StudentSecurityService.facultyCohortMatches("Computer Engineering", null));
+        assertFalse(StudentSecurityService.facultyCohortMatches("  ", "  "));
     }
 }

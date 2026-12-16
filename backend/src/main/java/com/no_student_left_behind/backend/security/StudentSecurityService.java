@@ -102,14 +102,14 @@ public class StudentSecurityService {
     /**
      * Same department rule as the faculty cohort list (FacultyServiceImpl#getCohortStudents), so a
      * student shown in a faculty member's cohort can always be opened by that faculty member.
+     * Exact department name, ignoring case and surrounding spaces. Fails closed: a faculty member
+     * without a department, or a student without a branch, does not match.
      */
-    static boolean facultyCohortMatches(String facultyDept, String studentBranch) {
-        if (facultyDept == null || facultyDept.isBlank() || studentBranch == null) {
-            return true;
+    public static boolean facultyCohortMatches(String facultyDept, String studentBranch) {
+        if (facultyDept == null || facultyDept.isBlank() || studentBranch == null || studentBranch.isBlank()) {
+            return false;
         }
-        String dept = facultyDept.toLowerCase(Locale.ROOT);
-        String branch = studentBranch.toLowerCase(Locale.ROOT);
-        return dept.equals(branch) || dept.contains(branch);
+        return facultyDept.trim().toLowerCase(Locale.ROOT).equals(studentBranch.trim().toLowerCase(Locale.ROOT));
     }
 
     private static Set<String> roles(UserDetails userDetails) {

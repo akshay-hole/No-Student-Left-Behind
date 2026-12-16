@@ -147,6 +147,16 @@ class SecurityRulesWebTest {
     }
 
     @Test
+    void onlyAdminsAllocateSubjectsToFaculty() throws Exception {
+        String body = "{\"facultyUsername\":\"prof\",\"subjectId\":5,\"division\":\"Div A\",\"academicYear\":\"AY 2025-2026\"}";
+        expect(post("/api/v1/faculty/assign-subject").contentType("application/json").content(body), "STUDENT", 403);
+        expect(post("/api/v1/faculty/assign-subject").contentType("application/json").content(body), "FACULTY", 403);
+        verify(teachingAllocationService, never()).assignSubject(any(), any());
+        expect(post("/api/v1/faculty/assign-subject").contentType("application/json").content(body), "DEPT_ADMIN", 200);
+        expect(post("/api/v1/faculty/assign-subject").contentType("application/json").content(body), "ADMIN", 200);
+    }
+
+    @Test
     void deptAdminCannotUseSuperAdminOnlyEndpoints() throws Exception {
         expect(get("/api/v1/admin/users"), "DEPT_ADMIN", 200);
         expect(post("/api/v1/admin/reset-and-seed"), "DEPT_ADMIN", 403);

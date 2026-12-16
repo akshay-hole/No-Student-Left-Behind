@@ -22,4 +22,10 @@ public interface FacultySubjectAssignmentRepository extends JpaRepository<Facult
             + "(SELECT a.subject.id FROM FacultySubjectAssignment a "
             + "WHERE a.facultyProfile.user.username = :username AND a.isActive = true)")
     boolean teachesStudent(@Param("username") String username, @Param("studentProfileId") Long studentProfileId);
+
+    /** Students enrolled in any subject the faculty user is actively allocated to. */
+    @Query("SELECT DISTINCT e.studentProfile.id FROM SubjectEnrollment e WHERE e.subject.id IN "
+            + "(SELECT a.subject.id FROM FacultySubjectAssignment a "
+            + "WHERE a.facultyProfile.user.username = :username AND a.isActive = true)")
+    java.util.List<Long> findTaughtStudentIds(@Param("username") String username);
 }

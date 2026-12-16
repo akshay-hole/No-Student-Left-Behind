@@ -71,11 +71,12 @@ public class DepartmentScopeServiceImpl implements DepartmentScopeService {
             deptOpt = departmentRepository.findByCode(departmentName);
         }
         if (deptOpt.isEmpty()) {
+            // Case-insensitive exact name or code only. Substring matching ("Computer" ~ "Computer
+            // Engineering") could authorise a department admin for the wrong department.
+            String wanted = departmentName.trim();
             deptOpt = departmentRepository.findAll().stream()
-                    .filter(d -> d.getName().equalsIgnoreCase(departmentName)
-                            || d.getCode().equalsIgnoreCase(departmentName)
-                            || d.getName().toLowerCase().contains(departmentName.toLowerCase())
-                            || departmentName.toLowerCase().contains(d.getName().toLowerCase()))
+                    .filter(d -> (d.getName() != null && d.getName().trim().equalsIgnoreCase(wanted))
+                            || (d.getCode() != null && d.getCode().trim().equalsIgnoreCase(wanted)))
                     .findFirst();
         }
         if (deptOpt.isEmpty()) return false;

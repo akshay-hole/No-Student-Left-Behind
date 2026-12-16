@@ -6,12 +6,14 @@ import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.*;
 import com.no_student_left_behind.backend.service.FacultyAssignmentService;
+import com.no_student_left_behind.backend.service.TeachingScopeService;
 import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
 import com.no_student_left_behind.backend.entity.enums.*;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -38,21 +40,20 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     private final AssessmentSchemeRepository assessmentSchemeRepository;
     private final AssessmentComponentRepository assessmentComponentRepository;
     private final InstitutionalPolicyProperties policyProperties;
+    private final TeachingScopeService teachingScopeService;
 
     private final ObjectMapper objectMapper = new ObjectMapper();
 
     @Override
     @Transactional
-    public FacultyAssignmentDto uploadAssignment(FacultyAssignmentUploadRequest request, String facultyUsername) {
-        Subject subject = subjectRepository.findById(request.getSubjectId())
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + request.getSubjectId()));
+    public FacultyAssignmentDto uploadAssignment(FacultyAssignmentUploadRequest request, UserDetails caller) {
+        TeachingScopeService.Scope scope = teachingScopeService.requireSubject(caller, request.getSubjectId());
+        Subject subject = scope.subject();
+        String facultyUsername = scope.actor().username();
 
-        FacultyProfile faculty = null;
-        if (facultyUsername != null) {
-            faculty = facultyProfileRepository.findByUserUsername(facultyUsername).orElse(null);
-        }
+        FacultyProfile faculty = scope.actor().faculty();
         if (faculty == null) {
-            throw new IllegalArgumentException("Authenticated faculty profile not found for username: " + facultyUsername);
+            throw new AccessDeniedException("Only faculty can upload assignments.");
         }
 
         String assignType = request.getAssignmentType() != null && !request.getAssignmentType().isBlank()
@@ -100,15 +101,17 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         // AUTO-ASSIGNMENT RULE:
         // If this is a TEST_LINKED assignment, immediately check all students who scored < 70% in this exam!
         if ("TEST_LINKED".equalsIgnoreCase(assignType) && examType != null) {
-            syncRemedialAssignmentsForExam(subject, examType, assignment);
+            syncRemedialAssignmentsForExam(subject, examType, assignment, teachingScopeService.rosterIds(scope));
         }
 
         return mapToDto(assignment, questions);
     }
 
-    private void syncRemedialAssignmentsForExam(Subject subject, String examType, FacultyAssignment assignment) {
+    /** Creates remedial tasks for low scorers - only for students on the uploader's roster. */
+    private void syncRemedialAssignmentsForExam(Subject subject, String examType, FacultyAssignment assignment, Set<Long> roster) {
         List<ExamAssessmentScore> scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subject.getId(), examType);
         for (ExamAssessmentScore score : scores) {
+            if (score.getStudentProfile() == null || !roster.contains(score.getStudentProfile().getId())) continue;
             if (score.getPercentage() != null && score.getPercentage() < policyProperties.getGapRemediationThresholdPercentage() && !Boolean.TRUE.equals(score.getIsExempt())) {
                 StudentProfile student = score.getStudentProfile();
                 if (student == null) continue;
@@ -149,7 +152,10 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<FacultyAssignmentDto> getAssignments(Long subjectId, String assignmentType) {
+    public List<FacultyAssignmentDto> getAssignments(Long subjectId, String assignmentType, UserDetails caller) {
+        if (subjectId != null) {
+            teachingScopeService.requireSubject(caller, subjectId);
+        }
         List<FacultyAssignment> list;
         if (subjectId != null && assignmentType != null && !assignmentType.isBlank()) {
             list = facultyAssignmentRepository.findBySubjectIdAndAssignmentType(subjectId, assignmentType.toUpperCase());
@@ -167,9 +173,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
     @Override
     @Transactional(readOnly = true)
-    public List<ExamTrackerRowDto> getExamTracker(Long subjectId, String examType, String statusFilter) {
-        Subject subject = subjectRepository.findById(subjectId)
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + subjectId));
+    public List<ExamTrackerRowDto> getExamTracker(Long subjectId, String examType, String statusFilter, UserDetails caller) {
+        TeachingScopeService.Scope scope = teachingScopeService.requireSubject(caller, subjectId);
+        Subject subject = scope.subject();
 
         // Get all students enrolled in this subject
         List<SubjectEnrollment> enrollments = subjectEnrollmentRepository.findBySubjectId(subject.getId());
@@ -180,6 +186,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         List<StudentProfile> allStudents = enrollments.stream()
                 .map(SubjectEnrollment::getStudentProfile)
                 .filter(Objects::nonNull)
+                .filter(p -> scope.coversDivision(p.getDivision()))
                 .distinct()
                 .collect(Collectors.toList());
 
@@ -372,16 +379,31 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
     @Override
     @Transactional
-    public Map<String, Object> verifyPhysicalAssignment(Long taskId, String remarks, String facultyUsername) {
-        return verifyPhysicalAssignment(taskId, null, null, null, remarks, facultyUsername);
+    public Map<String, Object> verifyPhysicalAssignment(Long taskId, String remarks, UserDetails caller) {
+        return verifyPhysicalAssignment(taskId, null, null, null, remarks, caller);
     }
 
     @Override
     @Transactional
-    public Map<String, Object> verifyPhysicalAssignment(Long taskId, Long studentProfileId, Long subjectId, String examType, String remarks, String facultyUsername) {
+    public Map<String, Object> verifyPhysicalAssignment(Long taskId, Long studentProfileId, Long subjectId, String examType, String remarks, UserDetails caller) {
         AssignedMicroTask task = null;
         if (taskId != null) {
             task = assignedMicroTaskRepository.findById(taskId).orElse(null);
+        }
+        // Verifying awards advisory points, so check the caller teaches this student in this subject
+        // before a task is looked up or created.
+        TeachingScopeService.Scope scope;
+        if (task != null) {
+            if (task.getSubject() == null || task.getStudentProfile() == null) {
+                throw new IllegalArgumentException("This task is not linked to a subject and a student.");
+            }
+            scope = teachingScopeService.requireSubject(caller, task.getSubject().getId());
+            teachingScopeService.requireStudent(scope, task.getStudentProfile().getId());
+        } else if (studentProfileId != null && subjectId != null) {
+            scope = teachingScopeService.requireSubject(caller, subjectId);
+            teachingScopeService.requireStudent(scope, studentProfileId);
+        } else {
+            throw new IllegalArgumentException("Assignment task not found for ID: " + taskId);
         }
         if (task == null && studentProfileId != null && subjectId != null) {
             String et = (examType != null && !examType.isBlank()) ? examType : "UNIT_TEST_1";
@@ -415,16 +437,14 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             throw new IllegalArgumentException("Assignment task not found for ID: " + taskId + " or student ID: " + studentProfileId);
         }
 
-        FacultyProfile faculty = null;
-        if (facultyUsername != null) {
-            faculty = facultyProfileRepository.findByUserUsername(facultyUsername).orElse(null);
+        if (Boolean.TRUE.equals(task.getIsPhysicallyVerified())) {
+            throw new IllegalStateException("This assignment was already verified. Points are awarded only once.");
         }
-        if (faculty == null && facultyUsername == null) {
-            throw new IllegalArgumentException("Authenticated faculty profile required to verify physical assignment");
-        }
+
+        FacultyProfile faculty = scope.actor().faculty();
         String facultyName = (faculty != null && faculty.getUser() != null)
                 ? faculty.getUser().getFirstName() + " " + faculty.getUser().getLastName()
-                : facultyUsername;
+                : scope.actor().username();
 
         task.setIsPhysicallyVerified(true);
         task.setStatus("COMPLETED");

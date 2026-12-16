@@ -108,15 +108,19 @@ public class FacultyInsightsService {
      */
     public List<FacultyCohortStudentDto> scopeForCaller(UserDetails userDetails) {
         Set<String> roles = userDetails.getAuthorities().stream().map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
-        List<FacultyCohortStudentDto> cohort = facultyService.getCohortStudents(userDetails.getUsername());
-        if (!roles.contains("ROLE_ADMIN") && roles.contains("ROLE_DEPT_ADMIN")) {
+        if (roles.contains("ROLE_ADMIN")) {
+            return facultyService.getAllCohortStudents();
+        }
+        if (roles.contains("ROLE_DEPT_ADMIN")) {
             Set<String> depts = departmentScopeService.getUserAuthorizedDepartmentNames(userDetails.getUsername()).stream()
-                    .map(d -> d.toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
-            cohort = cohort.stream()
-                    .filter(s -> s.getDepartment() != null && depts.contains(s.getDepartment().toLowerCase(Locale.ROOT)))
+                    .filter(Objects::nonNull)
+                    .map(d -> d.trim().toLowerCase(Locale.ROOT)).collect(Collectors.toSet());
+            return facultyService.getAllCohortStudents().stream()
+                    .filter(s -> s.getDepartment() != null && depts.contains(s.getDepartment().trim().toLowerCase(Locale.ROOT)))
                     .toList();
         }
-        return cohort;
+        // Faculty: own department (exact name) plus students they teach; nothing without a faculty profile.
+        return facultyService.getCohortStudents(userDetails.getUsername());
     }
 
     private static Map<Long, long[]> rows(List<Object[]> rows) {

@@ -3,10 +3,15 @@ package com.no_student_left_behind.backend.service.impl;
 import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.*;
+import com.no_student_left_behind.backend.service.AuditLogService;
+import com.no_student_left_behind.backend.service.StaffScopeService;
 import com.no_student_left_behind.backend.service.TeachingAllocationService;
+import com.no_student_left_behind.backend.service.TeachingScopeService;
 import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -32,6 +37,9 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     private final SubjectEnrollmentRepository subjectEnrollmentRepository;
     private final com.no_student_left_behind.backend.service.StudentAcademicService studentAcademicService;
     private final InstitutionalPolicyProperties policyProperties;
+    private final TeachingScopeService teachingScopeService;
+    private final StaffScopeService staffScopeService;
+    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -40,16 +48,11 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             return Collections.emptyList();
         }
 
-        List<FacultySubjectAssignment> assignments = assignmentRepository.findByFacultyProfileUserUsername(username);
-
-        // Fallback: If no direct assignments yet, assign by faculty's department
-        if (assignments.isEmpty()) {
-            Optional<FacultyProfile> facultyOpt = facultyProfileRepository.findByUserUsername(username);
-            if (facultyOpt.isPresent()) {
-                List<Subject> deptSubjects = subjectRepository.findByDepartment(facultyOpt.get().getDepartment());
-                return deptSubjects.stream().map(s -> mapSubjectToAssignmentDto(null, facultyOpt.get(), s)).collect(Collectors.toList());
-            }
-        }
+        // Only real, active allocations. There is deliberately no department fallback: the class
+        // records behind each subject are open only to the allocated faculty (TeachingScopeService).
+        List<FacultySubjectAssignment> assignments = assignmentRepository.findByFacultyProfileUserUsername(username).stream()
+                .filter(a -> !Boolean.FALSE.equals(a.getIsActive()) && a.getSubject() != null)
+                .toList();
 
         return assignments.stream()
                 .map(a -> mapSubjectToAssignmentDto(a, a.getFacultyProfile(), a.getSubject()))
@@ -58,25 +61,9 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
     @Override
     @Transactional(readOnly = true)
-    public List<FacultyCohortStudentDto> getStudentsBySubject(Long subjectId, String username) {
-        Subject subject = subjectRepository.findById(subjectId)
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + subjectId));
-
-        Integer semNum = subject.getSemester() != null ? subject.getSemester().getSemesterNumber() : 3;
-        String dept = subject.getDepartment();
-
-        List<StudentProfile> students = subjectEnrollmentRepository.findBySubjectId(subject.getId()).stream()
-                .map(SubjectEnrollment::getStudentProfile)
-                .filter(Objects::nonNull)
-                .distinct()
-                .collect(Collectors.toList());
-
-        if (students.isEmpty() && dept != null) {
-            students = studentProfileRepository.findByBranchAndCurrentSemester(dept, semNum);
-            if (students.isEmpty()) {
-                students = studentProfileRepository.findByBranch(dept);
-            }
-        }
+    public List<FacultyCohortStudentDto> getStudentsBySubject(Long subjectId, UserDetails caller) {
+        TeachingScopeService.Scope scope = teachingScopeService.requireSubject(caller, subjectId);
+        List<StudentProfile> students = teachingScopeService.roster(scope);
 
         return students.stream()
                 .map(s -> {
@@ -104,12 +91,21 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
     @Override
     @Transactional
-    public FacultySubjectAssignmentDto assignSubject(AssignSubjectRequest request) {
+    public FacultySubjectAssignmentDto assignSubject(AssignSubjectRequest request, UserDetails caller) {
+        StaffScopeService.Actor actor = staffScopeService.actor(caller, "Only administrators can allocate subjects.");
+        if (!actor.staffAdmin()) {
+            throw new AccessDeniedException("Only administrators can allocate subjects to faculty.");
+        }
+
         FacultyProfile faculty = facultyProfileRepository.findByUserUsername(request.getFacultyUsername())
                 .orElseThrow(() -> new IllegalArgumentException("Faculty not found for username: " + request.getFacultyUsername()));
 
         Subject subject = subjectRepository.findById(request.getSubjectId())
                 .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + request.getSubjectId()));
+
+        if (!actor.admin() && !staffScopeService.canManageDepartment(actor, subject.getDepartment())) {
+            throw new AccessDeniedException("You can only allocate subjects of the departments you administer.");
+        }
 
         Optional<FacultySubjectAssignment> existing = assignmentRepository
                 .findByFacultyProfileIdAndSubjectIdAndAcademicYearAndDivision(
@@ -130,23 +126,40 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
         FacultySubjectAssignment saved = assignmentRepository.save(assignment);
         log.info("Assigned subject {} ({}) to faculty {}", subject.getName(), subject.getCode(), faculty.getUser().getUsername());
+        auditLogService.record("SUBJECT_ALLOCATED", "Subject " + subject.getCode() + " -> " + faculty.getUser().getUsername(),
+                subject.getDepartment(), "Allocated " + subject.getCode() + " (" + request.getDivision() + ", "
+                        + request.getAcademicYear() + ") to " + faculty.getUser().getUsername() + ".",
+                "Info", actor.username());
 
         return mapSubjectToAssignmentDto(saved, faculty, subject);
     }
 
     @Override
     @Transactional
-    public Map<String, Object> recordExamMarks(RecordMarksRequest request, String evaluatorUsername) {
-        Subject subject = subjectRepository.findById(request.getSubjectId())
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + request.getSubjectId()));
+    public Map<String, Object> recordExamMarks(RecordMarksRequest request, UserDetails caller) {
+        // Official marks: only the faculty member allocated to this subject (FR-FAC-08).
+        TeachingScopeService.Scope scope = teachingScopeService.requireAllocated(caller, request.getSubjectId());
+        Subject subject = scope.subject();
 
         SyllabusTopic topic = syllabusTopicRepository.findById(request.getTopicId())
                 .orElseThrow(() -> new IllegalArgumentException("Topic not found with ID: " + request.getTopicId()));
-
-        FacultyProfile evaluator = null;
-        if (evaluatorUsername != null) {
-            evaluator = facultyProfileRepository.findByUserUsername(evaluatorUsername).orElse(null);
+        if (topic.getSubject() == null || !topic.getSubject().getId().equals(subject.getId())) {
+            throw new IllegalArgumentException("That topic does not belong to " + subject.getCode() + ".");
         }
+
+        // All-or-nothing: refuse the whole sheet if any student is outside the caller's class.
+        Set<Long> roster = teachingScopeService.rosterIds(scope);
+        List<Long> outside = request.getEntries().stream()
+                .map(StudentMarkEntryDto::getStudentProfileId)
+                .filter(id -> id == null || !roster.contains(id))
+                .distinct()
+                .toList();
+        if (!outside.isEmpty()) {
+            throw new AccessDeniedException(outside.size() + " student(s) in this mark sheet are not in your class for "
+                    + subject.getCode() + ". No marks were saved.");
+        }
+
+        FacultyProfile evaluator = scope.actor().faculty();
 
         // Dynamically resolve applicable published assessment scheme and component
         AssessmentScheme scheme = assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED").orElse(null);
@@ -386,9 +399,9 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
     @Override
     @Transactional(readOnly = true)
-    public CourseGradeSheetDto getCourseGradeSheet(Long subjectId) {
-        Subject subject = subjectRepository.findById(subjectId)
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + subjectId));
+    public CourseGradeSheetDto getCourseGradeSheet(Long subjectId, UserDetails caller) {
+        TeachingScopeService.Scope scope = teachingScopeService.requireSubject(caller, subjectId);
+        Subject subject = scope.subject();
 
         Integer semNum = subject.getSemester() != null ? subject.getSemester().getSemesterNumber() : 3;
         String yearCode = "SE";
@@ -401,11 +414,8 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             else yearCode = "BE";
         }
 
-        // Get enrolled students for this course
-        List<StudentProfile> students = studentProfileRepository.findByBranchAndCurrentSemester(subject.getDepartment(), semNum);
-        if (students.isEmpty() && subject.getDepartment() != null) {
-            students = studentProfileRepository.findByBranch(subject.getDepartment());
-        }
+        // Students taking this course, limited to the caller's divisions
+        List<StudentProfile> students = teachingScopeService.roster(scope);
 
         // Retrieve dynamic assessment component max marks from subject's published AssessmentScheme
         Optional<AssessmentScheme> publishedScheme = assessmentSchemeRepository
@@ -532,10 +542,12 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
     @Override
     @Transactional(readOnly = true)
-    public List<StudentMarkEntryDto> getExistingMarks(Long subjectId, String examType, Long topicId) {
+    public List<StudentMarkEntryDto> getExistingMarks(Long subjectId, String examType, Long topicId, UserDetails caller) {
         if (subjectId == null || examType == null || examType.isBlank()) {
             return Collections.emptyList();
         }
+        TeachingScopeService.Scope scope = teachingScopeService.requireSubject(caller, subjectId);
+        Set<Long> roster = teachingScopeService.rosterIds(scope);
 
         List<ExamAssessmentScore> scores;
         if (topicId != null) {
@@ -548,6 +560,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
         }
 
         return scores.stream()
+                .filter(s -> s.getStudentProfile() != null && roster.contains(s.getStudentProfile().getId()))
                 .map(s -> StudentMarkEntryDto.builder()
                         .studentProfileId(s.getStudentProfile().getId())
                         .studentRollNumber(s.getStudentProfile().getRollNumber())

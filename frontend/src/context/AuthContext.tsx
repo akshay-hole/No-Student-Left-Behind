@@ -24,55 +24,6 @@ export interface AuthUser {
   passwordChangeRequired?: boolean;
 }
 
-export const DEMO_STUDENT: AuthUser = {
-  id: 'usr_stu_1042',
-  name: 'Ananya Sharma',
-  initials: 'AS',
-  email: 'ananya.sharma@jit.edu.in',
-  role: 'STUDENT',
-  department: 'Computer Science & Engineering',
-  titleOrYear: 'TE (2025 - 26)',
-  rollOrEmpId: '23CS1042',
-  avatarBg: '#353738',
-  studentProfileId: 1
-};
-
-export const DEMO_FACULTY: AuthUser = {
-  id: 'usr_fac_0812',
-  name: 'Dr. Ramesh Kulkarni',
-  initials: 'RK',
-  email: 'dr.kulkarni@jit.edu.in',
-  role: 'FACULTY',
-  department: 'Computer Engineering',
-  titleOrYear: 'Associate Professor & Head of Systems',
-  rollOrEmpId: 'JIT-FAC-042',
-  avatarBg: '#285B36'
-};
-
-export const DEMO_ADMIN: AuthUser = {
-  id: 'usr_adm_0001',
-  name: 'JIT Administrator',
-  initials: 'JA',
-  email: 'admin@jit.edu.in',
-  role: 'ADMIN',
-  department: 'Office of Academic Affairs',
-  titleOrYear: 'Super Administrator',
-  rollOrEmpId: 'ADM-0001',
-  avatarBg: '#A51E17'
-};
-
-export const DEMO_DEPT_ADMIN: AuthUser = {
-  id: 'usr_deptadm_0001',
-  name: 'Dr. Ramesh Kulkarni',
-  initials: 'RK',
-  email: 'deptadmin.comp@jit.edu.in',
-  role: 'DEPT_ADMIN',
-  department: 'Computer Engineering',
-  titleOrYear: 'Department Administrator',
-  rollOrEmpId: 'DA-COMP-01',
-  avatarBg: '#8B1812'
-};
-
 export interface RegisterStudentData {
   username: string;
   email: string;
@@ -100,13 +51,11 @@ export interface RegisterAdminData {
 interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
-  login: (role: UserRole, customUser?: Partial<AuthUser>) => void;
   loginWithCredentials: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   registerStudent: (data: RegisterStudentData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   registerAdmin: (data: RegisterAdminData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   logout: () => void;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ success: boolean; error?: string }>;
-  switchRole: (role: UserRole) => void;
   isAuthenticated: boolean;
   getAuthHeaders: () => Record<string, string>;
 }
@@ -124,7 +73,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<AuthUser | null>(() => {
     try {
       const stored = localStorage.getItem('nslb_user');
-      return stored ? JSON.parse(stored) : null;
+      // A cached profile is only a session when a token was cached with it.
+      if (!stored || !localStorage.getItem('nslb_token')) return null;
+      return JSON.parse(stored);
     } catch {
       return null;
     }
@@ -282,30 +233,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const login = (role: UserRole, customUser?: Partial<AuthUser>) => {
-    let username = 'ananya';
-    if (role === 'FACULTY') username = 'prof.kulkarni';
-    else if (role === 'ADMIN') username = 'admin';
-    else if (role === 'DEPT_ADMIN') username = 'deptadmin_comp';
-
-    // Authenticate with backend using seeded credential to obtain real JWT token
-    loginWithCredentials(username, 'password123').then((res) => {
-      if (!res.success) {
-        let base = DEMO_STUDENT;
-        if (role === 'FACULTY') base = DEMO_FACULTY;
-        if (role === 'ADMIN') base = DEMO_ADMIN;
-        if (role === 'DEPT_ADMIN') base = DEMO_DEPT_ADMIN;
-
-        const loggedInUser: AuthUser = {
-          ...base,
-          ...customUser,
-          role
-        };
-        setUser(loggedInUser);
-      }
-    });
-  };
-
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -326,15 +253,6 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
-  const switchRole = (role: UserRole) => {
-    let username = 'ananya';
-    if (role === 'FACULTY') username = 'prof.kulkarni';
-    else if (role === 'ADMIN') username = 'admin';
-    else if (role === 'DEPT_ADMIN') username = 'deptadmin_comp';
-
-    loginWithCredentials(username, 'password123');
-  };
-
   const getAuthHeaders = (): Record<string, string> => {
     if (token) {
       return { Authorization: `Bearer ${token}` };
@@ -347,13 +265,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         token,
-        login,
         loginWithCredentials,
         registerStudent,
         registerAdmin,
         logout,
         changePassword,
-        switchRole,
         isAuthenticated: !!user,
         getAuthHeaders
       }}
