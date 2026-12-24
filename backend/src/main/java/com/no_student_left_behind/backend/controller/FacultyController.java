@@ -261,7 +261,7 @@ public class FacultyController {
         if (userDetails == null) {
             throw new org.springframework.security.access.AccessDeniedException("Authenticated faculty principal required.");
         }
-        String remarks = request != null ? request.getRemarks() : "Assignment checked physically.";
+        String remarks = request != null ? request.getRemarks() : null;
         return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, remarks, userDetails));
     }
 
@@ -278,7 +278,7 @@ public class FacultyController {
         Long studentProfileId = body != null && body.get("studentProfileId") != null ? Long.valueOf(body.get("studentProfileId").toString()) : null;
         Long subjectId = body != null && body.get("subjectId") != null ? Long.valueOf(body.get("subjectId").toString()) : null;
         String examType = body != null && body.get("examType") != null ? body.get("examType").toString() : null;
-        String remarks = body != null && body.get("remarks") != null ? body.get("remarks").toString() : "Assignment checked physically.";
+        String remarks = body != null && body.get("remarks") != null ? body.get("remarks").toString() : null;
         return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, studentProfileId, subjectId, examType, remarks, userDetails));
     }
 }

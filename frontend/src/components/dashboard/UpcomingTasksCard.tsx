@@ -79,7 +79,7 @@ export const UpcomingTasksCard: React.FC<UpcomingTasksCardProps> = ({
                         }}
                         className="inline-flex items-center gap-1.5 text-xs text-[#737775] hover:text-[#1E1F20] transition-colors focus:outline-none"
                       >
-                        {isCompleted ? (
+                        {t.requiresSubmission ? <span className="font-semibold text-jit-red">Open task</span> : isCompleted ? (
                           <>
                             <CheckCircle2 className="w-3.5 h-3.5 text-academic-green" />
                             <span className="text-[11px] font-semibold text-academic-green-dark">Completed</span>

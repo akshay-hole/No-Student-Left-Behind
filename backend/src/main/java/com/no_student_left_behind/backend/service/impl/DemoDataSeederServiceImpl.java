@@ -567,6 +567,8 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                     .build());
         } else if (studentIdx % 4 == 1) {
             task.setStatus("SUBMITTED_FOR_REVIEW");
+            task.setSubmittedAt(LocalDateTime.now());
+            task.setStudentSubmissionNotes("Demo notebook submitted for inspection.");
             task.setIsPhysicallyVerified(false);
         } else {
             task.setStatus("PENDING");

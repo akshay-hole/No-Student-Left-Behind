@@ -36,6 +36,7 @@ export type NavTab =
   // Faculty & Admin tabs
   | 'faculty-overview'
   | 'faculty-students'
+  | 'faculty-tasks'
   | 'faculty-interventions'
   | 'faculty-grades'
   | 'faculty-assignments'
@@ -51,6 +52,7 @@ export type NavTab =
   | 'admin-question-bank'
   | 'admin-opportunities'
   | 'admin-attendance'
+  | 'admin-escalations'
   | 'admin-audit'
   | 'admin-settings';
 
@@ -85,6 +87,7 @@ const FACULTY: NavItem[] = [
   { id: 'diagnostics', label: 'Diagnostics & Clusters', icon: Stethoscope, hint: 'Diagnostic results grouped by weak topic', keywords: ['quiz', 'clusters'] },
   { id: 'faculty-question-bank', label: 'Question Bank', icon: Library, hint: 'Questions for diagnostics and re-assessments', keywords: ['questions', 'mcq'] },
   { id: 'faculty-opportunities', label: 'Learning Opportunities', icon: Award, hint: 'Courses and certifications for students', keywords: ['course', 'certificate'] },
+  { id: 'faculty-tasks', label: 'Task Review', icon: ClipboardCheck, hint: 'Assign work and review student evidence', keywords: ['tasks', 'assign', 'proof', 'submissions'] },
   { id: 'faculty-interventions', label: 'At-Risk Interventions', icon: AlertTriangle, hint: 'Students who need attention and what was done', keywords: ['risk', 'mentoring'] },
   { id: 'faculty-grades', label: 'Official Grade Sheet', icon: FileSpreadsheet, hint: 'Enter and review marks for your subjects', keywords: ['marks', 'enter marks', 'record marks', 'grades', 'grade sheet'] },
   { id: 'academic-history', label: 'Longitudinal Profiles', icon: History, hint: 'A student\'s record across all years', keywords: ['transcript', 'trajectory'] },
@@ -100,6 +103,7 @@ const ADMIN: NavItem[] = [
   { id: 'admin-question-bank', label: 'Question Bank', icon: Library, hint: 'Questions for diagnostics and re-assessments', keywords: ['questions', 'mcq'] },
   { id: 'admin-opportunities', label: 'Learning Opportunities', icon: Award, hint: 'Catalogue and completion claims', keywords: ['course', 'certificate'] },
   { id: 'admin-attendance', label: 'Attendance & Corrections', icon: CalendarCheck, hint: 'Attendance alerts and correction requests', keywords: ['present', 'absent'] },
+  { id: 'admin-escalations', label: 'Task Escalations', icon: AlertTriangle, hint: 'Overdue assignments flagged by faculty', keywords: ['tasks', 'follow up'] },
   { id: 'admin-audit', label: 'Security & Audit Logs', icon: Terminal, hint: 'Who did what, and when', keywords: ['logs', 'security', 'history'] },
   { id: 'admin-settings', label: 'System Settings', icon: Settings, hint: 'Institution-wide settings', keywords: ['config', 'preferences'] },
 ];

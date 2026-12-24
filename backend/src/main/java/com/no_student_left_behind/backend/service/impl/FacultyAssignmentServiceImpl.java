@@ -33,7 +33,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     private final FacultyProfileRepository facultyProfileRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
-    private final AdvisoryPointsLedgerRepository pointsLedgerRepository;
+    private final com.no_student_left_behind.backend.service.TaskWorkflow workflow;
     private final DiagnosticQuestionRepository diagnosticQuestionRepository;
     private final SubjectEnrollmentRepository subjectEnrollmentRepository;
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
@@ -124,6 +124,8 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 AssignedMicroTask task;
                 if (existingTaskOpt.isPresent()) {
                     task = existingTaskOpt.get();
+                if (!"PENDING".equals(task.getStatus())) continue;
+                task.setAssignedBy(assignment.getFacultyProfile());
                     task.setFacultyAssignment(assignment);
                     task.setTitle(assignment.getTitle());
                     task.setDescription(assignment.getDescription());
@@ -134,6 +136,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                             .studentProfile(student)
                             .subject(subject)
                             .title(assignment.getTitle())
+                        .assignedBy(assignment.getFacultyProfile())
                             .description(assignment.getDescription())
                             .category("EXAM_REMEDIAL")
                             .priority("HIGH")
@@ -185,14 +188,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 .filter(e -> e.getStudentProfile() != null)
                 .collect(Collectors.toMap(e -> e.getStudentProfile().getId(), e -> e, (a, b) -> a));
 
-        List<StudentProfile> allStudents = enrollments.stream()
-                .map(SubjectEnrollment::getStudentProfile)
-                .filter(Objects::nonNull)
-                .filter(p -> scope.coversDivision(p.getDivision()))
-                .distinct()
-                .collect(Collectors.toList());
-
-        // No arbitrary branch fallback; scope strictly to enrolled students
+        List<StudentProfile> allStudents = teachingScopeService.roster(scope);
 
         var publishedScheme = assessmentSchemeRepository.requirePublished(subjectId);
         var component = publishedScheme.requireActiveComponent(examType);
@@ -372,110 +368,16 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     @Override
     @Transactional
     public Map<String, Object> verifyPhysicalAssignment(Long taskId, Long studentProfileId, Long subjectId, String examType, String remarks, UserDetails caller) {
-        AssignedMicroTask task = null;
-        if (taskId != null) {
-            task = assignedMicroTaskRepository.findById(taskId).orElse(null);
-        }
-        // Verifying awards advisory points, so check the caller teaches this student in this subject
-        // before a task is looked up or created.
-        TeachingScopeService.Scope scope;
-        if (task != null) {
-            if (task.getSubject() == null || task.getStudentProfile() == null) {
-                throw new IllegalArgumentException("This task is not linked to a subject and a student.");
-            }
-            scope = teachingScopeService.requireSubject(caller, task.getSubject().getId());
-            teachingScopeService.requireStudent(scope, task.getStudentProfile().getId());
-        } else if (studentProfileId != null && subjectId != null) {
-            scope = teachingScopeService.requireSubject(caller, subjectId);
+        if (taskId == null) {
+            var scope = teachingScopeService.requireAllocated(caller, subjectId);
             teachingScopeService.requireStudent(scope, studentProfileId);
-        } else {
-            throw new IllegalArgumentException("Assignment task not found for ID: " + taskId);
-        }
-        if (task == null && studentProfileId != null && subjectId != null) {
-            examType = assessmentSchemeRepository.requirePublished(subjectId)
+            var code = assessmentSchemeRepository.requirePublished(subjectId)
                     .requireActiveComponent(examType).getComponentCode();
-            String et = examType;
-            task = assignedMicroTaskRepository.findByStudentProfileIdAndSubjectIdAndExamType(studentProfileId, subjectId, et)
-                    .stream().findFirst().orElse(null);
+            taskId = assignedMicroTaskRepository.findFirstByStudentProfileIdAndSubjectIdAndExamType(studentProfileId, subjectId, code)
+                    .map(AssignedMicroTask::getId)
+                    .orElseThrow(() -> new IllegalStateException("Wait for a student submission before verifying."));
         }
-        if (task == null && studentProfileId != null && subjectId != null) {
-            StudentProfile student = studentProfileRepository.findById(studentProfileId).orElse(null);
-            Subject subject = subjectRepository.findById(subjectId).orElse(null);
-            if (student != null && subject != null) {
-                String et = examType;
-                Optional<FacultyAssignment> faOpt = facultyAssignmentRepository
-                        .findFirstBySubjectIdAndExamTypeAndAssignmentType(subjectId, et, "TEST_LINKED");
-                task = AssignedMicroTask.builder()
-                        .studentProfile(student)
-                        .subject(subject)
-                        .title(faOpt.map(FacultyAssignment::getTitle).orElse("Remedial Assignment: " + subject.getName() + " (" + et + ")"))
-                        .description("10-Question Remedial Assignment for " + subject.getName() + " (" + et + ")")
-                        .pointsReward(policyProperties.getRemedialPhysicalVerificationPoints())
-                        .dueDate(LocalDate.now().plusDays(policyProperties.getDefaultRemedialDueDays()))
-                        .priority("HIGH")
-                        .status("PENDING")
-                        .examType(et)
-                        .facultyAssignment(faOpt.orElse(null))
-                        .isPhysicallyVerified(false)
-                        .build();
-                task = assignedMicroTaskRepository.save(task);
-            }
-        }
-        if (task == null) {
-            throw new IllegalArgumentException("Assignment task not found for ID: " + taskId + " or student ID: " + studentProfileId);
-        }
-
-        if (Boolean.TRUE.equals(task.getIsPhysicallyVerified())) {
-            throw new IllegalStateException("This assignment was already verified. Points are awarded only once.");
-        }
-
-        FacultyProfile faculty = scope.actor().faculty();
-        String facultyName = (faculty != null && faculty.getUser() != null)
-                ? faculty.getUser().getFirstName() + " " + faculty.getUser().getLastName()
-                : scope.actor().username();
-
-        task.setIsPhysicallyVerified(true);
-        task.setStatus("COMPLETED");
-        task.setCompletedAt(LocalDateTime.now());
-        task.setVerifiedByFacultyName(facultyName);
-        task.setVerificationRemarks(remarks != null && !remarks.isBlank()
-                ? remarks
-                : "Assignment checked physically. All 10 problem statements solved and verified.");
-
-        StudentProfile profile = task.getStudentProfile();
-        int pointsEarned = task.getPointsReward() != null ? task.getPointsReward() : policyProperties.getRemedialPhysicalVerificationPoints();
-
-        if (profile != null) {
-            int currentPoints = profile.getTotalAdvisoryPoints() != null ? profile.getTotalAdvisoryPoints() : 0;
-            int newBalance = currentPoints + pointsEarned;
-            profile.setTotalAdvisoryPoints(newBalance);
-            studentProfileRepository.save(profile);
-
-            AdvisoryPointsLedger ledgerEntry = AdvisoryPointsLedger.builder()
-                    .studentProfile(profile)
-                    .pointsDelta(pointsEarned)
-                    .runningBalance(newBalance)
-                    .activityType("PHYSICAL_ASSIGNMENT_VERIFICATION")
-                    .referenceId("TASK-" + task.getId())
-                    .description("Physically verified remedial assignment: " + task.getTitle() + " by " + facultyName)
-                    .recordedAt(LocalDateTime.now())
-                    .build();
-            pointsLedgerRepository.save(ledgerEntry);
-        }
-
-        assignedMicroTaskRepository.save(task);
-
-        log.info("Faculty {} successfully verified physical assignment for task ID {}. Student awarded {} points.",
-                facultyName, taskId, pointsEarned);
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", true);
-        result.put("taskId", taskId);
-        result.put("status", "COMPLETED_VERIFIED");
-        result.put("verifiedBy", facultyName);
-        result.put("pointsAwarded", pointsEarned);
-        result.put("message", "Assignment physically checked and marked as COMPLETED! " + pointsEarned + " points awarded to student.");
-        return result;
+        return workflow.verifyPhysical(taskId, remarks, caller);
     }
 
     @Override
@@ -511,7 +413,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 .collect(Collectors.toMap(s -> s.getSubject().getId() + "_" + s.getExamType().toUpperCase(), s -> s, (a, b) -> a));
 
         Map<String, AssignedMicroTask> taskMap = assignedMicroTaskRepository.findByStudentProfileId(student.getId()).stream()
-                .filter(t -> t.getSubject() != null && t.getDrillKey() == null && t.getExamType() != null)
+                .filter(t -> t.getSubject() != null && t.getExamType() != null)
                 .collect(Collectors.toMap(
                         t -> t.getSubject().getId() + "_" + t.getExamType().toUpperCase(),
                         t -> t,
@@ -650,31 +552,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     @Override
     @Transactional
     public Map<String, Object> markAssignmentSubmittedByStudent(Long taskId, String notes, String studentUsername) {
-        AssignedMicroTask task = assignedMicroTaskRepository.findById(taskId)
-                .orElseThrow(() -> new IllegalArgumentException("Assignment task not found with ID: " + taskId));
-
-        if (studentUsername != null && task.getStudentProfile() != null && task.getStudentProfile().getUser() != null) {
-            String ownerUsername = task.getStudentProfile().getUser().getUsername();
-            if (!ownerUsername.equalsIgnoreCase(studentUsername)) {
-                log.warn("BOLA attempt blocked: Student {} attempted to submit task {} belonging to {}",
-                        studentUsername, taskId, ownerUsername);
-                throw new AccessDeniedException("Access denied: You do not own this assignment.");
-            }
-        }
-
-        task.setStatus("SUBMITTED_FOR_REVIEW");
-        task.setStudentSubmissionNotes(notes != null && !notes.isBlank() ? notes : "Handed in physically to course faculty.");
-        task.setSubmittedAt(LocalDateTime.now());
-        assignedMicroTaskRepository.save(task);
-
-        log.info("Student {} marked assignment task ID {} as submitted for review.", studentUsername, taskId);
-
-        Map<String, Object> result = new HashMap<>();
-        result.put("success", true);
-        result.put("taskId", taskId);
-        result.put("status", "SUBMITTED_FOR_REVIEW");
-        result.put("message", "Assignment marked as handed in! Awaiting physical verification by course faculty.");
-        return result;
+        workflow.submit(taskId, studentUsername, notes, null, null);
+        return Map.of("success", true, "taskId", taskId, "status", "SUBMITTED_FOR_REVIEW",
+                "message", "Assignment handed in for faculty review.");
     }
 
     private FacultyAssignmentDto mapToDto(FacultyAssignment a, List<String> questions) {

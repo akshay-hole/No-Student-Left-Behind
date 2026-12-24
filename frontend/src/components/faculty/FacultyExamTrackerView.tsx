@@ -72,7 +72,7 @@ export const FacultyExamTrackerView: React.FC = () => {
 
   // Physical Verification Modal
   const [verifyingRow, setVerifyingRow] = useState<TrackerRow | null>(null);
-  const [verificationRemarks, setVerificationRemarks] = useState('Checked physically in assignment notebook. All 10 problem statements solved accurately.');
+  const [verificationRemarks, setVerificationRemarks] = useState('');
   const [isVerifyingSubmitting, setIsVerifyingSubmitting] = useState(false);
 
   const showToast = notify;
@@ -137,7 +137,7 @@ export const FacultyExamTrackerView: React.FC = () => {
 
   const handleOpenVerifyModal = (row: TrackerRow) => {
     setVerifyingRow(row);
-    setVerificationRemarks(`Physically inspected student assignment notebook for ${row.name} (${row.rollNumber}). All 10 problem statements completed accurately.`);
+    setVerificationRemarks('');
   };
 
   const handleConfirmVerification = async () => {
@@ -157,7 +157,7 @@ export const FacultyExamTrackerView: React.FC = () => {
           examType: selectedExamType
         }
       );
-      showToast(res.message || `Assignment physically checked and verified for ${verifyingRow.name}! +100 Points awarded.`);
+      showToast(res.message || 'Assignment verified.');
       setVerifyingRow(null);
       fetchTrackerData();
     } catch (err: any) {
@@ -512,7 +512,7 @@ export const FacultyExamTrackerView: React.FC = () => {
 
                     {/* Faculty Action */}
                     <td className="p-3.5 text-right">
-                      {r.scoredBelow70 && !r.isPhysicallyVerified ? (
+                      {r.assignmentStatus === 'SUBMITTED_FOR_REVIEW' && r.taskId && !r.isPhysicallyVerified ? (
                         <button
                           type="button"
                           onClick={() => handleOpenVerifyModal(r)}
@@ -526,7 +526,7 @@ export const FacultyExamTrackerView: React.FC = () => {
                           Verified ✓
                         </span>
                       ) : (
-                        <span className="text-[11px] text-[#737775]">None</span>
+                        <span className="text-[11px] text-[#737775]">{r.scoredBelow70 ? 'Awaiting hand-in' : 'None'}</span>
                       )}
                     </td>
 
@@ -541,7 +541,7 @@ export const FacultyExamTrackerView: React.FC = () => {
         <div className="p-4 border-t border-[#E2E2DE] bg-[#FBFBFA] flex flex-wrap items-center justify-between text-xs text-[#737775] gap-2">
           <span className="flex items-center gap-1.5">
             <ClipboardCheck className="w-4 h-4 text-academic-green" />
-            <span>Faculty verified completions automatically award 100 advisory points to the student ledger.</span>
+          <span>Use Task Review to inspect hand-in notes or request revisions.</span>
           </span>
           <button
             type="button"
@@ -683,10 +683,6 @@ export const FacultyExamTrackerView: React.FC = () => {
                   <span className="text-[#737775]">Exam Score:</span>
                   <span className="font-bold text-jit-red">{verifyingRow.percentage}% (below benchmark)</span>
                 </div>
-                <div className="flex justify-between">
-                  <span className="text-[#737775]">Remedial Points Reward:</span>
-                  <span className="font-bold text-academic-green-dark">+100 Advisory Points</span>
-                </div>
               </div>
 
               <div>
@@ -694,13 +690,13 @@ export const FacultyExamTrackerView: React.FC = () => {
                   Faculty Physical Inspection Remarks
                 </label>
                 <textarea
-                  value={verificationRemarks}
+                value={verificationRemarks} maxLength={255}
                   onChange={(e) => setVerificationRemarks(e.target.value)}
                   rows={3}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-academic-green text-[#1E1F20]"
                 />
                 <span className="text-[10px] text-[#737775] mt-1 block">
-                  Confirming will mark the assignment as COMPLETED, record your verification in the student academic transcript, and award 100 points.
+                Confirm only after inspecting the work. This records your sign-off and credits the assigned points.
                 </span>
               </div>
             </div>
@@ -718,7 +714,7 @@ export const FacultyExamTrackerView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmVerification}
-                disabled={isVerifyingSubmitting}
+                disabled={isVerifyingSubmitting || !verificationRemarks.trim()}
                 className="px-4 py-2 text-xs font-bold rounded-xl bg-academic-green text-white hover:bg-academic-green-dark shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 {isVerifyingSubmitting ? (

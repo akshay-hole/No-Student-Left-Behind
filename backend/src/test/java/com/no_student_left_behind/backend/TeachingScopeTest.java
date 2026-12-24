@@ -2,6 +2,9 @@ package com.no_student_left_behind.backend;
 
 import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
 import com.no_student_left_behind.backend.dto.AssignSubjectRequest;
+import com.no_student_left_behind.backend.dto.TaskWork.Create;
+import com.no_student_left_behind.backend.dto.TaskWork.Decision;
+import org.springframework.mock.web.MockMultipartFile;
 import com.no_student_left_behind.backend.dto.CreateAssessmentSchemeRequest;
 import com.no_student_left_behind.backend.dto.CreateAssessmentComponentRequest;
 import com.no_student_left_behind.backend.service.impl.AssessmentSchemeServiceImpl;
@@ -57,7 +60,7 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
+@Import({com.no_student_left_behind.backend.service.TaskWorkflow.class, AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
         FacultyAssignmentServiceImpl.class, FacultyServiceImpl.class, InstitutionalPolicyProperties.class})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:nslb_teaching_scope;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -70,6 +73,7 @@ import static org.mockito.Mockito.when;
 class TeachingScopeTest {
 
     @Autowired private AttendanceService attendance;
+    @Autowired private com.no_student_left_behind.backend.service.TaskWorkflow workflow;
     @Autowired private AssessmentSchemeServiceImpl schemes;
     @Autowired private TeachingAllocationServiceImpl allocation;
     @Autowired private FacultyAssignmentServiceImpl assignments;
@@ -299,6 +303,12 @@ class TeachingScopeTest {
 
     @Test
     void verificationAwardsPointsOnlyOnce() {
+        var request = marks(os, osUnit1, a1);
+        request.getEntries().getFirst().setObtainedMarks(4d);
+        allocation.recordExamMarks(request, prof);
+        var id = tasks.findAll().getFirst().getId();
+        assertThrows(IllegalStateException.class, () -> assignments.verifyPhysicalAssignment(id, "Checked", prof));
+        assignments.markAssignmentSubmittedByStudent(id, "Notebook handed to professor", "a1");
         Map<String, Object> first = assignments.verifyPhysicalAssignment(null, a1.getId(), os.getId(), "UNIT_TEST_1", "Checked", prof);
         assertNotNull(first);
         em.flush();
@@ -435,6 +445,97 @@ class TeachingScopeTest {
         em.flush();
         em.clear();
         assertEquals(0, em.find(AssessmentScheme.class, scheme.getId()).getTotalMaxMarks().signum());
+    }
+
+
+    private Create work(StudentProfile student, String mode) {
+        return new Create(student.getId(), os.getId(), osUnit1.getId(), "Explain scheduling", "Show the steps",
+                "Practice", "HIGH", java.time.LocalDate.now().plusDays(2), 12, mode, "FIFO");
+    }
+
+    @Test
+    void evidenceIsPrivateAndOnlyTheLatestSubmissionCanBeApproved() {
+        assertThrows(AccessDeniedException.class, () -> workflow.assign(work(b1, "FILE"), prof));
+        Long id = workflow.assign(work(a1, "FILE"), prof);
+        assertThrows(AccessDeniedException.class, () -> workflow.start(id, "a2"));
+        assertThrows(AccessDeniedException.class, () -> workflow.board(os.getId(), mechProf));
+        workflow.start(id, "a1");
+        var bytes = "%PDF-1.7 test".getBytes();
+        var proof = new MockMultipartFile("file", "my.pdf", "application/pdf", bytes);
+        assertThrows(IllegalArgumentException.class, () -> workflow.submit(id, "a1", "no proof", null, null));
+        assertThrows(IllegalArgumentException.class, () -> workflow.submit(id, "a1", "", null,
+                new MockMultipartFile("file", "fake.pdf", "application/pdf", "fake".getBytes())));
+        workflow.submit(id, "a1", "first", null, proof);
+        em.flush();
+        em.clear();
+        Long first = workflow.board(os.getId(), prof).getFirst().history().getFirst().id();
+        assertArrayEquals(bytes, workflow.download(first, prof).getContent());
+        assertArrayEquals(bytes, workflow.download(first, user("a1", "STUDENT")).getContent());
+        assertThrows(AccessDeniedException.class, () -> workflow.download(first, mechProf));
+        assertThrows(AccessDeniedException.class, () -> workflow.download(first, user("a2", "STUDENT")));
+        assertThrows(IllegalArgumentException.class, () -> assignments.verifyPhysicalAssignment(id, "Checked", prof));
+        workflow.decide(id, new Decision("RETURN", "Include waiting time", first), prof);
+        assertEquals("NEEDS_REVISION", workflow.mine("a1").getFirst().status());
+        assertEquals(0, ledger.count());
+        workflow.submit(id, "a1", "second", null, proof);
+        Long second = workflow.mine("a1").getFirst().history().getFirst().id();
+        assertNotEquals(first, second);
+        assertThrows(IllegalStateException.class, () -> workflow.decide(id, new Decision("APPROVE", "Old", first), prof));
+        var approval = new Decision("APPROVE", "Corrected", second);
+        workflow.decide(id, approval, prof);
+        assertThrows(IllegalStateException.class, () -> workflow.decide(id, approval, prof));
+        assertThrows(IllegalStateException.class, () -> workflow.submit(id, "a1", "third", null, proof));
+        assertEquals(1, ledger.count());
+        assertEquals(12, students.currentPoints(a1.getId()));
+        assertEquals("COMPLETED", workflow.mine("a1").getFirst().status());
+    }
+
+    @Test
+    void quizChecksAnswersAndRecordsRetriesWithoutDoubleCredit() {
+        Long id = workflow.assign(work(a1, "QUIZ"), prof);
+        workflow.submit(id, "a1", "LIFO", null, null);
+        assertEquals("NEEDS_REVISION", workflow.mine("a1").getFirst().status());
+        assertEquals(0, ledger.count());
+        workflow.submit(id, "a1", "fifo", null, null);
+        assertEquals("COMPLETED", workflow.mine("a1").getFirst().status());
+        assertEquals(1, ledger.count());
+    }
+
+    @Test
+    void overdueWorkSupportsFollowUpAndRequiresHttpsForLinks() {
+        Long id = workflow.assign(work(a1, "LINK"), prof);
+        var escalation = new Decision("ESCALATE", "Please attend office hours", null);
+        assertThrows(IllegalStateException.class, () -> workflow.decide(id, escalation, prof));
+        tasks.findById(id).orElseThrow().setDueDate(java.time.LocalDate.now().minusDays(1));
+        workflow.decide(id, new Decision("REMIND", "Still due", null), prof);
+        workflow.decide(id, escalation, prof);
+        var item = workflow.mine("a1").getFirst();
+        assertTrue(item.overdue());
+        assertEquals("ESCALATE", item.history().getFirst().action());
+        assertEquals(1, workflow.escalations(hod).size());
+        assertTrue(workflow.escalations(user("other-hod", "DEPT_ADMIN")).isEmpty());
+        assertThrows(AccessDeniedException.class, () -> workflow.escalations(prof));
+        assertThrows(IllegalArgumentException.class, () -> workflow.submit(id, "a1", "", "file:///report", null));
+        workflow.submit(id, "a1", "", "https://example.org/report", null);
+        assertFalse(workflow.mine("a1").getFirst().overdue());
+        assertTrue(workflow.escalations(hod).isEmpty());
+    }
+
+
+    @Test
+    void historicalLowScoreGetsAPersistentTaskOnlyAtHandIn() {
+        enrollments.enrollRequired("Computer Engineering", 5);
+        em.persist(ExamAssessmentScore.builder().studentProfile(a1).subject(os).topic(osUnit1)
+                .examType("UNIT_TEST_1").maxMarks(20d).obtainedMarks(6d).percentage(30d).status("SUBMITTED").build());
+        em.flush();
+        assertEquals(0, tasks.count());
+        workflow.handInExam(os.getId(), "UNIT_TEST_1", "Lab notebook handed in today", "a1");
+        var item = workflow.mine("a1").getFirst();
+        assertEquals("SUBMITTED_FOR_REVIEW", item.status());
+        assertNotNull(item.id());
+        assertEquals(1, tasks.count());
+        assertThrows(IllegalStateException.class,
+                () -> workflow.handInExam(os.getId(), "UNIT_TEST_1", "Duplicate", "a1"));
     }
 
 }

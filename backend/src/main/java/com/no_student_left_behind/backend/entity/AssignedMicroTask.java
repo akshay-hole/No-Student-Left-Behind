@@ -99,4 +99,20 @@ public class AssignedMicroTask {
     private LocalDateTime updatedAt;
     @Column(name = "drill_key", unique = true)
     private String drillKey;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "assigned_by_faculty_id")
+    private FacultyProfile assignedBy;
+
+    private String submissionMode;
+    private String taskType;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private String quizAnswer;
+
+    public boolean requiresReviewWorkflow() {
+        return submissionMode != null || facultyAssignment != null || "EXAM_REMEDIAL".equals(category)
+                || "GENERAL_ASSIGNMENT".equals(category) || "ASSIGNMENT".equals(category);
+    }
+
 }

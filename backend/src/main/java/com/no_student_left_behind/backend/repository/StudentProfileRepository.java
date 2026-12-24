@@ -28,4 +28,12 @@ public interface StudentProfileRepository extends JpaRepository<StudentProfile, 
 
     @Query("SELECT s FROM StudentProfile s JOIN FETCH s.user")
     List<StudentProfile> findAllWithUser();
+
+    @org.springframework.data.jpa.repository.Query("select p.totalAdvisoryPoints from StudentProfile p where p.id = ?1")
+    Integer currentPoints(Long studentId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update StudentProfile p set p.totalAdvisoryPoints = coalesce(p.totalAdvisoryPoints, 0) + ?2 where p.id = ?1")
+    int creditPoints(Long studentId, int points);
+
 }

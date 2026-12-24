@@ -46,6 +46,7 @@ export interface OptionBDashboardData {
     task: string;
     type: 'Diagnostic' | 'Assigned' | 'Self Study' | 'Re-assessment';
     status: 'Pending' | 'Completed';
+    requiresSubmission?: boolean;
   }[];
   learningOpportunities: {
     id: string;

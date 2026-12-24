@@ -32,6 +32,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
     private final StudentWeakTopicRepository studentWeakTopicRepository;
     private final AssignedMicroTaskRepository assignedMicroTaskRepository;
+    private final com.no_student_left_behind.backend.service.TaskWorkflow workflow;
     private final AssessmentSchemeRepository assessmentSchemeRepository;
     private final SubjectEnrollmentRepository subjectEnrollmentRepository;
     private final com.no_student_left_behind.backend.service.StudentAcademicService studentAcademicService;
@@ -296,38 +297,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 weakTopic.setIdentifiedDate(LocalDate.now());
                 studentWeakTopicRepository.save(weakTopic);
 
-                // Auto-generate an advisory remedial micro-drill task without modifying official marks
-                String drillKey = "CIE-" + score.getId();
-                var existing = assignedMicroTaskRepository.findByStudentProfileIdAndDrillKey(student.getId(), drillKey);
-                if (existing.isPresent()) {
-                    var drill = existing.get();
-                    if ("PENDING".equals(drill.getStatus())) {
-                        drill.setTopic(topic);
-                        drill.setTitle("Advisory Remedial Drill: " + topic.getTitle());
-                        drill.setPriority(severity);
-                        drill.setExamScorePercentage(percentage);
-                    }
-                    continue;
-                }
-                AssignedMicroTask task = AssignedMicroTask.builder()
-                        .drillKey(drillKey)
-                        .examScorePercentage(percentage)
-                        .studentProfile(student)
-                        .subject(subject)
-                        .topic(topic)
-                        .title("Advisory Remedial Drill: " + topic.getTitle())
-                        .description("Automated advisory drill assigned based on " + request.getExamType() + " performance. Review key concepts and complete practice questions.")
-                        .category("QUIZ")
-                        .priority(severity)
-                        .dueDate(LocalDate.now().plusDays(3))
-                        .dueTimeStr("Within 3 days")
-                        .pointsReward(50)
-                        .status("PENDING")
-                        .build();
-
-                assignedMicroTaskRepository.save(task);
-                log.info("Advisory remediation triggered for student {} on topic {} ({}% vs threshold {}%). Advisory task created.",
-                        student.getRollNumber(), topic.getTitle(), percentage, remThreshold);
+                workflow.ensureExamTask(score, evaluator);
             } else if (!isPending && !isExempt && percentage >= remThreshold) {
                 List<StudentWeakTopic> existingWeak = studentWeakTopicRepository
                         .findByStudentProfileIdAndTopicId(student.getId(), topic.getId());

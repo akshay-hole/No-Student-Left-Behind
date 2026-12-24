@@ -114,6 +114,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
                   id: String(t.id),
                   date: t.dueTime || 'Today',
                   task: t.title,
+                  requiresSubmission: t.requiresSubmission,
                   type: (t.subject || 'Diagnostic') as any,
                   status: t.status === 'COMPLETED' ? 'Completed' : 'Pending',
                 }))
@@ -127,6 +128,10 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
   useEffect(() => { void fetchDashboard(); }, [fetchDashboard]);
 
   const handleToggleTask = async (taskId: string) => {
+    if (data.upcomingTasks.find(t => t.id === taskId)?.requiresSubmission) {
+      onNavigateTab?.('tasks');
+      return;
+    }
     if (saving.current) return;
     saving.current = true;
     try {
@@ -246,7 +251,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
           <UpcomingTasksCard
             tasks={filteredTasks}
             onToggleTask={handleToggleTask}
-            onViewAll={() => {}}
+            onViewAll={() => onNavigateTab?.('tasks')}
           />
         </div>
 

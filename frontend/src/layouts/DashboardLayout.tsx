@@ -13,6 +13,8 @@ const FacultyInterventionsView = React.lazy(() => import('../components/faculty/
 const FacultyGradesView = React.lazy(() => import('../components/faculty/FacultyGradesView').then(m => ({ default: m.FacultyGradesView })));
 const FacultyLongitudinalView = React.lazy(() => import('../components/faculty/FacultyLongitudinalView').then(m => ({ default: m.FacultyLongitudinalView })));
 const FacultyExamTrackerView = React.lazy(() => import('../components/faculty/FacultyExamTrackerView').then(m => ({ default: m.FacultyExamTrackerView })));
+const Escalations = React.lazy(() => import('../components/tasks/Escalations'));
+const TaskBoard = React.lazy(() => import('../components/tasks/TaskBoard').then(m => ({ default: m.TaskBoard })));
 const TasksView = React.lazy(() => import('../components/views/TasksView').then(m => ({ default: m.TasksView })));
 const ProgressView = React.lazy(() => import('../components/views/ProgressView').then(m => ({ default: m.ProgressView })));
 const ReassessmentView = React.lazy(() => import('../components/views/ReassessmentView').then(m => ({ default: m.ReassessmentView })));
@@ -46,6 +48,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'faculty-overview': '/faculty/overview',
   'faculty-students': '/faculty/students',
   'faculty-assignments': '/faculty/assignments',
+  'faculty-tasks': '/faculty/tasks',
   'faculty-interventions': '/faculty/interventions',
   'faculty-grades': '/faculty/grades',
   'faculty-attendance': '/faculty/attendance',
@@ -61,6 +64,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-question-bank': '/admin/question-bank',
   'admin-opportunities': '/admin/opportunities',
   'admin-attendance': '/admin/attendance',
+  'admin-escalations': '/admin/task-escalations',
   'admin-audit': '/admin/audit',
   'admin-settings': '/admin/settings',
 };
@@ -230,6 +234,8 @@ const AuthenticatedLayout: React.FC = () => {
           return <OpportunityCatalogView />;
         case 'diagnostics':
           return <FacultyDiagnosticsView />;
+        case 'faculty-tasks':
+          return <TaskBoard faculty />;
         case 'faculty-interventions':
           return <FacultyInterventionsView />;
         case 'faculty-grades':
@@ -249,6 +255,7 @@ const AuthenticatedLayout: React.FC = () => {
 
     // 2. If active role is ADMIN or DEPT_ADMIN
     if (user.role === 'ADMIN' || user.role === 'DEPT_ADMIN') {
+      if (currentTab === 'admin-escalations') return <Escalations />;
       return (
         <AdminDashboardPage
           currentTab={currentTab}

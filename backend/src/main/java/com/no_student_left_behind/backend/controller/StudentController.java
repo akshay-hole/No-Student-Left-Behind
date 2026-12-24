@@ -215,7 +215,7 @@ public class StudentController {
         if (userDetails == null) {
             throw new AccessDeniedException("Authentication required.");
         }
-        String notes = body != null ? body.get("notes") : "Physically submitted to course faculty";
+        String notes = body != null ? body.get("notes") : null;
         return ResponseEntity.ok(facultyAssignmentService.markAssignmentSubmittedByStudent(taskId, notes, userDetails.getUsername()));
     }
 }

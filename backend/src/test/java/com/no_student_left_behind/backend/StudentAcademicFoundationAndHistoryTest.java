@@ -391,4 +391,43 @@ public class StudentAcademicFoundationAndHistoryTest {
                 .andExpect(jsonPath("$[0].examType", notNullValue()))
                 .andExpect(jsonPath("$[0].examDisplayName", notNullValue()));
     }
+
+    @Test
+    void facultyTaskHandInAndApprovalAcrossAuthenticatedEndpoints() throws Exception {
+        String teacher = "Bearer " + jwtTokenProvider.generateTokenFromUsername("prof.kulkarni");
+        String student = "Bearer " + student1Token;
+        Long subjectId = subjectRepository.findByCode("CS501").orElseThrow().getId();
+        var request = new com.no_student_left_behind.backend.dto.TaskWork.Create(student1.getId(), subjectId, null,
+                "Scheduling report", "Explain your findings", "Lab", "HIGH", LocalDate.now().plusDays(1), 15, "FILE", null);
+        var result = mockMvc.perform(post("/api/v1/faculty/work").header("Authorization", teacher)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk()).andReturn();
+        long id = Long.parseLong(result.getResponse().getContentAsString());
+        mockMvc.perform(get("/api/v1/tasks").header("Authorization", student))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].requiresSubmission", hasItem(true)));
+        mockMvc.perform(patch("/api/v1/tasks/" + id + "/status").header("Authorization", student)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"status\":\"COMPLETED\"}"))
+                .andExpect(status().isForbidden());
+        byte[] proof = "%PDF-1.7 sample".getBytes();
+        mockMvc.perform(multipart("/api/v1/students/work/" + id + "/submit")
+                        .file("file", proof).param("notes", "My report").header("Authorization", student))
+                .andExpect(status().isOk());
+        var response = mockMvc.perform(get("/api/v1/faculty/work").param("subjectId", subjectId.toString())
+                        .header("Authorization", teacher))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var rows = objectMapper.readTree(response.getContentAsByteArray());
+        var row = java.util.stream.StreamSupport.stream(rows.spliterator(), false)
+                .filter(t -> t.get("id").asLong() == id).findFirst().orElseThrow();
+        assertEquals("SUBMITTED_FOR_REVIEW", row.get("status").asText());
+        long event = row.get("history").get(0).get("id").asLong();
+        mockMvc.perform(get("/api/v1/tasks/evidence/" + event).header("Authorization", teacher))
+                .andExpect(status().isOk()).andExpect(content().bytes(proof));
+        var decision = Map.of("action", "APPROVE", "feedback", "Reviewed", "submissionId", event);
+        mockMvc.perform(post("/api/v1/faculty/work/" + id + "/review").header("Authorization", teacher)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(decision)))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/api/v1/students/work").header("Authorization", student))
+                .andExpect(jsonPath("$[?(@.id == " + id + ")].status", hasItem("COMPLETED")));
+    }
+
 }

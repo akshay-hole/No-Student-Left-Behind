@@ -74,12 +74,12 @@ public class DashboardServiceImpl implements DashboardService {
         // Tasks: only real assigned tasks.
         List<AssignedMicroTask> tasks = microTaskRepository.findByStudentProfileIdOrderByDueDateAsc(profile.getId());
         int pendingTasksCount = (int) tasks.stream()
-                .filter(t -> "PENDING".equalsIgnoreCase(t.getStatus()) || "SUBMITTED_FOR_REVIEW".equalsIgnoreCase(t.getStatus()))
+                .filter(t -> !"COMPLETED".equalsIgnoreCase(t.getStatus()) && !"COMPLETED_VERIFIED".equalsIgnoreCase(t.getStatus()))
                 .count();
         List<TaskDto> taskDtos = tasks.stream()
                 .filter(t -> !"COMPLETED".equalsIgnoreCase(t.getStatus()) && !"COMPLETED_VERIFIED".equalsIgnoreCase(t.getStatus()))
                 .map(t -> TaskDto.builder()
-                        .id(t.getId())
+                        .id(t.getId()).requiresSubmission(t.requiresReviewWorkflow())
                         .title(t.getTitle())
                         .subject(t.getSubject() != null ? t.getSubject().getSubjectName() : null)
                         .dueTime(formatDue(t, today))

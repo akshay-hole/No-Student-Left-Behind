@@ -17,4 +17,5 @@ public class TaskDto {
     private String priority;
     private String status;
     private Integer points;
+    private boolean requiresSubmission;
 }

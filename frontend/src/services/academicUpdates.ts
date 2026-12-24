@@ -26,3 +26,15 @@ export function activeAssessments<T extends {isActive: boolean; sequenceOrder: n
   return (components ?? []).filter(item => item.isActive)
     .sort((left, right) => left.sequenceOrder - right.sequenceOrder || left.componentCode.localeCompare(right.componentCode))
 }
+
+type AssignmentState = {
+  status: string
+  overdue: boolean
+  history: { action: string }[]
+}
+
+export function matchesAssignment(task: AssignmentState, filter: string) {
+  if (filter === 'ESCALATED') return task.overdue && task.history.some(event => event.action === 'ESCALATE')
+  if (filter === 'OVERDUE') return task.overdue
+  return filter === 'ALL' || filter === task.status
+}

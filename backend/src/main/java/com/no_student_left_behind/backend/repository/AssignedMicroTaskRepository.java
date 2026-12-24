@@ -25,11 +25,16 @@ public interface AssignedMicroTaskRepository extends JpaRepository<AssignedMicro
 
     /** Rows of [studentProfileId, pending, overdue (pending and past due), awaiting faculty verification]. */
     @Query("SELECT t.studentProfile.id, " +
-           "SUM(CASE WHEN t.status = 'PENDING' THEN 1 ELSE 0 END), " +
-           "SUM(CASE WHEN t.status = 'PENDING' AND t.dueDate < :today THEN 1 ELSE 0 END), " +
+           "SUM(CASE WHEN t.status in ('PENDING', 'IN_PROGRESS', 'NEEDS_REVISION') THEN 1 ELSE 0 END), " +
+           "SUM(CASE WHEN t.status in ('PENDING', 'IN_PROGRESS', 'NEEDS_REVISION') AND t.dueDate < :today THEN 1 ELSE 0 END), " +
            "SUM(CASE WHEN t.status = 'SUBMITTED_FOR_REVIEW' THEN 1 ELSE 0 END) " +
            "FROM AssignedMicroTask t WHERE t.studentProfile.id IN :ids " +
-           "AND t.status IN ('PENDING', 'SUBMITTED_FOR_REVIEW') GROUP BY t.studentProfile.id")
+           "AND t.status IN ('PENDING', 'IN_PROGRESS', 'NEEDS_REVISION', 'SUBMITTED_FOR_REVIEW') GROUP BY t.studentProfile.id")
     List<Object[]> countOpenTasksByStudents(@Param("ids") Collection<Long> ids, @Param("today") java.time.LocalDate today);
     Optional<AssignedMicroTask> findByStudentProfileIdAndDrillKey(Long studentProfileId, String drillKey);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from AssignedMicroTask t where t.id = :id")
+    Optional<AssignedMicroTask> lockForReview(@Param("id") Long id);
+
 }

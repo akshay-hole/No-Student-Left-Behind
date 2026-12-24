@@ -12,6 +12,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { apiService } from '../../services/api';
+import apiClient from '../../services/apiClient';
 import { notify } from '../ui/notify';
 
 interface StudentExamItem {
@@ -32,7 +33,7 @@ interface StudentExamItem {
   assignmentDescription: string | null;
   questions: string[];
   pointsReward: number;
-  status: 'NONE' | 'PENDING' | 'SUBMITTED_FOR_REVIEW' | 'COMPLETED_VERIFIED';
+  status: 'NONE' | 'PENDING' | 'IN_PROGRESS' | 'NEEDS_REVISION' | 'SUBMITTED_FOR_REVIEW' | 'COMPLETED_VERIFIED';
   isPhysicallyVerified: boolean;
   verifiedByFacultyName: string | null;
   verificationRemarks: string | null;
@@ -49,7 +50,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
   
   // Hand-in physical submission modal
   const [handInItem, setHandInItem] = useState<StudentExamItem | null>(null);
-  const [submissionNotes, setSubmissionNotes] = useState('Submitted handwritten assignment notebook to faculty during lab session.');
+  const [submissionNotes, setSubmissionNotes] = useState('');
   const [isSubmittingHandIn, setIsSubmittingHandIn] = useState(false);
 
   const showToast = notify;
@@ -70,11 +71,17 @@ export const StudentExamAssessmentsView: React.FC = () => {
   }, []);
 
   const handleConfirmHandIn = async () => {
-    if (!handInItem || !handInItem.taskId) return;
+    if (!handInItem || !submissionNotes.trim()) return;
     setIsSubmittingHandIn(true);
     try {
-      const res = await apiService.submitPhysicalAssignmentByStudent(handInItem.taskId, submissionNotes);
-      showToast(res.message || 'Marked as handed in! Awaiting physical verification by course faculty.');
+      if (handInItem.taskId) {
+        await apiService.submitPhysicalAssignmentByStudent(handInItem.taskId, submissionNotes);
+      } else {
+        await apiClient.post('/students/work/hand-in-exam', new URLSearchParams({
+          subjectId: String(handInItem.subjectId), examType: handInItem.examType, notes: submissionNotes,
+        }), { headers: { 'Content-Type': 'application/x-www-form-urlencoded' } });
+      }
+      showToast('Hand-in recorded. Awaiting faculty review.');
       setHandInItem(null);
       setIsLoading(true);
       fetchAssessments();
@@ -150,7 +157,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
         <div className="bg-white p-3.5 rounded-xl border border-academic-green/20 bg-academic-green-light/20 shadow-2xs">
           <span className="text-[10px] font-bold text-academic-green-dark uppercase tracking-wider block">Physically Checked by Faculty</span>
           <div className="text-xl font-bold text-academic-green-dark font-heading mt-0.5">{completedRemedials}</div>
-          <span className="text-[11px] text-academic-green-dark font-medium">Completed & Verified (+100 Pts)</span>
+          <span className="text-xs text-academic-green-dark">Completed and verified</span>
         </div>
       </div>
 
@@ -300,7 +307,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                         <span>{item.assignmentTitle || 'Remedial 10-Question Assignment'}</span>
                       </div>
                       <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-300 shrink-0">
-                        +100 Points
+                        +{item.pointsReward} points
                       </span>
                     </div>
 
@@ -345,7 +352,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <div className="flex items-center justify-between w-full">
                     <span className="inline-flex items-center gap-1 text-xs font-bold text-academic-green-dark bg-academic-green-light px-2.5 py-1 rounded-full border border-academic-green/30">
                       <CheckCircle2 className="w-3.5 h-3.5 text-academic-green" />
-                      <span>Physically Verified by Faculty (+100 Pts Earned)</span>
+                    <span>Verified by faculty (+{item.pointsReward} pts)</span>
                     </span>
                     <button
                       type="button"
@@ -367,12 +374,12 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <div className="flex items-center justify-between w-full">
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-300">
                       <AlertCircle className="w-3 h-3 text-amber-700" />
-                      <span>Pending Physical Submission</span>
+                      <span>{item.status === 'NEEDS_REVISION' ? 'Revision requested · See Daily Micro-Tasks' : 'Pending physical submission'}</span>
                     </span>
 
                     <button
                       type="button"
-                      onClick={() => setHandInItem(item)}
+                      onClick={() => { setSubmissionNotes(''); setHandInItem(item); }}
                       className="px-3 py-1.5 text-xs font-bold rounded-xl bg-jit-red text-white hover:bg-jit-red-dark shadow-2xs transition-colors cursor-pointer flex items-center gap-1"
                     >
                       <Check className="w-3.5 h-3.5" />
@@ -451,7 +458,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
 
             <div className="p-4 border-t border-[#E2E2DE] flex items-center justify-between">
               <span className="text-xs font-semibold text-academic-green-dark">
-                Award: +{inspectItem.pointsReward || 100} Advisory Points
+              Award · {inspectItem.pointsReward} advisory points
               </span>
 
               <button
@@ -495,7 +502,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   Submission Note for Faculty
                 </label>
                 <textarea
-                  value={submissionNotes}
+                value={submissionNotes} maxLength={2000} placeholder="When and to whom did you hand in your work?"
                   onChange={(e) => setSubmissionNotes(e.target.value)}
                   rows={2}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-jit-red text-[#1E1F20]"
@@ -503,7 +510,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
               </div>
 
               <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-[11px]">
-                Faculty will physically review your solution notebook and mark it verified from their dashboard, which automatically awards 100 points.
+              Faculty must check your work before awarding the assigned points.
               </div>
             </div>
 
@@ -519,7 +526,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
               <button
                 type="button"
                 onClick={handleConfirmHandIn}
-                disabled={isSubmittingHandIn}
+                disabled={isSubmittingHandIn || !submissionNotes.trim()}
                 className="px-4 py-2 text-xs font-bold rounded-xl bg-jit-red text-white hover:bg-jit-red-dark shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 {isSubmittingHandIn ? (

@@ -1,3 +1,4 @@
+import { assignStudentWork } from '../../services/facultyInsights';
 import React, { useState } from 'react';
 import { ClipboardList, Loader2, X } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
@@ -70,7 +71,9 @@ export const LogInterventionModal: React.FC<LogInterventionModalProps> = ({ stud
           </ul>
         )}
 
-        <label className="block mt-4">
+        <button className="mt-4 text-xs font-semibold underline text-jit-red" type="button"
+        onClick={() => assignStudentWork(student.studentId)}>Assign a task to {student.name}</button>
+      <label className="block mt-4">
           <span className="text-[11px] font-bold uppercase tracking-wider text-[#737775]">Action taken</span>
           <input value={action} onChange={(e) => setAction(e.target.value)} maxLength={300}
             className="mt-1 w-full px-3 py-2 text-xs border border-[#E2E2DE] rounded-lg" />

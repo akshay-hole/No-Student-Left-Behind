@@ -1,6 +1,13 @@
 # Project review fix tracker
 
-Updated 24 December 2026. This tracks the local changes for the project review and attendance follow-up. Deployment and live data changes are outside this verification.
+Updated 24 December 2026. This tracks the local changes for the project review, attendance and faculty task review. Deployment and live data changes are outside this verification.
+
+## Faculty task review · 24 December
+
+- [x] Connect at-risk student interventions to individual assignments with due dates, points and evidence requirements. See the [task review guide](TASK_REVIEW.md).
+- [x] Record submissions, files, links, quiz attempts, physical hand-ins, reviewer feedback, revisions and completion. Prevent direct self-completion and duplicate points.
+- [x] Add in-app reminders and an overdue escalation queue scoped by department.
+- [x] Cover authenticated assignment, upload, download and review in an integration test. Check authorization, retries, outdated reviews, exam hand-ins and escalation scope.
 
 ## Database-driven assessments · 24 December
 
@@ -25,10 +32,10 @@ Updated 24 December 2026. This tracks the local changes for the project review a
 
 | Check | Result |
 | --- | --- |
-| Gradle test and bootJar with H2 | 225 passed, 0 failed, 0 skipped |
-| Gradle test and bootJar with isolated PostgreSQL 18.6 | 225 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
-| Frontend Node tests | 4 passed covering save failure, refresh ordering, changed marks and active assessment options |
-| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 483.33 kB minified and from 402.16 to 151.07 kB gzipped. |
+| Gradle test and bootJar with H2 | 230 passed, 0 failed, 0 skipped |
+| Gradle test and bootJar with isolated PostgreSQL 18.6 | 230 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
+| Frontend Node tests | 5 passed covering task filters, save failure, refresh ordering, changed marks and active assessment options |
+| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 484.08 kB minified and from 402.16 to 151.29 kB gzipped. |
 | Frontend lint | 0 errors, 39 warnings, down from 57 |
 | Git whitespace check | Passed for tracked changes |
 

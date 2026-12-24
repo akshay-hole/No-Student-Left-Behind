@@ -11,7 +11,7 @@ import {
   TrendingDown,
   Sparkles } from 'lucide-react';
 import { getApiErrorMessage } from '../../services/apiClient';
-import { fetchFacultyInsights, toAlert, openRemedialTracker, openStudentTrajectory, type FacultyInsights } from '../../services/facultyInsights';
+import { fetchFacultyInsights, toAlert, assignStudentWork, openRemedialTracker, openStudentTrajectory, type FacultyInsights } from '../../services/facultyInsights';
 import { LogInterventionModal } from './LogInterventionModal';
 import type { AtRiskStudentAlert } from '../../services/mockFacultyData';
 import { notify } from '../ui/notify';
@@ -261,11 +261,11 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
 
                 <button
                   type="button"
-                  onClick={openRemedialTracker}
+                  onClick={() => assignStudentWork(alert.studentId)}
                   className="flex-1 md:flex-none px-3.5 py-2 text-xs font-semibold text-[#1E1F20] bg-[#F7F7F4] hover:bg-[#EAEAE6] border border-[#E2E2DE] rounded-xl transition-colors cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <Zap className="w-3.5 h-3.5 text-jit-red" />
-                  <span>Assign Remedial Work</span>
+                  <span>Assign Task</span>
                 </button>
 
                 <button

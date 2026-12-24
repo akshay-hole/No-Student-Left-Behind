@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {activeAssessments, hasMarkChange, saveTaskAndRefresh} from '../src/services/academicUpdates.ts'
+import {matchesAssignment, activeAssessments, hasMarkChange, saveTaskAndRefresh} from '../src/services/academicUpdates.ts'
 
 test('a rejected task update preserves the last confirmed summary', async () => {
   let progress = 5
@@ -28,4 +28,15 @@ test('assessment options use only active rows in configured order without fallba
   assert.deepEqual(activeAssessments([portfolio, retired, interview]), [interview, portfolio])
   assert.deepEqual(activeAssessments([retired]), [])
   assert.deepEqual(activeAssessments(null), [])
+})
+
+test('escalations remain visible after reminders and leave the queue at hand-in', () => {
+  const task = {status: 'NEEDS_REVISION', overdue: true, history: [{action: 'REMIND'}, {action: 'ESCALATE'}]}
+  assert.equal(matchesAssignment(task, 'ESCALATED'), true)
+  assert.equal(matchesAssignment(task, 'OVERDUE'), true)
+  assert.equal(matchesAssignment(task, 'NEEDS_REVISION'), true)
+  const submitted = {...task, status: 'SUBMITTED_FOR_REVIEW', overdue: false}
+  assert.equal(matchesAssignment(submitted, 'ESCALATED'), false)
+  assert.equal(matchesAssignment(submitted, 'OVERDUE'), false)
+  assert.equal(matchesAssignment(submitted, 'SUBMITTED_FOR_REVIEW'), true)
 })

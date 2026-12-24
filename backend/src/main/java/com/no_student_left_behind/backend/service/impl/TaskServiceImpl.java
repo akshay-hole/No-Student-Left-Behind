@@ -41,7 +41,7 @@ public class TaskServiceImpl implements TaskService {
         List<AssignedMicroTask> tasks = microTaskRepository.findByStudentProfileIdOrderByDueDateAsc(studentProfileId);
 
         return tasks.stream().map(t -> TaskDto.builder()
-                .id(t.getId())
+                .id(t.getId()).requiresSubmission(t.requiresReviewWorkflow())
                 .title(t.getTitle())
                 .subject(t.getSubject() != null ? t.getSubject().getSubjectName() : "Core Subject")
                 .dueTime(t.getDueTimeStr() != null ? t.getDueTimeStr() : "Today, 5:00 PM")
@@ -63,6 +63,9 @@ public class TaskServiceImpl implements TaskService {
         AssignedMicroTask task = microTaskRepository.findById(taskId)
                 .orElseThrow(() -> new IllegalArgumentException("Task not found with ID: " + taskId));
 
+        if (task.requiresReviewWorkflow()) {
+            throw new AccessDeniedException("Use the submission and review workflow for this assignment.");
+        }
         String newStatus = request.getResolvedStatus();
 
         // Ownership and authorization check

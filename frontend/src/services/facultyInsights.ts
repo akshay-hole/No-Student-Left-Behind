@@ -160,3 +160,7 @@ export function openStudentTrajectory(studentId: string | number) {
 export function openRemedialTracker() {
   navigateToTab('faculty-assignments', '/faculty/assignments');
 }
+
+export function assignStudentWork(studentId: string) {
+  navigateToTab('faculty-tasks', '/faculty/tasks?student=' + encodeURIComponent(studentId));
+}
