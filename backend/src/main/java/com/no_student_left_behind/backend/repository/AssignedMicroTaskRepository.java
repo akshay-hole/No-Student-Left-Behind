@@ -31,4 +31,5 @@ public interface AssignedMicroTaskRepository extends JpaRepository<AssignedMicro
            "FROM AssignedMicroTask t WHERE t.studentProfile.id IN :ids " +
            "AND t.status IN ('PENDING', 'SUBMITTED_FOR_REVIEW') GROUP BY t.studentProfile.id")
     List<Object[]> countOpenTasksByStudents(@Param("ids") Collection<Long> ids, @Param("today") java.time.LocalDate today);
+    Optional<AssignedMicroTask> findByStudentProfileIdAndDrillKey(Long studentProfileId, String drillKey);
 }

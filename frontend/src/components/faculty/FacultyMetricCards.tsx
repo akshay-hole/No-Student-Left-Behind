@@ -1,5 +1,7 @@
 import React from 'react';
 import { Users, AlertTriangle, Clock, CheckCircle2 } from 'lucide-react';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { AnimatedBar } from '../ui/AnimatedBar';
 
 interface FacultyMetricCardsProps {
   totalMentees: number;
@@ -16,7 +18,7 @@ export const FacultyMetricCards: React.FC<FacultyMetricCardsProps> = ({
   diagnosticTakenCount,
   totalDiagnostics
 }) => {
-  const diagnosticPercentage = Math.round((diagnosticTakenCount / totalDiagnostics) * 100);
+  const diagnosticPercentage = totalDiagnostics > 0 ? Math.round((diagnosticTakenCount / totalDiagnostics) * 100) : 0;
 
   return (
     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -30,13 +32,13 @@ export const FacultyMetricCards: React.FC<FacultyMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {totalMentees}
+            <AnimatedNumber value={totalMentees} />
           </span>
           <span className="text-xs text-[#737775]">Students Enrolled</span>
         </div>
         <div className="text-[11px] text-academic-green-dark flex items-center gap-1 font-medium">
           <span className="w-1.5 h-1.5 rounded-full bg-academic-green" />
-          TE Comp · Division B Active Cohort
+          Your authorized cohort
         </div>
       </div>
 
@@ -51,7 +53,7 @@ export const FacultyMetricCards: React.FC<FacultyMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-jit-red font-heading">
-            {atRiskCount}
+            <AnimatedNumber value={atRiskCount} />
           </span>
           <span className="text-xs text-[#737775]">Early Warning Flags</span>
         </div>
@@ -70,15 +72,12 @@ export const FacultyMetricCards: React.FC<FacultyMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {averageAttendance != null ? `${averageAttendance}%` : '—'}
+            {averageAttendance != null ? <AnimatedNumber value={averageAttendance} suffix="%" /> : '—'}
           </span>
           <span className="text-xs text-[#737775]">Cohort Average</span>
         </div>
         <div className="w-full bg-[#E5E5E2] rounded-full h-1.5 overflow-hidden">
-          <div
-            className="bg-academic-green h-full rounded-full transition-all duration-500"
-            style={{ width: `${averageAttendance ?? 0}%` }}
-          />
+          <AnimatedBar percent={averageAttendance} className="bg-academic-green h-full rounded-full" />
         </div>
       </div>
 
@@ -92,15 +91,12 @@ export const FacultyMetricCards: React.FC<FacultyMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {diagnosticTakenCount} <span className="text-sm font-normal text-[#737775]">/ {totalDiagnostics}</span>
+            <AnimatedNumber value={diagnosticTakenCount} /> <span className="text-sm font-normal text-[#737775]">/ {totalDiagnostics}</span>
           </span>
           <span className="text-xs font-semibold text-academic-green-dark">{diagnosticPercentage}%</span>
         </div>
         <div className="w-full bg-[#E5E5E2] rounded-full h-1.5 overflow-hidden">
-          <div
-            className="bg-academic-green h-full rounded-full transition-all duration-500"
-            style={{ width: `${diagnosticPercentage}%` }}
-          />
+          <AnimatedBar percent={diagnosticPercentage} delay={0.2} className="bg-academic-green h-full rounded-full" />
         </div>
       </div>
     </div>

@@ -79,7 +79,7 @@ public class AuditLogServiceImpl implements AuditLogService {
         if (actingUsername != null && !actingUsername.isBlank()) {
             Optional<User> actingUser = userRepository.findByUsernameWithRoles(actingUsername);
             isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
-                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(true);
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
             if (!isSuperAdmin) {
                 authorizedDepts = departmentScopeService.getUserAuthorizedDepartmentNames(actingUsername);
             }
@@ -92,10 +92,9 @@ public class AuditLogServiceImpl implements AuditLogService {
                 .filter(entry -> {
                     if (superAdminView) return true;
                     if (entry.getDepartmentName() == null || allowedDepts.isEmpty()) return false;
+                    // Exact department only; substring matching could mix departments.
                     return allowedDepts.stream().anyMatch(d ->
-                            d.equalsIgnoreCase(entry.getDepartmentName()) ||
-                            entry.getDepartmentName().toLowerCase().contains(d.toLowerCase()) ||
-                            d.toLowerCase().contains(entry.getDepartmentName().toLowerCase()));
+                            d != null && d.trim().equalsIgnoreCase(entry.getDepartmentName().trim()));
                 })
                 .map(this::mapToResponse)
                 .collect(Collectors.toList());

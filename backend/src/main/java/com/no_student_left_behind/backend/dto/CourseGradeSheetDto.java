@@ -24,4 +24,5 @@ public class CourseGradeSheetDto {
     private Integer atRiskCount;
 
     private List<StudentGradeRowDto> rows;
+    private Integer evaluatedStudents;
 }

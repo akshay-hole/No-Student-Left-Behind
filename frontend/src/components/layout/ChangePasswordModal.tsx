@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { KeyRound, X, Loader2, Check, Circle, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { notify } from '../ui/notify';
 
 interface ChangePasswordModalProps {
   /** True when the account still has a temporary password: the modal cannot be dismissed. */
@@ -47,10 +48,11 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ requir
     setConfirm('');
     onChanged?.();
     onClose?.();
+    notify.success('Password changed', 'Use your new password the next time you sign in.');
   };
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-md w-full border border-[#E2E2DE] shadow-xl overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="change-password-title">
         <div className="p-4 sm:p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/70">
           <div className="flex items-center gap-2">

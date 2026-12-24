@@ -1,0 +1,19 @@
+# Tests do not import backend/.env.
+spring:
+  profiles:
+    active: demo
+  datasource:
+    url: jdbc:h2:mem:nslb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    username: sa
+    password: test
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+app:
+  jwt:
+    secret: b25seS1hLXRlc3Qtc2lnbmluZy1rZXktaW4tbnNsYi1sb2NhbC10ZXN0cw==
+  cors:
+    allowed-origins: http://localhost:5173
+  seed:
+    enabled: true
+    force-reset: false

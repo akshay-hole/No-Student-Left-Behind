@@ -1,3 +1,5 @@
+import { usePublishedAssessments } from './usePublishedAssessments';
+import { hasMarkChange } from '../../services/academicUpdates';
 import React, { useState, useEffect } from 'react';
 import { 
   AlertCircle, 
@@ -24,26 +26,25 @@ interface StudentScoreRow {
   studentProfileId: number;
   rollNumber: string;
   name: string;
-  cgpa: number;
   obtainedMarks: number | '';
   remarks: string;
   isPreviouslyRecorded?: boolean;
   originalMarks?: number | null;
+  originalRemarks?: string;
+  originalStatus?: string;
+  status: string;
   isEditing?: boolean;
 }
 
-interface DynamicAssessmentComponent {
-  id: number;
-  componentCode: string;
-  displayName: string;
-  category: string;
-  maxRawMarks: number;
-  weightagePercent: number;
-  passingMarks: number;
-  isMandatory: boolean;
-}
 
-export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
+export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = props => {
+  if (!props.isOpen) return null;
+  const initialId = props.assignments.find(a => a.subjectId === props.initialSubjectId)?.subjectId
+    ?? props.assignments[0]?.subjectId;
+  return <MarksForm key={initialId} {...props} initialSubjectId={initialId} />;
+};
+
+const MarksForm: React.FC<RecordExamMarksModalProps> = ({
   isOpen,
   onClose,
   assignments,
@@ -51,81 +52,33 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   onMarksSubmitted
 }) => {
   const [selectedSubjectId, setSelectedSubjectId] = useState<number>(() => {
-    return initialSubjectId || (assignments[0]?.subjectId ?? 1);
+    return initialSubjectId ?? 0;
   });
-  const [examType, setExamType] = useState('UNIT_TEST_1');
-  const [maxMarks, setMaxMarks] = useState<number>(25);
-  const [selectedTopicId, setSelectedTopicId] = useState<number | null>(null);
+  const { components, examType, setExamType, selected, isLoadingScheme, remediationThreshold, emptyMessage } =
+    usePublishedAssessments(selectedSubjectId);
+  const maxMarks = selected?.maxRawMarks ?? 0;
+  const hasPublishedScheme = Boolean(selected);
+  const [chosenTopicId, setSelectedTopicId] = useState<number | null>(null);
   const [students, setStudents] = useState<StudentScoreRow[]>([]);
   const [isLoadingStudents, setIsLoadingStudents] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successInfo, setSuccessInfo] = useState<string | null>(null);
 
-  // Dynamic published scheme state
-  const [components, setComponents] = useState<DynamicAssessmentComponent[]>([]);
-  const [hasPublishedScheme, setHasPublishedScheme] = useState<boolean>(true);
-  const [remediationThreshold, setRemediationThreshold] = useState<number>(50);
-  const [isLoadingScheme, setIsLoadingScheme] = useState<boolean>(false);
-
-  // Sync initialSubjectId when changed
-  useEffect(() => {
-    if (initialSubjectId && assignments.some(a => a.subjectId === initialSubjectId)) {
-      setSelectedSubjectId(initialSubjectId);
-    }
-  }, [initialSubjectId, assignments]);
-
   const currentSubject = assignments.find(a => a.subjectId === selectedSubjectId) || assignments[0];
 
-  // Fetch published assessment scheme for current subject
-  useEffect(() => {
-    if (!isOpen || !selectedSubjectId) return;
-
-    const fetchPublishedScheme = async () => {
-      setIsLoadingScheme(true);
-      try {
-        const res = await apiClient.get<any>(`/assessments/schemes/published?subjectId=${selectedSubjectId}`);
-        const schemeData = res.data;
-        if (schemeData && schemeData.components && schemeData.components.length > 0) {
-          setComponents(schemeData.components);
-          setHasPublishedScheme(true);
-          setRemediationThreshold(Number(schemeData.remediationThresholdPercentage || 50));
-          // Default select the first component
-          const first = schemeData.components[0];
-          setExamType(first.componentCode);
-          setMaxMarks(Number(first.maxRawMarks));
-        } else {
-          setComponents([]);
-          setHasPublishedScheme(false);
-        }
-      } catch (err) {
-        console.warn('Could not fetch published scheme:', err);
-        setHasPublishedScheme(false);
-      } finally {
-        setIsLoadingScheme(false);
-      }
-    };
-
-    fetchPublishedScheme();
-  }, [isOpen, selectedSubjectId]);
-
-  // Auto-select first topic when subject changes
-  useEffect(() => {
-    if (currentSubject && currentSubject.topics && currentSubject.topics.length > 0) {
-      setSelectedTopicId(currentSubject.topics[0].id);
-    } else {
-      setSelectedTopicId(null);
-    }
-  }, [selectedSubjectId, currentSubject]);
+  const selectedTopicId = currentSubject?.topics?.find(topic => topic.id === chosenTopicId)?.id
+    ?? currentSubject?.topics?.[0]?.id ?? null;
 
   // Fetch cohort students & existing marks for this subject, exam type, and topic
   useEffect(() => {
-    if (!isOpen || !selectedSubjectId) return;
+    if (!isOpen || !selectedSubjectId || !examType || !selectedTopicId) return;
 
     let isMounted = true;
 
     const fetchCohortAndMarks = async () => {
       setIsLoadingStudents(true);
+      setStudents([]);
       setErrorMessage('');
       try {
         // 1. Fetch cohort students
@@ -133,26 +86,25 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
         const cohortData: any[] = cohortRes.data;
 
         // 2. Fetch existing marks for this subject & examType
-        const marksMap = new Map<number, { obtainedMarks: number; remarks?: string; maxMarks?: number }>();
+        const marksMap = new Map<number, { obtainedMarks: number; remarks?: string; status: string }>();
         try {
-          const marksUrl = `/faculty/marks?subjectId=${selectedSubjectId}&examType=${examType}${selectedTopicId ? `&topicId=${selectedTopicId}` : ''}`;
-          const marksRes = await apiClient.get<any[]>(marksUrl);
+          const marksRes = await apiClient.get<any[]>('/faculty/marks', {
+            params: { subjectId: selectedSubjectId, examType, topicId: selectedTopicId }
+          });
           const marksData: any[] = marksRes.data;
           marksData.forEach((m) => {
               if (m.studentProfileId != null && m.obtainedMarks != null) {
                 marksMap.set(Number(m.studentProfileId), {
-                  obtainedMarks: Number(m.obtainedMarks),
+                  obtainedMarks: m.maxMarks > 0 && m.maxMarks !== maxMarks
+                    ? Math.round(m.obtainedMarks * maxMarks / m.maxMarks * 100) / 100 : Number(m.obtainedMarks),
                   remarks: m.remarks,
-                  maxMarks: m.maxMarks != null ? Number(m.maxMarks) : undefined
+                  status: m.isExempt ? 'EXEMPT' : m.isAbsent ? 'ABSENT' : m.status || 'SUBMITTED',
                 });
               }
             });
 
-            if (marksData.length > 0 && marksData[0].maxMarks) {
-              setMaxMarks(Number(marksData[0].maxMarks));
-            }
         } catch (e) {
-          console.warn('Could not check existing marks:', e);
+          throw new Error("Unable to load saved marks", { cause: e });
         }
 
         // 3. Map students with previous marks and editable states
@@ -165,9 +117,11 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                 studentProfileId: profileId,
                 rollNumber: st.rollNumber,
                 name: st.name,
-                cgpa: st.currentCgpa || 7.5,
                 obtainedMarks: existing.obtainedMarks,
                 remarks: existing.remarks || '',
+                originalRemarks: existing.remarks || '',
+                status: existing.status,
+                originalStatus: existing.status,
                 isPreviouslyRecorded: true,
                 originalMarks: existing.obtainedMarks,
                 isEditing: false
@@ -177,9 +131,9 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                 studentProfileId: profileId,
                 rollNumber: st.rollNumber,
                 name: st.name,
-                cgpa: st.currentCgpa || 7.5,
                 obtainedMarks: '',
                 remarks: '',
+                status: 'SUBMITTED',
                 isPreviouslyRecorded: false,
                 originalMarks: null,
                 isEditing: true
@@ -188,7 +142,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
           });
           setStudents(rows);
         }
-      } catch (err) {
+      } catch {
         if (isMounted) setErrorMessage('Failed to connect to university server.');
       } finally {
         if (isMounted) setIsLoadingStudents(false);
@@ -200,7 +154,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, selectedSubjectId, examType, selectedTopicId]);
+  }, [isOpen, selectedSubjectId, examType, selectedTopicId, maxMarks]);
 
   if (!isOpen) return null;
 
@@ -241,6 +195,8 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
     const updated = [...students];
     if (updated[index].originalMarks !== null && updated[index].originalMarks !== undefined) {
       updated[index].obtainedMarks = updated[index].originalMarks as number;
+      updated[index].remarks = updated[index].originalRemarks ?? '';
+      updated[index].status = updated[index].originalStatus ?? 'SUBMITTED';
     }
     updated[index].isEditing = false;
     setStudents(updated);
@@ -253,9 +209,9 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
       return;
     }
 
-    const filledEntries = students.filter(s => s.obtainedMarks !== '');
+    const filledEntries = students.filter(hasMarkChange);
     if (filledEntries.length === 0) {
-      setErrorMessage('Please enter marks for at least one student.');
+      setErrorMessage('Enter a mark or change a recorded entry before saving.');
       return;
     }
 
@@ -269,12 +225,12 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
         topicId: selectedTopicId,
         examType: examType,
         maxMarks: maxMarks,
-        academicYear: currentSubject?.academicYear || 'AY 2025-2026',
         entries: filledEntries.map(s => ({
           studentProfileId: s.studentProfileId,
           studentRollNumber: s.rollNumber,
           studentName: s.name,
-          obtainedMarks: Number(s.obtainedMarks),
+          status: s.status,
+          obtainedMarks: s.status === 'SUBMITTED' ? Number(s.obtainedMarks) : 0,
           remarks: s.remarks || undefined
         }))
       };
@@ -301,7 +257,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
   const previouslyRecordedCount = students.filter(s => s.isPreviouslyRecorded).length;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto nslb-overlay animate-in fade-in duration-200">
       <div className="bg-white rounded-2xl max-w-4xl w-full border border-[#E2E2DE] shadow-2xl overflow-hidden my-8 flex flex-col max-h-[92vh]">
         {/* Modal Header */}
         <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/80">
@@ -319,6 +275,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
@@ -352,7 +309,11 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               </label>
               <select
                 value={selectedSubjectId}
-                onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
+                onChange={(e) => {
+                  setStudents([]);
+                  setSelectedTopicId(null);
+                  setSelectedSubjectId(Number(e.target.value));
+                }}
                 className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
               >
                 {assignments.map((a) => (
@@ -371,16 +332,11 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               <select
                 value={examType}
                 disabled={!hasPublishedScheme || components.length === 0}
-                onChange={(e) => {
-                  const newType = e.target.value;
-                  setExamType(newType);
-                  const found = components.find(t => t.componentCode === newType);
-                  if (found) setMaxMarks(Number(found.maxRawMarks));
-                }}
+                onChange={e => setExamType(e.target.value)}
                 className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none disabled:bg-[#F7F7F4]"
               >
                 {components.length === 0 ? (
-                  <option value="">No components published</option>
+                  <option value="">{emptyMessage}</option>
                 ) : (
                   components.map((t) => (
                     <option key={t.id} value={t.componentCode}>
@@ -420,21 +376,19 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               </label>
               <input
                 type="number"
-                min="10"
-                max="100"
-                value={maxMarks}
-                onChange={(e) => setMaxMarks(Math.max(1, parseFloat(e.target.value) || 30))}
+                value={maxMarks || ''}
+                readOnly
                 className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
               />
             </div>
           </div>
 
           {/* Warning Banner if No Published Scheme */}
-          {!hasPublishedScheme && (
+          {!isLoadingScheme && !hasPublishedScheme && (
             <div className="p-4 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs flex items-center gap-3">
               <AlertCircle className="w-5 h-5 text-jit-red shrink-0" />
               <div>
-                <strong className="font-bold">No Authorized Assessment Scheme:</strong> This course does not have a published evaluation scheme. Marks cannot be entered with an unverified exam pattern. Please request the Academic Administrator or Department Admin to publish the scheme.
+                <strong>{emptyMessage}.</strong> An administrator must configure active assessments before you can enter marks.
               </div>
             </div>
           )}
@@ -468,7 +422,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                   Enrolled Students ({students.length} Candidates in {currentSubject?.yearCode || 'Cohort'} Sem {currentSubject?.semesterNumber || 3})
                 </h4>
                 <p className="text-[11px] text-[#737775]">
-                  Scores below {remediationThreshold}% automatically trigger the <strong>Weak Topic Diagnostic Engine</strong>.
+                  {selected && <>Scores below {remediationThreshold}% trigger a remedial drill.</>}
                 </p>
               </div>
 
@@ -499,10 +453,10 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                   <tbody className="divide-y divide-[#E2E2DE]">
                     {students.map((student, idx) => {
                       const scoreNum = student.obtainedMarks !== '' ? Number(student.obtainedMarks) : null;
-                      const pct = scoreNum !== null ? Math.round((scoreNum / maxMarks) * 100) : null;
-                      const isWeak = pct !== null && pct < remediationThreshold;
-                      const isBorderline = pct !== null && pct >= remediationThreshold && pct < (remediationThreshold + 10);
-                      const isModified = student.isPreviouslyRecorded && student.originalMarks !== null && student.obtainedMarks !== student.originalMarks;
+                      const pct = student.status === 'SUBMITTED' && scoreNum !== null ? Math.round((scoreNum / maxMarks) * 100) : null;
+                      const isWeak = pct !== null && remediationThreshold != null && pct < remediationThreshold;
+                      const isBorderline = pct !== null && remediationThreshold != null && pct >= remediationThreshold && pct < (remediationThreshold + 10);
+                      const isModified = student.isPreviouslyRecorded && hasMarkChange(student);
 
                       return (
                         <tr key={student.studentProfileId} className={`hover:bg-[#F7F7F4]/50 transition-colors ${isModified ? 'bg-amber-50/30' : ''}`}>
@@ -514,7 +468,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                               <div className="flex items-center justify-between gap-1.5 bg-emerald-50/80 border border-emerald-200/90 rounded-lg px-2.5 py-1.5 shadow-2xs">
                                 <div className="flex items-center gap-1.5">
                                   <span className="font-mono font-bold text-xs text-emerald-950">
-                                    {student.obtainedMarks}
+                                    {student.status === 'SUBMITTED' ? student.obtainedMarks : student.status}
                                   </span>
                                   <span className="text-[10px] font-medium text-emerald-700">/ {maxMarks}</span>
                                 </div>
@@ -530,12 +484,24 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                               </div>
                             ) : (
                               <div className="space-y-1">
+                                <select className="w-full text-xs rounded border p-1" aria-label={'Assessment status for ' + student.rollNumber}
+                                  value={student.status}
+                                  onChange={event => {
+                                    const status = event.target.value;
+                                    setStudents(rows => rows.map((row, i) => i === idx ? { ...row, status } : row));
+                                  }}>
+                                  <option value="SUBMITTED">Recorded</option>
+                                  <option value="ABSENT">Absent</option>
+                                  <option value="EXEMPT">Exempt</option>
+                                  <option value="PENDING">Pending</option>
+                                </select>
                                 <div className="relative flex items-center">
                                   <input
                                     type="number"
                                     min="0"
                                     max={maxMarks}
-                                    step="0.5"
+                                    disabled={student.status !== 'SUBMITTED'}
+                                    step="any"
                                     value={student.obtainedMarks}
                                     onChange={(e) => handleScoreChange(idx, e.target.value)}
                                     placeholder={`0 - ${maxMarks}`}
@@ -584,7 +550,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
                                     : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
                                 }`}>
                                   <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                  <span>Recorded ({pct}%)</span>
+                                  <span>{pct == null ? student.status : 'Recorded (' + pct + '%)'}</span>
                                 </span>
                               </div>
                             ) : pct !== null ? (
@@ -628,7 +594,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
           <div className="pt-4 border-t border-[#E2E2DE] flex items-center justify-between">
             <div className="text-xs text-[#737775] flex items-center gap-1.5">
               <Zap className="w-3.5 h-3.5 text-jit-red" />
-              <span>Auto-Remediation Active: Scores &lt; {remediationThreshold}% trigger targeted diagnostic drills without modifying official grades.</span>
+              <span>Remedial drills do not change official grades.</span>
             </div>
 
             <div className="flex items-center gap-2">
@@ -641,7 +607,7 @@ export const RecordExamMarksModal: React.FC<RecordExamMarksModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || students.length === 0 || !hasPublishedScheme}
+                disabled={isSubmitting || isLoadingScheme || isLoadingStudents || !examType || students.length === 0 || !hasPublishedScheme}
                 className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-dark text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (

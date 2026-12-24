@@ -25,19 +25,10 @@ interface CourseMarks {
   semesterNumber: number;
   yearCode: string;
   instructorName: string;
-  unitTest1: number;
-  unitTest1Max: number;
-  inSem: number;
-  inSemMax: number;
-  unitTest2: number;
-  unitTest2Max: number;
-  termWork: number;
-  termWorkMax: number;
-  prelim: number;
-  prelimMax: number;
-  totalObtained: number;
-  totalMax: number;
-  overallPercentage: number;
+  components: { componentCode: string; displayName: string; obtainedMarks: number | null; maxMarks: number; status: string }[];
+  totalObtained: number | null;
+  totalMax: number | null;
+  overallPercentage: number | null;
   grade: string;
   standing: string;
   weakTopicId?: number | null;
@@ -127,7 +118,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
   const yearsList = academicHistory?.years || [];
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-in fade-in">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-in fade-in nslb-overlay">
       <div className="w-full max-w-2xl bg-white h-full shadow-2xl flex flex-col justify-between border-l border-[#E2E2DE] animate-in slide-in-from-right duration-200">
         
         {/* Top Header */}
@@ -152,6 +143,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
           </div>
 
           <button
+            aria-label="Close"
             onClick={onClose}
             className="p-2 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
           >
@@ -245,7 +237,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                         <span>Diagnosed Gap: {gap.weakTopicName}</span>
                       </div>
                       <div className="text-[11px] text-[#737775]">
-                        In-Sem Score: <strong className="text-jit-red">{gap.inSem} / {gap.inSemMax}</strong> ({Math.round((gap.inSem / gap.inSemMax) * 100)}% mastery). Requires clinical drill assignment.
+                        Course result <strong className="text-jit-red">{gap.overallPercentage == null ? 'Pending' : gap.overallPercentage + '%'}</strong>. Review the assessment breakdown below.
                       </div>
                     </div>
                   ))}
@@ -258,7 +250,7 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                       Flawless Foundational Learning Trajectory
                     </h4>
                     <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
-                      No active subject-level learning gaps recorded across evaluated examinations (70% competency threshold).
+                      No active subject-level learning gaps recorded across evaluated examinations.
                     </p>
                   </div>
                 </div>
@@ -347,11 +339,8 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                     <thead className="bg-[#F7F7F4] border-b border-[#E2E2DE] text-[#454746] font-bold">
                       <tr>
                         <th className="p-2.5">Course</th>
-                        <th className="p-2.5 text-center">UT-1</th>
-                        <th className="p-2.5 text-center">In-Sem</th>
-                        <th className="p-2.5 text-center">UT-2</th>
-                        <th className="p-2.5 text-center">Prelim</th>
-                        <th className="p-2.5 text-center">Total (185)</th>
+                      <th className="p-2.5">Assessments</th>
+                      <th className="p-2.5 text-center">Total</th>
                         <th className="p-2.5 text-center">Grade</th>
                         <th className="p-2.5 text-center">Standing</th>
                       </tr>
@@ -363,13 +352,15 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
                             <div className="font-mono font-bold text-[11px] text-[#1E1F20]">{c.subjectCode}</div>
                             <div className="text-[11px] text-[#454746] truncate max-w-[140px]">{c.subjectName}</div>
                           </td>
-                          <td className="p-2.5 text-center font-bold text-[#1E1F20]">{c.unitTest1}</td>
-                          <td className={`p-2.5 text-center font-bold ${c.inSem < 15 ? 'text-jit-red bg-jit-red/5' : 'text-[#1E1F20]'}`}>
-                            {c.inSem}
+                          <td className="p-2.5">
+                            {c.components.length ? c.components.map(item => (
+                              <div key={item.componentCode}>
+                                {item.displayName} · {item.status === 'RECORDED'
+                                  ? item.obtainedMarks + ' / ' + item.maxMarks : item.status}
+                              </div>
+                            )) : 'No active assessments'}
                           </td>
-                          <td className="p-2.5 text-center font-bold text-[#1E1F20]">{c.unitTest2}</td>
-                          <td className="p-2.5 text-center font-bold text-[#1E1F20]">{c.prelim}</td>
-                          <td className="p-2.5 text-center font-bold text-[#1E1F20]">{c.totalObtained}</td>
+                          <td className="p-2.5 text-center font-bold">{c.totalObtained == null ? '—' : c.totalObtained + ' / ' + c.totalMax}</td>
                           <td className="p-2.5 text-center font-bold">
                             <span className="px-1.5 py-0.5 rounded bg-[#F0F0EC] border border-[#E2E2DE]">
                               {c.grade}
@@ -433,19 +424,15 @@ export const StudentDetailDrawer: React.FC<StudentDetailDrawerProps> = ({
             >
               Close Inspection
             </button>
-            <button
-              onClick={() => {
-                if (onAssignDrill) {
-                  onAssignDrill(student);
-                } else {
-                  alert(`Assigned remedial micro-task drill to ${student.name}`);
-                }
-              }}
-              className="px-4 py-2 rounded-lg bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <Zap className="w-3.5 h-3.5" />
-              <span>Assign Remedial Drill</span>
-            </button>
+            {onAssignDrill && (
+              <button
+                onClick={() => onAssignDrill(student)}
+                className="px-4 py-2 rounded-lg bg-jit-red hover:bg-jit-red-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer flex items-center gap-1.5"
+              >
+                <Zap className="w-3.5 h-3.5" />
+                <span>Assign Remedial Drill</span>
+              </button>
+            )}
           </div>
         </div>
       </div>

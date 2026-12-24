@@ -23,6 +23,7 @@ import {
   categoryLabel,
   isHttpUrl,
 } from '../../services/opportunities';
+import { SkeletonList } from '../ui/Skeleton';
 
 interface SubjectOption {
   id: number;
@@ -215,9 +216,7 @@ export const OpportunityCatalogView: React.FC = () => {
       </div>
 
       {loading ? (
-        <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center text-xs text-[#737775]">
-          <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" /> Loading...
-        </div>
+        <SkeletonList rows={4} label="Loading opportunities" />
       ) : tab === 'catalogue' ? (
         <div className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-2 sm:items-center justify-between">
@@ -444,7 +443,7 @@ const OpportunityEditor: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-2xl w-full border border-[#E2E2DE] shadow-xl overflow-hidden flex flex-col max-h-[92vh]">
         <div className="p-4 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]">
           <h3 className="text-sm font-bold text-[#1E1F20] font-heading">{original ? 'Edit opportunity' : 'Add opportunity'}</h3>
@@ -603,7 +602,7 @@ const ReviewModal: React.FC<{
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-md w-full border border-[#E2E2DE] shadow-xl overflow-hidden">
         <div className="p-4 border-b border-[#E2E2DE] bg-[#F7F7F4]">
           <h3 className="text-sm font-bold text-[#1E1F20] font-heading">

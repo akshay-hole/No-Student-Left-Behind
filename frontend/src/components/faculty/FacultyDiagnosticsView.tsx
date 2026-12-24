@@ -5,18 +5,17 @@ import {
   Layers, 
   Calendar, 
   Eye, 
-  CheckCircle2, 
   AlertCircle, 
   FileText, 
   Sparkles,
   BarChart3,
   X,
-  Clock,
-  Loader2
-} from 'lucide-react';
+  Clock } from 'lucide-react';
 import apiClient from '../../services/apiClient';
 import { TopicClustersCard } from './TopicClustersCard';
 import type { TopicCluster } from '../../services/mockFacultyData';
+import { notify } from '../ui/notify';
+import { SkeletonList } from '../ui/Skeleton';
 
 interface DiagnosticQuizMeta {
   id: string;
@@ -56,7 +55,6 @@ export const FacultyDiagnosticsView: React.FC = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [selectedQuiz, setSelectedQuiz] = useState<DiagnosticQuizMeta | null>(null);
   const [modalTab, setModalTab] = useState<'questions' | 'submissions'>('questions');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   const loadLiveDiagnostics = async () => {
     setIsLoading(true);
@@ -100,8 +98,8 @@ export const FacultyDiagnosticsView: React.FC = () => {
           studentSubmissions: evaluatedRows.map((r) => ({
             rollNumber: r.rollNumber || '—',
             name: r.name || 'Student',
-            score: Math.round(r.totalScore ?? 0),
-            total: Math.round(r.maxTotal ?? 100),
+            score: r.totalScore,
+            total: r.maxTotal,
             status: r.isAtRisk ? 'Remedial Required' : 'Passed',
             submittedAt: r.percentage != null ? `${Number(r.percentage).toFixed(1)}%` : 'Recorded'
           }))
@@ -115,7 +113,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
             failingPercentage: Math.round((atRiskCount / totalStudents) * 100),
             strugglingStudentsCount: atRiskCount,
             totalStudentsCount: totalStudents,
-            unit: `Sem ${sub.semesterNumber || 1} (< 70% threshold)`
+            unit: `Sem ${sub.semesterNumber || 1}`
           });
         }
       });
@@ -135,10 +133,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
     loadLiveDiagnostics();
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = notify;
 
   const handleScheduleClinic = (quiz: DiagnosticQuizMeta) => {
     showToast(`Remedial Clinic scheduled for ${quiz.subjectName}. Auto-notified ${quiz.strugglingCount} struggling students.`);
@@ -152,12 +147,6 @@ export const FacultyDiagnosticsView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8 font-sans animate-in fade-in">
       {/* Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -221,7 +210,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
           <div className="text-2xl font-bold text-jit-red font-heading">
             {clusters.length} Clusters
           </div>
-          <p className="text-[11px] text-[#737775] mt-1">Subjects with &lt; 70% scores</p>
+          <p className="text-[11px] text-[#737775] mt-1">Subjects with failed or absent grades</p>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs">
@@ -250,10 +239,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
 
           <div className="space-y-3.5">
             {isLoading ? (
-              <div className="bg-white rounded-xl p-10 text-center border border-[#E2E2DE]">
-                <Loader2 className="w-7 h-7 text-jit-red animate-spin mx-auto mb-2" />
-                <p className="text-xs text-[#737775]">Loading live subject diagnostics...</p>
-              </div>
+              <SkeletonList rows={4} label="Loading subject diagnostics" />
             ) : diagnosticsList.length === 0 ? (
               <div className="bg-white rounded-xl p-10 text-center border border-[#E2E2DE]">
                 <FileText className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
@@ -402,7 +388,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
 
       {/* Modal: Question Bank Preview & Student Submissions */}
       {selectedQuiz && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in nslb-overlay">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col border border-[#E2E2DE] shadow-xl">
             {/* Modal Header */}
             <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between">
@@ -415,6 +401,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
                 </h3>
               </div>
               <button
+            aria-label="Close"
                 onClick={() => setSelectedQuiz(null)}
                 className="p-1 rounded-lg hover:bg-[#F7F7F4] text-[#737775] hover:text-[#1E1F20] cursor-pointer"
               >
@@ -527,7 +514,7 @@ export const FacultyDiagnosticsView: React.FC = () => {
                               {sub.name}
                             </td>
                             <td className="p-3 font-bold">
-                              <span className={sub.score < 60 ? 'text-jit-red' : 'text-academic-green-dark'}>
+                              <span className={sub.status !== 'Passed' ? 'text-jit-red' : 'text-academic-green-dark'}>
                                 {sub.score} / {sub.total}
                               </span>
                             </td>

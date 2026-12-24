@@ -27,6 +27,7 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class SubjectServiceImpl implements SubjectService {
+    private final com.no_student_left_behind.backend.repository.SubjectEnrollmentRepository enrollments;
 
     private final SubjectRepository subjectRepository;
     private final SemesterRepository semesterRepository;
@@ -102,6 +103,7 @@ public class SubjectServiceImpl implements SubjectService {
                 .build();
 
         Subject savedSubject = subjectRepository.save(subject);
+        enrollments.enrollRequired(subject.getDepartment(), subject.getSemester().getSemesterNumber());
 
         if (request.getTopicTitles() != null && !request.getTopicTitles().isEmpty()) {
             int unit = 1;
@@ -201,6 +203,7 @@ public class SubjectServiceImpl implements SubjectService {
         }
 
         Subject updated = subjectRepository.save(subject);
+        enrollments.enrollRequired(subject.getDepartment(), subject.getSemester().getSemesterNumber());
         auditLogService.record(
                 "SUBJECT_UPDATED",
                 "Course: " + updated.getCode() + " — " + updated.getName(),
@@ -242,6 +245,7 @@ public class SubjectServiceImpl implements SubjectService {
         subject.setIsActive(true);
         subject.setStatus("PUBLISHED");
         Subject restored = subjectRepository.save(subject);
+        enrollments.enrollRequired(subject.getDepartment(), subject.getSemester().getSemesterNumber());
         auditLogService.record(
                 "SUBJECT_RESTORED",
                 "Course: " + subject.getCode() + " — " + subject.getName(),

@@ -15,6 +15,7 @@ import {
   FileWarning,
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import { SkeletonList } from '../ui/Skeleton';
 
 type Letter = 'A' | 'B' | 'C' | 'D';
 type Difficulty = 'EASY' | 'MEDIUM' | 'HARD';
@@ -296,9 +297,7 @@ export const QuestionBankView: React.FC = () => {
       )}
 
       {loadingSubjects ? (
-        <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center text-xs text-[#737775]">
-          <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" /> Loading your subjects...
-        </div>
+        <SkeletonList rows={3} label="Loading your subjects" />
       ) : subjects.length === 0 ? (
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center space-y-1">
           <p className="text-sm font-semibold text-[#1E1F20]">No subjects to manage yet</p>
@@ -412,9 +411,7 @@ export const QuestionBankView: React.FC = () => {
 
           {/* Questions */}
           {loadingBank ? (
-            <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center text-xs text-[#737775]">
-              <Loader2 className="w-5 h-5 animate-spin mx-auto mb-2" /> Loading questions...
-            </div>
+            <SkeletonList rows={5} label="Loading questions" />
           ) : bank && bank.topics.length > 0 && visible.length === 0 ? (
             <div className="bg-white border border-dashed border-[#D5D5D0] rounded-xl p-10 text-center space-y-2">
               <p className="text-sm font-semibold text-[#1E1F20]">
@@ -578,7 +575,7 @@ const QuestionEditorModal: React.FC<EditorProps> = ({ subjectId, topics, questio
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !saving && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200" onClick={() => !saving && onClose()}>
       <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-5 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-[#1E1F20] font-heading">{questionId == null ? 'Add question' : 'Edit question'}</h3>
@@ -745,7 +742,7 @@ const ImportCsvModal: React.FC<ImportProps> = ({ subjectId, subjectCode, topics,
   const canImport = result != null && result.errorRows === 0 && result.validRows > 0;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !busy && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200" onClick={() => !busy && onClose()}>
       <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-5 shadow-xl space-y-4" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between">
           <h3 className="text-base font-bold text-[#1E1F20] font-heading">Import questions into {subjectCode}</h3>

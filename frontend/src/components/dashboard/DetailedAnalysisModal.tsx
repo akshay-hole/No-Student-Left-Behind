@@ -16,7 +16,7 @@ export const DetailedAnalysisModal: React.FC<DetailedAnalysisModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-2xl w-full border border-[#E2E2DE] shadow-xl overflow-hidden flex flex-col max-h-[90vh]">
         {/* Modal Header */}
         <div className="p-4 sm:p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]">
@@ -34,6 +34,7 @@ export const DetailedAnalysisModal: React.FC<DetailedAnalysisModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg hover:bg-[#E5E5E2] text-[#737775] hover:text-[#1E1F20] transition-colors"
           >

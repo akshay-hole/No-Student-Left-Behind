@@ -73,12 +73,7 @@ export const DiagnosticsView: React.FC = () => {
   // Remedial modal
   const [isRemedialModalOpen, setIsRemedialModalOpen] = useState(false);
 
-  useEffect(() => {
-    fetchQuizzes();
-  }, []);
-
   const fetchQuizzes = async () => {
-    setLoadingQuizzes(true);
     try {
       const data = await apiService.getDiagnosticQuizzes();
       setQuizzes(Array.isArray(data) ? data : []);
@@ -88,6 +83,10 @@ export const DiagnosticsView: React.FC = () => {
       setLoadingQuizzes(false);
     }
   };
+
+  useEffect(() => {
+    void fetchQuizzes();
+  }, []);
 
   const handleStartQuiz = async (quiz: QuizItem) => {
     setSelectedQuiz(quiz);
@@ -152,7 +151,7 @@ export const DiagnosticsView: React.FC = () => {
           </div>
 
           <button
-            onClick={fetchQuizzes}
+            onClick={() => { setLoadingQuizzes(true); void fetchQuizzes(); }}
             disabled={loadingQuizzes}
             className="self-start sm:self-auto inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#454746] hover:text-[#1E1F20] bg-[#F7F7F4] hover:bg-[#EAEAE6] border border-[#E2E2DE] rounded-lg transition-colors cursor-pointer"
           >

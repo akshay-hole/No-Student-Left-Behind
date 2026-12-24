@@ -1,4 +1,6 @@
-import axios, { AxiosError } from 'axios';
+import axios, { AxiosError, type InternalAxiosRequestConfig } from 'axios';
+import { toast } from 'sonner';
+import { apiActivity } from '../components/ui/apiActivity';
 
 /**
  * Recommended Best Practice for API Base URL in React SPAs:
@@ -18,8 +20,21 @@ export const apiClient = axios.create({
 });
 
 // Request Interceptor: Automatically attaches the JWT Bearer token and normalizes endpoint URLs
+/** Marks requests counted by the top progress bar, so each is counted down exactly once. */
+type TrackedConfig = InternalAxiosRequestConfig & { __nslbTracked?: boolean };
+
+function finishTracking(config: TrackedConfig | undefined) {
+  if (config?.__nslbTracked) {
+    config.__nslbTracked = false;
+    apiActivity.end();
+  }
+}
+
 apiClient.interceptors.request.use(
   (config) => {
+    (config as TrackedConfig).__nslbTracked = true;
+    apiActivity.start();
+
     // If caller accidentally includes '/api/v1' prefix while baseURL already points to '/api/v1', strip it
     if (config.url && config.url.startsWith('/api/v1/')) {
       config.url = config.url.substring(7); // e.g., '/api/v1/subjects' -> '/subjects'
@@ -38,12 +53,32 @@ apiClient.interceptors.request.use(
 
 // Response Interceptor: Centralized error handling and session management
 apiClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    finishTracking(response.config as TrackedConfig);
+    return response;
+  },
   (error: AxiosError<{ message?: string }>) => {
+    finishTracking(error.config as TrackedConfig | undefined);
+
+    // The server could not be reached at all: say so once, instead of leaving empty screens.
+    const status = error.response?.status;
+    if (error.code !== 'ERR_CANCELED' && (!error.response || status === 502 || status === 503 || status === 504)) {
+      const timedOut = error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT';
+      toast.error(timedOut ? 'The server is taking too long to respond' : 'Cannot reach the server', {
+        id: 'api-unreachable',
+        description: timedOut
+          ? 'Please try again in a moment.'
+          : 'Check your connection, or that the backend is running, then try again.',
+      });
+    }
+
     if (error.response?.status === 401) {
       console.warn('[apiClient] 401 Unauthorized - user session may be expired.');
       const isAuthEndpoint = error.config?.url?.includes('/auth/');
       if (!isAuthEndpoint) {
+        if (localStorage.getItem('nslb_token')) {
+          toast.info('Your session has ended', { id: 'session-ended', description: 'Please sign in again to continue.' });
+        }
         localStorage.removeItem('nslb_token');
         localStorage.removeItem('token');
         localStorage.removeItem('nslb_user');

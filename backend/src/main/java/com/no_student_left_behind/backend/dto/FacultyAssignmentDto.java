@@ -18,7 +18,7 @@ public class FacultyAssignmentDto {
     private String subjectName;
     private String facultyName;
     private String assignmentType; // 'TEST_LINKED' or 'GENERAL'
-    private String examType; // 'UNIT_TEST_1', 'IN_SEM', etc.
+    private String examType; // Published assessment component code.
     private String description;
     private List<String> questions;
     private Integer totalQuestions;

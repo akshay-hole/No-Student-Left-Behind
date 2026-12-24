@@ -8,7 +8,7 @@ import {
   AlertTriangle,
   ArrowRight
 } from 'lucide-react';
-import { Settings, RefreshCw, Server, Shield, Layers, BookOpen, Upload } from 'lucide-react';
+import { Settings, Server, Shield, Layers, BookOpen, Upload } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { type AdminDashboardData, type AdminUserRecord, type SystemAuditEvent } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
@@ -33,6 +33,7 @@ import { EditUserModal } from '../components/admin/EditUserModal';
 import apiClient from '../services/apiClient';
 
 import { type NavTab } from '../components/layout/Sidebar';
+import { notify } from '../components/ui/notify';
 
 interface AdminDashboardPageProps {
   currentTab?: NavTab;
@@ -64,7 +65,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }));
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [userTableTab, setUserTableTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'DEPT_ADMIN' | 'INACTIVE'>('ALL');
-  const [isResettingData, setIsResettingData] = useState(false);
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -76,7 +76,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [userToDeactivate, setUserToDeactivate] = useState<AdminUserRecord | null>(null);
   const [userToEdit, setUserToEdit] = useState<AdminUserRecord | null>(null);
   const [isAuditDrawerOpen, setIsAuditDrawerOpen] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Synchronize with left sidebar navigation tabs
   useEffect(() => {
@@ -172,10 +171,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     fetchAdminLive();
   }, []);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = notify;
 
   const handleAddFaculty = (newFaculty: AdminUserRecord) => {
     setData((prev) => ({
@@ -369,12 +365,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8 font-sans">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* 1. STUDENT MANAGEMENT DEDICATED FULL PAGE */}
       {currentTab === 'admin-students' && (
@@ -855,38 +845,6 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
           </div>
 
-          <div className="bg-white rounded-2xl p-6 border border-[#E2E2DE] shadow-card">
-            <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div>
-                <h4 className="text-sm font-bold text-[#1E1F20] font-heading">Database Maintenance & Benchmark Seeding</h4>
-                <p className="text-xs text-[#737775] mt-0.5">
-                  Reset and seed full clean dataset with 100 benchmark users (1 Super Admin, 10 Faculty, 89 Students) across 5 departments.
-                </p>
-              </div>
-
-              <button
-                type="button"
-                onClick={async () => {
-                  if (!window.confirm('Reset and re-seed all database tables to benchmark data?')) return;
-                  setIsResettingData(true);
-                  try {
-                    await apiClient.post('/admin/reset-and-seed');
-                    showToast('Database wiped and reseeded successfully with 100 users & 5 departments.');
-                    await fetchAdminLive();
-                  } catch (err) {
-                    showToast('Reset failed. Please check server logs.');
-                  } finally {
-                    setIsResettingData(false);
-                  }
-                }}
-                disabled={isResettingData}
-                className="bg-white hover:bg-[#F7F7F4] text-jit-red border border-jit-red/30 px-4 py-2.5 rounded-xl text-xs font-semibold flex items-center gap-2 transition-colors cursor-pointer disabled:opacity-50 shadow-2xs"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${isResettingData ? 'animate-spin' : ''}`} />
-                <span>{isResettingData ? 'Reseeding Database...' : 'Reset & Seed Clean Data'}</span>
-              </button>
-            </div>
-          </div>
         </div>
       )}
 

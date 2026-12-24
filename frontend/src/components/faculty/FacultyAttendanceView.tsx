@@ -25,6 +25,7 @@ import {
   takeRequestedAttendanceView,
   type AttendanceView,
 } from './attendanceViewRequest';
+import { notify } from '../ui/notify';
 
 /** Same minimum the server applies to a reason for changing a locked record. */
 const MIN_CORRECTION_REASON = 5;
@@ -162,7 +163,6 @@ export const FacultyAttendanceView: React.FC = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
   const requestSeq = useRef(0);
   const topRef = useRef<HTMLDivElement>(null);
 
@@ -171,10 +171,7 @@ export const FacultyAttendanceView: React.FC = () => {
     [classes, classKey]
   );
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3500);
-  };
+  const showToast = notify;
 
   // ---- load classes once
   useEffect(() => {
@@ -406,12 +403,6 @@ export const FacultyAttendanceView: React.FC = () => {
 
   return (
     <div ref={topRef} className="space-y-5 max-w-7xl mx-auto pb-28 font-sans animate-in fade-in">
-      {toast && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746]">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toast}</span>
-        </div>
-      )}
 
       {/* Header */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -755,7 +746,7 @@ export const FacultyAttendanceView: React.FC = () => {
 
       {/* Confirm dialog */}
       {confirmOpen && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !saving && setConfirmOpen(false)}>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200" onClick={() => !saving && setConfirmOpen(false)}>
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-bold text-[#1E1F20] font-heading">{correctingLocked ? 'Correct locked' : session ? 'Update' : 'Save'} attendance?</h3>
             <p className="text-xs text-[#737775] mt-1">
@@ -815,7 +806,7 @@ export const FacultyAttendanceView: React.FC = () => {
 
       {/* Delete dialog */}
       {deleteTarget && (
-        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !deleting && setDeleteTarget(null)}>
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200" onClick={() => !deleting && setDeleteTarget(null)}>
           <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-base font-bold text-[#1E1F20] font-heading flex items-center gap-2">
               <Trash2 className="w-4 h-4 text-jit-red" /> Delete this lecture's attendance?

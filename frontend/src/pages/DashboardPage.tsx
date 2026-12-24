@@ -11,7 +11,9 @@ import { DetailedAnalysisModal } from '../components/dashboard/DetailedAnalysisM
 import { OpportunityModal } from '../components/dashboard/OpportunityModal';
 import { RemedialQuizModal } from '../components/student/RemedialQuizModal';
 import { AlertTriangle, Sparkles, CheckCircle2 } from 'lucide-react';
-import apiClient from '../services/apiClient';
+import { toast } from 'sonner';
+import { saveTaskAndRefresh } from '../services/academicUpdates';
+import apiClient, { getApiErrorMessage } from '../services/apiClient';
 
 interface DashboardPageProps {
   searchQuery: string;
@@ -30,11 +32,13 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
   } | null>(null);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  useEffect(() => {
-    // Fetch live dashboard metrics from Spring Boot backend if available
-    const fetchDashboard = async () => {
+  const saving = React.useRef(false);
+  const revision = React.useRef(0);
+  const fetchDashboard = React.useCallback(async () => {
+      const request = ++revision.current;
       try {
         const res = await apiClient.get<any>('/dashboard/summary');
+        if (request !== revision.current) return;
         const json = res.data;
         setData((prev) => ({
             ...prev,
@@ -116,48 +120,24 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
               : [],
           }));
       } catch (err) {
-        // Backend not yet running or network error
+        if (request === revision.current) toast.error(getApiErrorMessage(err, 'Unable to refresh the dashboard.'));
       }
-    };
-
-    fetchDashboard();
   }, [user]);
 
+  useEffect(() => { void fetchDashboard(); }, [fetchDashboard]);
+
   const handleToggleTask = async (taskId: string) => {
-    let nextStatusForApi = 'COMPLETED';
-
-    setData((prev) => {
-      const updatedTasks = prev.upcomingTasks.map((t) => {
-        if (t.id === taskId) {
-          const nextStatus = t.status === 'Completed' ? 'Pending' : 'Completed';
-          nextStatusForApi = nextStatus === 'Completed' ? 'COMPLETED' : 'PENDING';
-          return { ...t, status: nextStatus as 'Pending' | 'Completed' };
-        }
-        return t;
-      });
-
-      const pendingCount = updatedTasks.filter((t) => t.status === 'Pending').length;
-      const completedCount = updatedTasks.filter((t) => t.status === 'Completed').length;
-      
-      const baseMastered = 24;
-      const newTopicsMastered = Math.min(prev.metrics.totalTopics, baseMastered + completedCount);
-
-      return {
-        ...prev,
-        upcomingTasks: updatedTasks,
-        metrics: {
-          ...prev.metrics,
-          pendingTasksCount: pendingCount,
-          topicsMastered: newTopicsMastered,
-          overallProgressPercent: Math.round((newTopicsMastered / prev.metrics.totalTopics) * 100)
-        }
-      };
-    });
-
+    if (saving.current) return;
+    saving.current = true;
     try {
-      await apiClient.patch(`/tasks/${taskId}/status`, { status: nextStatusForApi });
-    } catch {
-      // Offline fallback
+      await saveTaskAndRefresh(
+        () => apiClient.patch('/tasks/' + taskId + '/status', { status: 'COMPLETED' }),
+        fetchDashboard
+      );
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, 'Unable to update this task.'));
+    } finally {
+      saving.current = false;
     }
   };
 
@@ -181,25 +161,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
 
   const handleMasteryResolved = (newScore: number, pointsAwarded: number) => {
     setToastMessage(`🎉 Concept Gap Resolved! Evaluated at ${newScore}% (+${pointsAwarded} Advisory Points credited).`);
-    setData((prev) => ({
-      ...prev,
-      metrics: {
-        ...prev.metrics,
-        topicsMastered: prev.metrics.topicsMastered + 1,
-        pendingTasksCount: Math.max(0, prev.metrics.pendingTasksCount - 1),
-        overallProgressPercent: Math.min(100, prev.metrics.overallProgressPercent + 10),
-      },
-      improvementAreas: prev.improvementAreas.map((item) =>
-        activeRemedialQuiz && item.name.toLowerCase().includes(activeRemedialQuiz.topicTitle.toLowerCase())
-          ? { ...item, percentage: newScore, rootCause: 'Concept gap resolved via diagnostic re-assessment drill.' }
-          : item
-      ),
-      upcomingTasks: prev.upcomingTasks.map((t) =>
-        activeRemedialQuiz && t.task.toLowerCase().includes(activeRemedialQuiz.topicTitle.toLowerCase())
-          ? { ...t, status: 'Completed' }
-          : t
-      )
-    }));
+    void fetchDashboard();
     setTimeout(() => setToastMessage(null), 4500);
   };
 

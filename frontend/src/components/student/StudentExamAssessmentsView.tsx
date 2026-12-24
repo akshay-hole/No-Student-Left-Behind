@@ -12,6 +12,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { apiService } from '../../services/api';
+import { notify } from '../ui/notify';
 
 interface StudentExamItem {
   subjectId: number;
@@ -42,7 +43,6 @@ export const StudentExamAssessmentsView: React.FC = () => {
   const [assessments, setAssessments] = useState<StudentExamItem[]>([]);
   const [selectedExamFilter, setSelectedExamFilter] = useState<string>('ALL');
   const [isLoading, setIsLoading] = useState<boolean>(true);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modal to inspect 10 questions
   const [inspectItem, setInspectItem] = useState<StudentExamItem | null>(null);
@@ -52,13 +52,9 @@ export const StudentExamAssessmentsView: React.FC = () => {
   const [submissionNotes, setSubmissionNotes] = useState('Submitted handwritten assignment notebook to faculty during lab session.');
   const [isSubmittingHandIn, setIsSubmittingHandIn] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
+  const showToast = notify;
 
   const fetchAssessments = async () => {
-    setIsLoading(true);
     try {
       const data = await apiService.getStudentExamAssessments();
       setAssessments(data);
@@ -80,6 +76,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
       const res = await apiService.submitPhysicalAssignmentByStudent(handInItem.taskId, submissionNotes);
       showToast(res.message || 'Marked as handed in! Awaiting physical verification by course faculty.');
       setHandInItem(null);
+      setIsLoading(true);
       fetchAssessments();
     } catch (err: any) {
       showToast(err.response?.data?.message || err.message || 'Failed to submit assignment.');
@@ -91,7 +88,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
   const filteredItems = assessments.filter(item => {
     if (selectedExamFilter === 'ALL') return true;
     if (selectedExamFilter === 'BELOW_70') return item.scoredBelow70;
-    return item.examType === selectedExamFilter;
+    return 'exam:' + item.examType === selectedExamFilter;
   });
 
   // KPI Calculations
@@ -105,12 +102,6 @@ export const StudentExamAssessmentsView: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto pb-10 font-sans animate-in fade-in">
       
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1E1F20] text-white text-xs font-semibold shadow-xl border border-white/10 flex items-center gap-2 animate-in slide-in-from-top-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white p-5 rounded-2xl border border-[#E2E2DE] shadow-2xs flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -122,7 +113,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
             My Exam Performance & Remedial Assignments
           </h1>
           <p className="text-xs text-[#737775] mt-1 max-w-2xl leading-relaxed">
-            Review test and exam results exam-wise. If your score is <strong>below 70%</strong>, the 10-question remedial assignment uploaded by faculty is automatically assigned. Submit your physical notebook to faculty for verification.
+            Review each assessment against its course benchmark. Complete assigned remedial work in your notebook and submit it to faculty for verification.
           </p>
         </div>
 
@@ -145,13 +136,13 @@ export const StudentExamAssessmentsView: React.FC = () => {
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-[#E2E2DE] shadow-2xs">
-          <span className="text-[10px] font-bold text-academic-green-dark uppercase tracking-wider block">Exams &ge; 70% (Competency Met)</span>
+          <span className="text-[10px] font-bold text-academic-green-dark uppercase tracking-wider block">Benchmark met</span>
           <div className="text-xl font-bold text-academic-green-dark font-heading mt-0.5">{clearedCount}</div>
           <span className="text-[11px] text-academic-green font-medium">No remediation required</span>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-jit-red/20 bg-jit-red-light/20 shadow-2xs">
-          <span className="text-[10px] font-bold text-jit-red uppercase tracking-wider block">Exams &lt; 70% (Remedial Assigned)</span>
+          <span className="text-[10px] font-bold text-jit-red uppercase tracking-wider block">Below benchmark</span>
           <div className="text-xl font-bold text-jit-red font-heading mt-0.5">{remedialNeededCount}</div>
           <span className="text-[11px] text-jit-red font-medium">10-Question assignments</span>
         </div>
@@ -187,56 +178,18 @@ export const StudentExamAssessmentsView: React.FC = () => {
           }`}
         >
           <AlertTriangle className="w-3.5 h-3.5" />
-          <span>Require Remedial (&lt; 70%) ({remedialNeededCount})</span>
+          <span>Remedial work required ({remedialNeededCount})</span>
         </button>
 
-        <button
-          type="button"
-          onClick={() => setSelectedExamFilter('UNIT_TEST_1')}
-          className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-            selectedExamFilter === 'UNIT_TEST_1'
-              ? 'bg-[#1E1F20] text-white shadow-xs'
-              : 'bg-white hover:bg-[#F0F0EC] text-[#454746] border border-[#E2E2DE]'
-          }`}
-        >
-          Unit Test 1 (UT1)
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedExamFilter('IN_SEM')}
-          className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-            selectedExamFilter === 'IN_SEM'
-              ? 'bg-[#1E1F20] text-white shadow-xs'
-              : 'bg-white hover:bg-[#F0F0EC] text-[#454746] border border-[#E2E2DE]'
-          }`}
-        >
-          In-Sem Exam
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedExamFilter('UNIT_TEST_2')}
-          className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-            selectedExamFilter === 'UNIT_TEST_2'
-              ? 'bg-[#1E1F20] text-white shadow-xs'
-              : 'bg-white hover:bg-[#F0F0EC] text-[#454746] border border-[#E2E2DE]'
-          }`}
-        >
-          Unit Test 2 (UT2)
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setSelectedExamFilter('PRELIM')}
-          className={`px-3.5 py-1.5 rounded-xl font-bold transition-all cursor-pointer ${
-            selectedExamFilter === 'PRELIM'
-              ? 'bg-[#1E1F20] text-white shadow-xs'
-              : 'bg-white hover:bg-[#F0F0EC] text-[#454746] border border-[#E2E2DE]'
-          }`}
-        >
-          Prelim Exam
-        </button>
+        {[...new Map(assessments.map(item => [item.examType, item.examDisplayName]))].map(([code, name]) => (
+          <button key={code} type="button"
+            onClick={() => setSelectedExamFilter('exam:' + code)}
+            className={selectedExamFilter === 'exam:' + code
+              ? 'px-3.5 py-1.5 rounded-xl font-bold bg-[#1E1F20] text-white shadow-xs'
+              : 'px-3.5 py-1.5 rounded-xl font-bold bg-white hover:bg-[#F0F0EC] text-[#454746] border border-[#E2E2DE]'}>
+            {name}
+          </button>
+        ))}
       </div>
 
       {/* Grid of Exam Assessment Cards */}
@@ -248,7 +201,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
       ) : filteredItems.length === 0 ? (
         <div className="bg-white rounded-2xl p-12 text-center border border-[#E2E2DE] shadow-2xs">
           <FileSpreadsheet className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-50" />
-          <p className="text-xs text-[#737775]">No exam records found matching the selected filter.</p>
+          <p className="text-xs text-[#737775]">{assessments.length ? 'No assessments match this filter.' : 'No active assessments are available for your enrolled subjects.'}</p>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -293,7 +246,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   ) : item.scoredBelow70 ? (
                     <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-jit-red-light text-jit-red border border-jit-red/20 inline-flex items-center gap-1 shrink-0">
                       <AlertTriangle className="w-3 h-3" />
-                      <span>&lt; 70% Remedial</span>
+                      <span>Remedial</span>
                     </span>
                   ) : (
                     <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-academic-green-light text-academic-green-dark border border-academic-green/20 inline-flex items-center gap-1 shrink-0">
@@ -334,11 +287,11 @@ export const StudentExamAssessmentsView: React.FC = () => {
                       <UserCheck className="w-3 h-3" />
                       <span>Faculty: {item.instructorName}</span>
                     </span>
-                    <span>Passing: 50% · Benchmark: 70%</span>
+                    <span>Course assessment policy</span>
                   </div>
                 </div>
 
-                {/* Remedial Assignment Details (if < 70%) */}
+                {/* Remedial Assignment Details */}
                 {item.scoredBelow70 && (
                   <div className="p-3.5 rounded-xl border border-amber-200 bg-amber-50/50 mb-3 space-y-2">
                     <div className="flex items-start justify-between gap-2">
@@ -437,7 +390,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
 
       {/* 10 Questions Modal */}
       {inspectItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-[#E2E2DE] animate-in fade-in zoom-in-95">
             
             <div className="p-4 border-b border-[#E2E2DE] bg-[#FBFBFA] flex items-center justify-between rounded-t-2xl">
@@ -465,7 +418,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <span>Physical Notebook Submission Requirement</span>
                 </div>
                 <p className="text-[11px] text-amber-800">
-                  Because you scored {inspectItem.percentage != null ? `${inspectItem.percentage.toFixed(1)}%` : "below benchmark"} in {inspectItem.examDisplayName} (below the 70% competency benchmark), solve all 10 problem statements below in your official assignment notebook. Faculty will physically inspect and sign off on completion.
+                  Because you scored {inspectItem.percentage != null ? `${inspectItem.percentage.toFixed(1)}%` : "below benchmark"} in {inspectItem.examDisplayName} (below the course benchmark), solve all 10 problem statements below in your official assignment notebook. Faculty will physically inspect and sign off on completion.
                 </p>
               </div>
 
@@ -516,7 +469,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
 
       {/* Hand-in Confirmation Modal */}
       {handInItem && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-md w-full flex flex-col shadow-2xl border border-[#E2E2DE] animate-in fade-in zoom-in-95">
             
             <div className="p-4 border-b border-[#E2E2DE] bg-[#FBFBFA] flex items-center justify-between rounded-t-2xl">

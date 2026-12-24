@@ -1,60 +1,10 @@
 import React from 'react';
-import { 
-  BookOpen, 
-  Stethoscope, 
-  ClipboardCheck, 
-  TrendingUp, 
-  RotateCw, 
-  GraduationCap, 
-  Compass, 
-  History,
-  ChevronDown,
-  Quote,
-  Users,
-  ShieldCheck,
-  FileSpreadsheet,
-  Terminal,
-  Settings,
-  AlertTriangle,
-  Building2,
-  Calculator,
-  CalendarCheck,
-  Library,
-  Award
-} from 'lucide-react';
+import { ChevronDown, Quote } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { navItemsFor, type NavTab } from './navItems';
 import { useAuth } from '../../context/AuthContext';
 
-export type NavTab = 
-  | 'dashboard' 
-  | 'diagnostics' 
-  | 'tasks' 
-  | 'progress' 
-  | 'reassessment' 
-  | 'learning-hub' 
-  | 'career-guidance' 
-  | 'academic-history'
-  | 'exam-assessments'
-  | 'attendance'
-  // Faculty & Admin tabs
-  | 'faculty-overview'
-  | 'faculty-students'
-  | 'faculty-interventions'
-  | 'faculty-grades'
-  | 'faculty-assignments'
-  | 'faculty-attendance'
-  | 'faculty-question-bank'
-  | 'faculty-opportunities'
-  | 'admin-overview'
-  | 'admin-students'
-  | 'admin-faculty'
-  | 'admin-departments'
-  | 'admin-curriculum'
-  | 'admin-assessments'
-  | 'admin-question-bank'
-  | 'admin-opportunities'
-  | 'admin-attendance'
-  | 'admin-audit'
-  | 'admin-settings';
+export type { NavTab } from './navItems';
 
 interface SidebarProps {
   currentTab: NavTab;
@@ -80,54 +30,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const { user } = useAuth();
   const currentRole = user?.role || 'STUDENT';
 
-  // Role-specific navigation arrays
-  const studentNavItems = [
-    { id: 'dashboard' as NavTab, label: 'Dashboard Overview', icon: BookOpen },
-    { id: 'exam-assessments' as NavTab, label: 'Exam Results & Remedial', icon: FileSpreadsheet },
-    { id: 'attendance' as NavTab, label: 'My Attendance', icon: CalendarCheck },
-    { id: 'diagnostics' as NavTab, label: 'Diagnostic Tests', icon: Stethoscope },
-    { id: 'tasks' as NavTab, label: 'Daily Micro-Tasks', icon: ClipboardCheck },
-    { id: 'progress' as NavTab, label: 'Academic & Points', icon: TrendingUp },
-    { id: 'reassessment' as NavTab, label: 'Re-assessment Hub', icon: RotateCw },
-    { id: 'learning-hub' as NavTab, label: 'Learning Hub', icon: GraduationCap },
-    { id: 'career-guidance' as NavTab, label: 'Career Guidance (BE)', icon: Compass },
-    { id: 'academic-history' as NavTab, label: '4-Year Transcript', icon: History },
-  ];
-
-  const facultyNavItems = [
-    { id: 'faculty-overview' as NavTab, label: 'Cohort Overview', icon: BookOpen },
-    { id: 'faculty-students' as NavTab, label: 'Authorized Students', icon: Users },
-    { id: 'faculty-attendance' as NavTab, label: 'Attendance & Alerts', icon: CalendarCheck },
-    { id: 'faculty-assignments' as NavTab, label: 'Exam Results & Remedial Tracker', icon: ClipboardCheck },
-    { id: 'diagnostics' as NavTab, label: 'Diagnostics & Clusters', icon: Stethoscope },
-    { id: 'faculty-question-bank' as NavTab, label: 'Question Bank', icon: Library },
-    { id: 'faculty-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
-    { id: 'faculty-interventions' as NavTab, label: 'At-Risk Interventions', icon: AlertTriangle },
-    { id: 'faculty-grades' as NavTab, label: 'Official Grade Sheet', icon: FileSpreadsheet },
-    { id: 'academic-history' as NavTab, label: 'Longitudinal Profiles', icon: History },
-  ];
-
-  const adminNavItems = [
-    { id: 'admin-overview' as NavTab, label: 'Institutional Console', icon: ShieldCheck },
-    { id: 'admin-students' as NavTab, label: 'Student Management', icon: GraduationCap },
-    { id: 'admin-faculty' as NavTab, label: 'Faculty Management', icon: Users },
-    { id: 'admin-departments' as NavTab, label: 'Departments & HODs', icon: Building2 },
-    { id: 'admin-curriculum' as NavTab, label: 'Curriculum & Syllabus', icon: BookOpen },
-    { id: 'admin-assessments' as NavTab, label: 'Assessment Schemes', icon: Calculator },
-    { id: 'admin-question-bank' as NavTab, label: 'Question Bank', icon: Library },
-    { id: 'admin-opportunities' as NavTab, label: 'Learning Opportunities', icon: Award },
-    { id: 'admin-attendance' as NavTab, label: 'Attendance & Corrections', icon: CalendarCheck },
-    { id: 'admin-audit' as NavTab, label: 'Security & Audit Logs', icon: Terminal },
-    { id: 'admin-settings' as NavTab, label: 'System Settings', icon: Settings },
-  ];
-
-  const navItems = currentRole === 'ADMIN'
-    ? adminNavItems
-    : currentRole === 'DEPT_ADMIN'
-    ? adminNavItems.filter((item) => item.id !== 'admin-departments')
-    : currentRole === 'FACULTY' 
-    ? facultyNavItems 
-    : studentNavItems;
+  const navItems = navItemsFor(currentRole);
 
   const academicStages = [
     'FE (2025 - 26)',
@@ -157,12 +60,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <>
       {/* Mobile backdrop */}
-      {isOpen && (
-        <div 
-          className="fixed inset-0 bg-black/40 z-40 md:hidden"
-          onClick={onCloseMobile}
-        />
-      )}
+      <AnimatePresence>
+        {isOpen && (
+          <motion.div
+            key="sidebar-backdrop"
+            className="fixed inset-0 bg-black/40 backdrop-blur-xs z-40 md:hidden nslb-overlay"
+            onClick={onCloseMobile}
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+          />
+        )}
+      </AnimatePresence>
 
       <aside className={`
         fixed md:static inset-y-0 left-0 z-40 shrink-0 h-full overflow-y-auto
@@ -188,28 +98,45 @@ export const Sidebar: React.FC<SidebarProps> = ({
           </div>
 
           {/* Navigation Links */}
-          <nav className="space-y-1 mb-4 flex-1">
-            {navItems.map((item) => {
+          <nav className="space-y-1 mb-4 flex-1" aria-label="Main navigation">
+            {navItems.map((item, index) => {
               const Icon = item.icon;
               const isActive = currentTab === item.id;
               return (
-                <button
+                <motion.button
                   key={item.id}
+                  type="button"
+                  aria-current={isActive ? 'page' : undefined}
                   onClick={() => {
                     onSelectTab(item.id);
                     if (onCloseMobile) onCloseMobile();
                   }}
+                  initial={{ opacity: 0, x: -8 }}
+                  animate={{ opacity: 1, x: 0 }}
+                  transition={{ delay: 0.03 * index, duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
+                  whileTap={{ scale: 0.98 }}
                   className={`
-                    w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold
-                    transition-all duration-150 cursor-pointer text-left
-                    ${isActive 
-                      ? 'bg-white text-jit-red shadow-2xs border-l-3 border-jit-red font-bold' 
-                      : 'text-[#454746] hover:bg-[#F0F0EC] hover:text-[#1E1F20]'}
+                    group relative w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs
+                    transition-colors duration-150 cursor-pointer text-left
+                    ${isActive
+                      ? 'text-jit-red font-bold'
+                      : 'font-semibold text-[#454746] hover:bg-[#F0F0EC] hover:text-[#1E1F20]'}
                   `}
                 >
-                  <Icon className={`w-4 h-4 shrink-0 ${isActive ? 'text-jit-red' : 'text-[#737775]'}`} />
-                  <span className="truncate">{item.label}</span>
-                </button>
+                  {isActive && (
+                    <motion.span
+                      layoutId="sidebar-active"
+                      className="absolute inset-0 rounded-xl bg-white shadow-xs border border-[#ECECE8]"
+                      transition={{ type: 'spring', stiffness: 500, damping: 38 }}
+                    >
+                      <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r-full bg-jit-red" />
+                    </motion.span>
+                  )}
+                  <Icon
+                    className={`relative w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110 ${isActive ? 'text-jit-red' : 'text-[#737775]'}`}
+                  />
+                  <span className="relative truncate">{item.label}</span>
+                </motion.button>
               );
             })}
           </nav>

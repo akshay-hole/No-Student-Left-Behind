@@ -36,8 +36,7 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
     @Override
     @Transactional(readOnly = true)
     public AssessmentSchemeResponse getPublishedSchemeForSubject(Long subjectId) {
-        AssessmentScheme scheme = assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subjectId, "PUBLISHED")
-                .orElseThrow(() -> new IllegalArgumentException("No published assessment scheme found for subject ID: " + subjectId));
+        AssessmentScheme scheme = assessmentSchemeRepository.requirePublished(subjectId);
         return mapToResponse(scheme);
     }
 
@@ -82,20 +81,17 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
         AssessmentScheme scheme = AssessmentScheme.builder()
                 .subject(subject)
                 .schemeName(request.getSchemeName().trim())
-                .academicYear(request.getAcademicYear() != null ? request.getAcademicYear().trim() : "AY 2025-2026")
+                .academicYear(request.getAcademicYear().trim())
                 .calculationMethod(request.getCalculationMethod() != null ? request.getCalculationMethod().trim() : "RAW_SUM")
-                .totalMaxMarks(request.getTotalMaxMarks() != null ? request.getTotalMaxMarks() : java.math.BigDecimal.valueOf(100.00))
-                .overallPassingPercentage(request.getOverallPassingPercentage() != null ? request.getOverallPassingPercentage() : java.math.BigDecimal.valueOf(40.00))
-                .remediationThresholdPercentage(request.getRemediationThresholdPercentage() != null ? request.getRemediationThresholdPercentage() : java.math.BigDecimal.valueOf(50.00))
+                .totalMaxMarks(java.math.BigDecimal.ZERO)
+                .overallPassingPercentage(request.getOverallPassingPercentage())
+                .remediationThresholdPercentage(request.getRemediationThresholdPercentage())
                 .status(initialStatus)
                 .createdBy(creator)
                 .publishedAt("PUBLISHED".equals(initialStatus) ? LocalDateTime.now() : null)
                 .build();
 
         AssessmentScheme saved = assessmentSchemeRepository.save(scheme);
-
-        // Seed default foundational components if none exist
-        seedDefaultComponentsForScheme(saved);
 
         auditLogService.record(
                 "SCHEME_CREATED",
@@ -109,72 +105,6 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
         return mapToResponse(saved);
     }
 
-    private void seedDefaultComponentsForScheme(AssessmentScheme scheme) {
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("UNIT_TEST_1")
-                .displayName("Unit Test 1 (UT-1)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(15.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(1)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("IN_SEM")
-                .displayName("In-Semester Examination (In-Sem)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(java.math.BigDecimal.valueOf(30.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(30.00))
-                .passingMarks(java.math.BigDecimal.valueOf(12.00))
-                .sequenceOrder(2)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("UNIT_TEST_2")
-                .displayName("Unit Test 2 (UT-2)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(15.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(3)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("PRACTICAL")
-                .displayName("Practical Lab Examination")
-                .category("PRACTICAL_VIVA")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(4)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("ORAL_VIVA")
-                .displayName("Oral / Viva Voce Examination")
-                .category("PRACTICAL_VIVA")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(5)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-    }
 
     @Override
     @Transactional
@@ -251,22 +181,26 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
         }
 
         List<AssessmentComponent> existing = assessmentComponentRepository.findBySchemeIdOrderBySequenceOrderAsc(schemeId);
+        if (existing.stream().anyMatch(c -> c.getComponentCode().equalsIgnoreCase(request.getComponentCode().trim()))) {
+            throw new IllegalArgumentException("Component code already exists in this scheme.");
+        }
         int nextSeq = existing.size() + 1;
 
         AssessmentComponent component = AssessmentComponent.builder()
                 .scheme(scheme)
-                .componentCode(request.getComponentCode().trim().toUpperCase())
+                .componentCode(request.getComponentCode().trim().toUpperCase(java.util.Locale.ROOT))
                 .displayName(request.getDisplayName().trim())
                 .category(request.getCategory() != null ? request.getCategory().trim().toUpperCase() : "THEORY_INTERNAL")
                 .maxRawMarks(request.getMaxRawMarks())
-                .weightagePercent(request.getWeightagePercent() != null ? request.getWeightagePercent() : java.math.BigDecimal.valueOf(20.00))
-                .passingMarks(request.getPassingMarks() != null ? request.getPassingMarks() : java.math.BigDecimal.valueOf(10.00))
+                .weightagePercent(request.getWeightagePercent())
+                .passingMarks(request.getPassingMarks())
                 .isMandatory(request.getIsMandatory() != null ? request.getIsMandatory() : true)
                 .sequenceOrder(nextSeq)
                 .isActive(true)
                 .build();
 
         AssessmentComponent saved = assessmentComponentRepository.save(component);
+        refreshTotal(scheme);
         auditLogService.record(
                 "COMPONENT_ADDED",
                 "Component: " + saved.getDisplayName() + " (" + scheme.getSubject().getCode() + ")",
@@ -288,6 +222,9 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
 
         java.math.BigDecimal effectiveMax = request.getMaxRawMarks() != null ? request.getMaxRawMarks() : component.getMaxRawMarks();
         java.math.BigDecimal effectivePassing = request.getPassingMarks() != null ? request.getPassingMarks() : component.getPassingMarks();
+        if (effectiveMax.signum() <= 0 || effectivePassing.signum() < 0) {
+            throw new IllegalArgumentException("Maximum marks must be positive and passing marks cannot be negative.");
+        }
         if (effectivePassing != null && effectiveMax != null && effectivePassing.compareTo(effectiveMax) > 0) {
             throw new IllegalArgumentException("Passing marks (" + effectivePassing + ") cannot exceed maximum marks (" + effectiveMax + ").");
         }
@@ -318,6 +255,7 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
         }
 
         AssessmentComponent updated = assessmentComponentRepository.save(component);
+        refreshTotal(component.getScheme());
         auditLogService.record(
                 "COMPONENT_UPDATED",
                 "Component: " + updated.getDisplayName() + " (" + updated.getScheme().getSubject().getCode() + ")",
@@ -339,6 +277,7 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
 
         component.setIsActive(false);
         assessmentComponentRepository.save(component);
+        refreshTotal(component.getScheme());
         auditLogService.record(
                 "COMPONENT_REMOVED",
                 "Component: " + component.getDisplayName() + " (" + component.getScheme().getSubject().getCode() + ")",
@@ -347,6 +286,17 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 "Warning",
                 currentUsername
         );
+    }
+
+    private void refreshTotal(AssessmentScheme scheme) {
+        scheme.setTotalMaxMarks(totalFor(scheme, assessmentComponentRepository.findBySchemeIdOrderBySequenceOrderAsc(scheme.getId())));
+    }
+
+    private java.math.BigDecimal totalFor(AssessmentScheme scheme, List<AssessmentComponent> components) {
+        return components.stream().filter(c -> Boolean.TRUE.equals(c.getIsActive()))
+                .map(c -> "WEIGHTED_PERCENTAGE".equalsIgnoreCase(scheme.getCalculationMethod())
+                        ? c.getWeightagePercent() : c.getMaxRawMarks())
+                .reduce(java.math.BigDecimal.ZERO, java.math.BigDecimal::add);
     }
 
     private AssessmentSchemeResponse mapToResponse(AssessmentScheme scheme) {
@@ -368,7 +318,7 @@ public class AssessmentSchemeServiceImpl implements AssessmentSchemeService {
                 .schemeName(scheme.getSchemeName())
                 .academicYear(scheme.getAcademicYear())
                 .calculationMethod(scheme.getCalculationMethod())
-                .totalMaxMarks(scheme.getTotalMaxMarks())
+                .totalMaxMarks(totalFor(scheme, components))
                 .overallPassingPercentage(scheme.getOverallPassingPercentage())
                 .remediationThresholdPercentage(scheme.getRemediationThresholdPercentage())
                 .status(scheme.getStatus())

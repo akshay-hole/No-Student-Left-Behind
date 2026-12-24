@@ -204,11 +204,12 @@ public class AttendanceService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .collect(Collectors.toCollection(ArrayList::new));
-        if (students.isEmpty() && subject.getDepartment() != null && subject.getSemester() != null) {
+        if (students.isEmpty() && !String.valueOf(subject.getCategory()).toUpperCase(java.util.Locale.ROOT).contains("ELECTIVE") && subject.getDepartment() != null && subject.getSemester() != null) {
             students = new ArrayList<>(studentProfileRepository.findByBranchAndCurrentSemester(
                     subject.getDepartment(), subject.getSemester().getSemesterNumber()));
         }
         return students.stream()
+                .filter(s -> subject.getSemester() == null || Objects.equals(s.getCurrentSemester(), subject.getSemester().getSemesterNumber()))
                 .filter(s -> s.getUser() != null && !Boolean.FALSE.equals(s.getUser().getIsActive()))
                 .filter(s -> ALL_DIVISIONS.equals(division) || division.equals(normalizeDivision(s.getDivision())))
                 .sorted(Comparator.comparing((StudentProfile s) -> s.getRollNumber() == null ? "~" : s.getRollNumber(),
@@ -356,6 +357,10 @@ public class AttendanceService {
         }
         String topic = req.getTopicCovered() == null || req.getTopicCovered().isBlank() ? null : req.getTopicCovered().trim();
 
+        // Persist the whole implicit cohort before one division starts recording.
+        if (subject.getSemester() != null && enrollmentRepository.findBySubjectId(subject.getId()).isEmpty()) {
+            enrollmentRepository.enrollRequired(subject.getDepartment(), subject.getSemester().getSemesterNumber());
+        }
         List<StudentProfile> students = roster(subject, division);
         if (students.isEmpty()) {
             throw new IllegalArgumentException("No active students are on the register for this class.");

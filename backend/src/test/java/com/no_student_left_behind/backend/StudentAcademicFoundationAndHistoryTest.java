@@ -24,7 +24,9 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@org.springframework.test.context.jdbc.Sql("/assessment-fixtures.sql")
 @SpringBootTest
+@org.springframework.transaction.annotation.Transactional
 @AutoConfigureMockMvc
 public class StudentAcademicFoundationAndHistoryTest {
 
@@ -69,10 +71,8 @@ public class StudentAcademicFoundationAndHistoryTest {
 
     @BeforeEach
     void setUp() {
-        List<StudentProfile> students = studentProfileRepository.findAllWithUser();
-        assertTrue(students.size() >= 2, "Database must have at least 2 student profiles for ownership tests.");
-        student1 = students.get(0);
-        student2 = students.get(1);
+        student1 = studentProfileRepository.findByUserUsername("ananya").orElseThrow();
+        student2 = studentProfileRepository.findByUserUsername("ananya_d").orElseThrow();
 
         student1Token = jwtTokenProvider.generateTokenFromUsername(student1.getUser().getUsername());
         student2Token = jwtTokenProvider.generateTokenFromUsername(student2.getUser().getUsername());
@@ -265,10 +265,11 @@ public class StudentAcademicFoundationAndHistoryTest {
         mockMvc.perform(post("/api/v1/students/attendance")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "studentProfileId", student1.getId(),
                                 "subjectId", subject.getId(),
                                 "attendancePercentage", 68.0
                         )))
-                        .header("Authorization", "Bearer " + student1Token))
+                        .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.success", is(true)));
 
@@ -295,10 +296,11 @@ public class StudentAcademicFoundationAndHistoryTest {
         mockMvc.perform(post("/api/v1/students/attendance")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(Map.of(
+                                "studentProfileId", student1.getId(),
                                 "subjectId", subject.getId(),
                                 "attendancePercentage", 125.0
                         )))
-                        .header("Authorization", "Bearer " + student1Token))
+                        .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isBadRequest());
     }
 
@@ -309,12 +311,7 @@ public class StudentAcademicFoundationAndHistoryTest {
     @Test
     @DisplayName("Recording exam marks with obtained marks exceeding maximum marks throws 400 Bad Request")
     void testBackendMaximumMarksValidation() throws Exception {
-        List<Subject> subjects = subjectRepository.findByDepartmentWithSemesterAndYear(student1.getBranch());
-        if (subjects.isEmpty()) {
-            subjects = subjectRepository.findAllWithSemesterAndYear();
-        }
-        assertFalse(subjects.isEmpty());
-        Subject subject = subjects.get(0);
+        Subject subject = subjectRepository.findByCode("CS501").orElseThrow();
         List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
         Long topicId = !topics.isEmpty() ? topics.get(0).getId() : 1L;
 
@@ -336,7 +333,7 @@ public class StudentAcademicFoundationAndHistoryTest {
         mockMvc.perform(post("/api/v1/faculty/marks")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(invalidReq))
-                        .header("Authorization", "Bearer " + adminToken))
+                        .header("Authorization", "Bearer " + jwtTokenProvider.generateTokenFromUsername("prof.kulkarni")))
                 .andExpect(status().isBadRequest());
     }
 

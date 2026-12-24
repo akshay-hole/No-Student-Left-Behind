@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import { useAuth } from '../../context/AuthContext';
+import { useConfirm } from '../ui/ConfirmDialog';
 
 interface ImportRow {
   line: number;
@@ -79,6 +80,7 @@ const downloadText = (filename: string, text: string) => {
  */
 export const StudentImportModal: React.FC<StudentImportModalProps> = ({ isOpen, onClose, onImported }) => {
   const { user } = useAuth();
+  const confirm = useConfirm();
   const fileInput = useRef<HTMLInputElement>(null);
   const [csv, setCsv] = useState('');
   const [fileName, setFileName] = useState<string | null>(null);
@@ -104,10 +106,16 @@ export const StudentImportModal: React.FC<StudentImportModalProps> = ({ isOpen, 
     if (fileInput.current) fileInput.current.value = '';
   };
 
-  const close = () => {
-    if (result?.credentials?.length && !downloaded
-      && !window.confirm('The temporary passwords will not be shown again. Close without downloading them?')) {
-      return;
+  const close = async () => {
+    if (result?.credentials?.length && !downloaded) {
+      const ok = await confirm({
+        title: 'Close without downloading the passwords?',
+        description: 'The temporary passwords of the imported students will not be shown again.',
+        confirmLabel: 'Close anyway',
+        cancelLabel: 'Keep open',
+        tone: 'danger',
+      });
+      if (!ok) return;
     }
     const imported = result?.imported ?? 0;
     reset();
@@ -180,7 +188,7 @@ export const StudentImportModal: React.FC<StudentImportModalProps> = ({ isOpen, 
     && preview.errorRows === 0 && preview.validRows === preview.totalRows && busy == null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[92vh] flex flex-col border border-[#E2E2DE] shadow-xl overflow-hidden" role="dialog" aria-modal="true" aria-labelledby="student-import-title">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/70 shrink-0">

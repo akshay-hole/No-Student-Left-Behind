@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { ClipboardList, CheckCircle2, Circle, Clock, Loader2 } from 'lucide-react';
+import { ClipboardList, CheckCircle2, Circle, Clock } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { OptionBDashboardData } from '../../services/mockOptionBData';
+import { SkeletonList } from '../ui/Skeleton';
 
 interface TasksViewProps {
   tasks?: OptionBDashboardData['upcomingTasks'];
@@ -104,16 +105,13 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
       )}
 
       {isLoading ? (
-        <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
-          <Loader2 className="w-6 h-6 text-jit-red animate-spin mx-auto mb-2" />
-          <p className="text-xs text-[#737775]">Loading assigned tasks...</p>
-        </div>
+        <SkeletonList rows={4} label="Loading your tasks" />
       ) : tasks.length === 0 ? (
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
           <ClipboardList className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
           <h3 className="text-sm font-bold text-[#1E1F20]">No Assigned Tasks Yet</h3>
           <p className="text-xs text-[#737775] mt-1">
-            When faculty record marks below 70% or assign remedial drills, your tasks will appear here.
+            When faculty record marks below the course benchmark or assign remedial drills, your tasks will appear here.
           </p>
         </div>
       ) : (

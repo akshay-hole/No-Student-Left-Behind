@@ -1,78 +1,37 @@
-# Assessment Rules & Grade Calculation Engine Specification
-## Project: No Student Left Behind
-**Document Version:** 1.0.0  
-**Domain Standard:** Continuous Internal Evaluation (CIE) & End-Semester Summative Grading  
-**Audience:** Academic ERP Architects, Faculty Evaluators, System Administrators
+# Course grading rules
 
----
+Student history and the faculty grade sheet share [CourseGrading](../backend/src/main/java/com/no_student_left_behind/backend/service/impl/CourseGrading.java). The subject’s published scheme and active rows in `assessment_components` supply the code, display name, order, maximum, passing marks, weight and mandatory flag. No components means an empty assessment list and a pending grade. No default exams are generated.
 
-## 1. Assessment Scheme Calculation Methods
+## Configure a subject
 
-The engine supports three calculation modes configured at the course or scheme level by the Administrator:
+1. Open **Assessment Schemes** as an administrator or department administrator. Choose a subject.
+2. If it has no published scheme, enter the academic year, calculation method, passing percentage and remediation threshold. Choose **Create assessment scheme**.
+3. Select **Add Component** for each actual assessment. Use a unique code within the scheme. Faculty select the component by name and the maximum is read-only. For weighted courses, configure weights totaling 100%.
+4. Verify the grade sheet and student exam list. An assessment without a recorded result appears as pending.
 
-### 1.1 Method 1: `RAW_SUM` (Direct Points Summation)
-Used when components are scored directly out of their final credit marks.
-$$\text{Total Score} = \sum_{i=1}^{n} \text{Obtained Marks}_i$$
-$$\text{Total Percentage} = \frac{\sum_{i=1}^{n} \text{Obtained Marks}_i}{\sum_{i=1}^{n} \text{Max Marks}_i} \times 100$$
+## Existing data
 
-### 1.2 Method 2: `WEIGHTED_PERCENTAGE` (Normalized Weightage)
-Used when tests of varying scales contribute a defined percentage to the final internal grade.
-$$\text{Contribution}_i = \left( \frac{\text{Obtained Marks}_i}{\text{Max Marks}_i} \right) \times \text{Weightage Percent}_i$$
-$$\text{Final Internal Score} = \sum_{i=1}^{n} \text{Contribution}_i$$
-*Constraint: $\sum \text{Weightage Percent}_i = 100.0\%$ (validated at scheme publishing).*
+This change does not delete or migrate previously stored marks or sample rows. Check existing schemes before entering new results. Deactivating a component excludes it from calculations and selectors. Historical scores are matched by subject and component code. To display older scores on a subject without a published scheme, configure the matching codes and original maxima. Avoid reusing an old code for a different assessment.
 
-### 1.3 Method 3: `BEST_OF_N` (Best-of-N Unit Tests)
-Frequently used for continuous written tests (e.g., Best 2 out of 3 Unit Tests):
-$$\text{UT Score} = \text{Average of Top } k \text{ out of } n \text{ Unit Tests}$$
+## Calculations
 
----
+- `RAW_SUM` divides the sum of obtained marks by the sum of applicable maxima.
+- `WEIGHTED_PERCENTAGE` divides the sum of each score fraction times its weight by the sum of applicable weights. Scores of 20/20 and 10/20 at weights 20 and 80 yield 60%, compared with 75% under raw summation.
+- A historical score recorded against a different maximum is scaled to the component maximum. The final percentage is rounded to one decimal place.
 
-## 2. Assessment Component Classification
+## States and grades
 
-| Category | Typical Components | Default Max Marks | Passing Condition | Mandatory |
-| :--- | :--- | :---: | :---: | :---: |
-| **Written Internal** | Unit Test 1 (`UNIT_TEST_1`), UT-2 (`UNIT_TEST_2`), UT-3 (`UNIT_TEST_3`) | 25 | Optional per test; Aggregate $\ge 40\%$ | Yes |
-| **Mid-Term Examination** | In-Semester Examination (`IN_SEM`) | 30 | $\ge 40\%$ (12 / 30) | Yes |
-| **Lab & Practical** | Practical Exam (`PRACTICAL`) | 25 or 50 | $\ge 50\%$ (12.5 / 25) | Yes |
-| **Viva Voce** | Oral / Viva Exam (`ORAL_VIVA`) | 25 | $\ge 50\%$ (12.5 / 25) | Yes |
-| **Continuous Work** | Term Work (`TERM_WORK`) | 25 | $\ge 50\%$ (12.5 / 25) | Yes |
-| **Summative Prelim** | End-Sem Prelim (`PRELIM` / `END_SEM`) | 70 or 100 | $\ge 40\%$ (28 / 70) | Yes |
+Missing or pending mandatory work keeps the course pending. Exempt components contribute neither marks nor weight. A fully exempt course receives EX. Absence contributes zero and an entirely absent set of evaluated components receives AB. A recorded zero counts as evidence. Pending and exempt courses have no numeric percentage and do not lower the class average.
 
----
+Students must meet the overall pass threshold and pass each mandatory component. The default overall pass threshold is 40%. A failed course receives F and zero grade points.
 
-## 3. Student Assessment State Machine
+| Minimum percentage after passing | Grade | Points |
+| --- | --- | --- |
+| 85 | O | 10 |
+| 75 | A+ | 9 |
+| 65 | A | 8 |
+| 55 | B+ | 7 |
+| 50 | B | 6 |
+| Below 50 | C | 5 |
 
-Marks entry distinguishes five distinct states. Missing marks are **never** silently converted to zero:
-
-```mermaid
-stateDiagram-v2
-    [*] --> PENDING: Course Enrollment
-    PENDING --> SCORED: Faculty Evaluates & Enters Marks
-    PENDING --> ABSENT: Student Did Not Appear
-    PENDING --> EXEMPT: Authorized Medical / Sports Exemption
-    
-    SCORED --> UNDER_REMEDIATION: Obtained Marks < 50%
-    SCORED --> PASSED_COMPONENT: Obtained Marks >= Passing Threshold
-    
-    UNDER_REMEDIATION --> REASSESSED: Completed Remedial Drill
-    REASSESSED --> PASSED_COMPONENT: Reassessment Score >= Passing Threshold
-```
-
-- **`SCORED`**: Raw marks entered within range `0 <= obtained <= maxMarks`.
-- **`ABSENT`**: Student did not attend. Counts as 0 in grade aggregation, marked as Absent on transcripts.
-- **`EXEMPT`**: Authorized exemption. Component is removed from the denominator in weighted calculations.
-- **`PENDING`**: Assessment has not yet taken place or marks are not yet submitted. Result is marked "Incomplete".
-
----
-
-## 4. Remediation Triggering & Decoupling Rule
-
-1. **Threshold Rule**: Any verified assessment score with:
-   $$\text{Score Percentage} < 50.0\%$$
-   is flagged as an **Academic Risk Event**.
-2. **Unit-Level Attribution**:
-   - If the assessment was conducted for a specific syllabus unit (e.g., `syllabus_topic_id = 51`), the AI Remediation Pipeline flags that specific topic.
-   - If the assessment was course-wide (e.g., In-Sem covering Units 1 to 3), the system distributes diagnostic quizzes across all covered units to pinpoint the exact gap.
-3. **Decoupling Guarantee**:
-   - Remediation tasks, drills, and AI diagnostic quizzes yield **Advisory Performance Points**.
-   - Under no circumstances does AI output alter official course grades or University transcript records.
+The published scheme can override the institutional passing and remediation thresholds. The default remediation benchmark is 70%. Recording a low or absent assessment can assign advisory practice. Repeated low scores on the same assessment reuse its drill. Advisory points do not change official marks.

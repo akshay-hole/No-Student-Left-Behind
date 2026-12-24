@@ -28,4 +28,6 @@ public interface FacultySubjectAssignmentRepository extends JpaRepository<Facult
             + "(SELECT a.subject.id FROM FacultySubjectAssignment a "
             + "WHERE a.facultyProfile.user.username = :username AND a.isActive = true)")
     java.util.List<Long> findTaughtStudentIds(@Param("username") String username);
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"facultyProfile", "facultyProfile.user"})
+    List<FacultySubjectAssignment> findBySubjectIdInAndIsActiveTrue(java.util.Collection<Long> ids);
 }

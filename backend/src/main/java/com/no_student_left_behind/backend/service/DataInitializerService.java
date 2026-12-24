@@ -4,5 +4,4 @@ public interface DataInitializerService {
     void initializeData();
     void resetAndSeedAllData();
     void seedStudentExamScores(String username);
-    void seedHistoricalExamScoresIfEmpty();
 }

@@ -33,7 +33,6 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     private final StudentWeakTopicRepository studentWeakTopicRepository;
     private final AssignedMicroTaskRepository assignedMicroTaskRepository;
     private final AssessmentSchemeRepository assessmentSchemeRepository;
-    private final AssessmentComponentRepository assessmentComponentRepository;
     private final SubjectEnrollmentRepository subjectEnrollmentRepository;
     private final com.no_student_left_behind.backend.service.StudentAcademicService studentAcademicService;
     private final InstitutionalPolicyProperties policyProperties;
@@ -161,22 +160,15 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
         FacultyProfile evaluator = scope.actor().faculty();
 
-        // Dynamically resolve applicable published assessment scheme and component
-        AssessmentScheme scheme = assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED").orElse(null);
-        AssessmentComponent comp = null;
-        if (scheme != null) {
-            comp = assessmentComponentRepository.findBySchemeIdOrderBySequenceOrderAsc(scheme.getId()).stream()
-                    .filter(c -> c.getComponentCode().equalsIgnoreCase(request.getExamType()))
-                    .findFirst()
-                    .orElse(null);
+        AssessmentScheme scheme = assessmentSchemeRepository.requirePublished(subject.getId());
+        AssessmentComponent comp = scheme.requireActiveComponent(request.getExamType());
+        request.setExamType(comp.getComponentCode());
+        double max = comp.getMaxRawMarks().doubleValue();
+        if (max <= 0 || (request.getMaxMarks() != null && Double.compare(max, request.getMaxMarks()) != 0)) {
+            throw new IllegalArgumentException("Maximum marks have changed. Reload the published assessment scheme.");
         }
-
-        double remThreshold = (scheme != null && scheme.getRemediationThresholdPercentage() != null)
-                ? scheme.getRemediationThresholdPercentage().doubleValue()
-                : policyProperties.getGapRemediationThresholdPercentage();
-        double weightage = (comp != null && comp.getWeightagePercent() != null)
-                ? comp.getWeightagePercent().doubleValue()
-                : 20.0;
+        double remThreshold = CourseGrading.threshold(scheme, policyProperties);
+        double weightage = comp.getWeightagePercent().doubleValue();
 
         int recordedCount = 0;
         int weakCount = 0;
@@ -188,24 +180,14 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                     .orElse(null);
             if (student == null) continue;
 
-            double max;
-            if (request.getMaxMarks() > 0) {
-                max = request.getMaxMarks();
-            } else if (comp != null && comp.getMaxRawMarks() != null) {
-                max = comp.getMaxRawMarks().doubleValue();
-            } else {
-                throw new IllegalArgumentException("Maximum marks not configured for assessment component: " + request.getExamType());
-            }
-
-            if (max <= 0.0) {
-                throw new IllegalArgumentException("Maximum marks must be strictly positive.");
-            }
 
             boolean isAbsent = Boolean.TRUE.equals(entry.getIsAbsent()) || "ABSENT".equalsIgnoreCase(entry.getStatus());
             boolean isExempt = Boolean.TRUE.equals(entry.getIsExempt()) || "EXEMPT".equalsIgnoreCase(entry.getStatus());
             boolean isPending = "PENDING".equalsIgnoreCase(entry.getStatus());
 
-            if (!isAbsent && !isExempt && !isPending && entry.getObtainedMarks() != null) {
+            if (!isAbsent && !isExempt && !isPending) {
+                if (entry.getObtainedMarks() == null || !Double.isFinite(entry.getObtainedMarks()))
+                    throw new IllegalArgumentException("A recorded mark must be a number.");
                 if (entry.getObtainedMarks() < 0.0 || entry.getObtainedMarks() > max) {
                     throw new IllegalArgumentException(String.format(
                             "Obtained marks (%.2f) must be between 0.00 and maximum marks (%.2f) for student %s.",
@@ -271,7 +253,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
             score.setIsExempt(isExempt);
             score.setStatus(status);
             score.setExamDate(LocalDate.now());
-            score.setAcademicYear(request.getAcademicYear());
+            score.setAcademicYear(scheme.getAcademicYear());
             score.setRemarks(remarks);
 
             examAssessmentScoreRepository.save(score);
@@ -315,7 +297,21 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 studentWeakTopicRepository.save(weakTopic);
 
                 // Auto-generate an advisory remedial micro-drill task without modifying official marks
+                String drillKey = "CIE-" + score.getId();
+                var existing = assignedMicroTaskRepository.findByStudentProfileIdAndDrillKey(student.getId(), drillKey);
+                if (existing.isPresent()) {
+                    var drill = existing.get();
+                    if ("PENDING".equals(drill.getStatus())) {
+                        drill.setTopic(topic);
+                        drill.setTitle("Advisory Remedial Drill: " + topic.getTitle());
+                        drill.setPriority(severity);
+                        drill.setExamScorePercentage(percentage);
+                    }
+                    continue;
+                }
                 AssignedMicroTask task = AssignedMicroTask.builder()
+                        .drillKey(drillKey)
+                        .examScorePercentage(percentage)
                         .studentProfile(student)
                         .subject(subject)
                         .topic(topic)
@@ -332,8 +328,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 assignedMicroTaskRepository.save(task);
                 log.info("Advisory remediation triggered for student {} on topic {} ({}% vs threshold {}%). Advisory task created.",
                         student.getRollNumber(), topic.getTitle(), percentage, remThreshold);
-            } else if (percentage >= 60.0) {
-                // If previously weak on this topic and now scored >= 60%, mark resolved
+            } else if (!isPending && !isExempt && percentage >= remThreshold) {
                 List<StudentWeakTopic> existingWeak = studentWeakTopicRepository
                         .findByStudentProfileIdAndTopicId(student.getId(), topic.getId());
                 for (StudentWeakTopic wt : existingWeak) {
@@ -417,117 +412,36 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
         // Students taking this course, limited to the caller's divisions
         List<StudentProfile> students = teachingScopeService.roster(scope);
 
-        // Retrieve dynamic assessment component max marks from subject's published AssessmentScheme
-        Optional<AssessmentScheme> publishedScheme = assessmentSchemeRepository
-                .findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED");
-        Map<String, Double> compMaxMap = new HashMap<>();
-        if (publishedScheme.isPresent() && publishedScheme.get().getComponents() != null) {
-            for (AssessmentComponent c : publishedScheme.get().getComponents()) {
-                if (c.getMaxRawMarks() != null) {
-                    compMaxMap.put(c.getComponentCode().toUpperCase(), c.getMaxRawMarks().doubleValue());
-                }
-            }
-        }
-
+        AssessmentScheme scheme = assessmentSchemeRepository.findPublishedForSubjects(List.of(subjectId))
+                .stream().findFirst().orElse(null);
+        var scores = examAssessmentScoreRepository.findBySubjectIdAndStudentProfileIdIn(subjectId,
+                students.stream().map(StudentProfile::getId).toList()).stream()
+                .collect(Collectors.groupingBy(s -> s.getStudentProfile().getId()));
         List<StudentGradeRowDto> rows = new ArrayList<>();
-        double totalClassPercent = 0.0;
         int atRiskCount = 0;
-
+        DoubleSummaryStatistics stats = new DoubleSummaryStatistics();
         for (StudentProfile student : students) {
-            List<ExamAssessmentScore> scores = examAssessmentScoreRepository.findByStudentProfileIdAndSubjectId(student.getId(), subject.getId());
-            
-            Double ut1 = null, ut1Max = compMaxMap.get("UNIT_TEST_1");
-            Double inSem = null, inSemMax = compMaxMap.get("IN_SEM");
-            Double ut2 = null, ut2Max = compMaxMap.get("UNIT_TEST_2");
-            Double tw = null, twMax = compMaxMap.get("TERM_WORK");
-            Double prelim = null, prelimMax = compMaxMap.get("PRELIM");
-
-            for (ExamAssessmentScore s : scores) {
-                if ("UNIT_TEST_1".equalsIgnoreCase(s.getExamType())) {
-                    ut1 = s.getObtainedMarks();
-                    if (s.getMaxMarks() != null) ut1Max = s.getMaxMarks();
-                } else if ("IN_SEM".equalsIgnoreCase(s.getExamType())) {
-                    inSem = s.getObtainedMarks();
-                    if (s.getMaxMarks() != null) inSemMax = s.getMaxMarks();
-                } else if ("UNIT_TEST_2".equalsIgnoreCase(s.getExamType())) {
-                    ut2 = s.getObtainedMarks();
-                    if (s.getMaxMarks() != null) ut2Max = s.getMaxMarks();
-                } else if ("TERM_WORK".equalsIgnoreCase(s.getExamType())) {
-                    tw = s.getObtainedMarks();
-                    if (s.getMaxMarks() != null) twMax = s.getMaxMarks();
-                } else if ("PRELIM".equalsIgnoreCase(s.getExamType())) {
-                    prelim = s.getObtainedMarks();
-                    if (s.getMaxMarks() != null) prelimMax = s.getMaxMarks();
-                }
-            }
-
-            double recordedObtained = 0.0;
-            double recordedMax = 0.0;
-            boolean hasAnyScore = false;
-
-            if (ut1 != null) { recordedObtained += ut1; if (ut1Max != null) recordedMax += ut1Max; hasAnyScore = true; }
-            if (inSem != null) { recordedObtained += inSem; if (inSemMax != null) recordedMax += inSemMax; hasAnyScore = true; }
-            if (ut2 != null) { recordedObtained += ut2; if (ut2Max != null) recordedMax += ut2Max; hasAnyScore = true; }
-            if (tw != null) { recordedObtained += tw; if (twMax != null) recordedMax += twMax; hasAnyScore = true; }
-            if (prelim != null) { recordedObtained += prelim; if (prelimMax != null) recordedMax += prelimMax; hasAnyScore = true; }
-
-            Double totalScore = hasAnyScore ? Math.round(recordedObtained * 10.0) / 10.0 : null;
-            Double maxTotal = hasAnyScore ? recordedMax : null;
-            Double percentage = (hasAnyScore && recordedMax > 0) ? Math.round(((recordedObtained / recordedMax) * 100.0) * 10.0) / 10.0 : null;
-
-            String grade = "PENDING";
-            boolean isAtRisk = false;
-            if (percentage != null) {
-                if (percentage >= 85.0) grade = "O";
-                else if (percentage >= 75.0) grade = "A+";
-                else if (percentage >= 65.0) grade = "A";
-                else if (percentage >= 55.0) grade = "B";
-                else if (percentage >= 50.0) grade = "C";
-                else grade = "F";
-
-                isAtRisk = percentage < 55.0 || (ut1 != null && ut1 < 15.0) || (inSem != null && inSem < 15.0);
-                if (isAtRisk) atRiskCount++;
-                totalClassPercent += percentage;
-            }
-
-            String weakAlert = null;
-            if (ut1 != null && ut1 < 15.0) weakAlert = "UT-1 Deficit: Unit 1 foundational gap flagged";
-            else if (inSem != null && inSem < 15.0) weakAlert = "In-Sem Deficit: Mid-semester concepts below 50%";
-
+            var course = CourseGrading.evaluate(subject, scores.getOrDefault(student.getId(), List.of()), scheme, policyProperties);
+            if (course.getOverallPercentage() != null) stats.accept(course.getOverallPercentage());
+            boolean atRisk = "F".equals(course.getGrade()) || "AB".equals(course.getGrade());
+            if (atRisk) atRiskCount++;
             rows.add(StudentGradeRowDto.builder()
-                    .studentProfileId(student.getId())
-                    .rollNumber(student.getRollNumber())
+                    .studentProfileId(student.getId()).rollNumber(student.getRollNumber())
                     .name(student.getUser() != null ? student.getUser().getFirstName() + " " + student.getUser().getLastName() : student.getRollNumber())
-                    .division(student.getDivision())
-                    .unitTest1(ut1)
-                    .unitTest1Max(ut1 != null ? ut1Max : null)
-                    .inSem(inSem)
-                    .inSemMax(inSem != null ? inSemMax : null)
-                    .unitTest2(ut2)
-                    .unitTest2Max(ut2 != null ? ut2Max : null)
-                    .termWork(tw)
-                    .termWorkMax(tw != null ? twMax : null)
-                    .prelim(prelim)
-                    .prelimMax(prelim != null ? prelimMax : null)
-                    .totalScore(totalScore)
-                    .maxTotal(maxTotal)
-                    .percentage(percentage)
-                    .grade(grade)
-                    .isAtRisk(isAtRisk)
-                    .weakTopicAlert(weakAlert)
-                    .build());
+                    .division(student.getDivision()).components(course.getComponents())
+                    .totalScore(course.getTotalObtained()).maxTotal(course.getTotalMax())
+                    .percentage(course.getOverallPercentage()).grade(course.getGrade()).standing(course.getStanding())
+                    .isAtRisk(atRisk).weakTopicAlert(course.getWeakTopicName()).build());
         }
-
-        double classAvg = rows.isEmpty() ? 0.0 : Math.round((totalClassPercent / rows.size()) * 10.0) / 10.0;
-
         return CourseGradeSheetDto.builder()
+                .evaluatedStudents((int) stats.getCount())
                 .subjectId(subject.getId())
                 .subjectCode(subject.getCode())
                 .subjectName(subject.getName())
                 .semesterNumber(semNum)
                 .yearCode(yearCode)
                 .division(null)
-                .classAverage(classAvg)
+                .classAverage(stats.getCount() == 0 ? null : Math.round(stats.getAverage() * 10.0) / 10.0)
                 .totalStudents(rows.size())
                 .atRiskCount(atRiskCount)
                 .rows(rows)
@@ -536,8 +450,17 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
 
     @Override
     @Transactional(readOnly = true)
-    public StudentTranscriptDto getStudentTranscript(String username, Long studentProfileId) {
-        return studentAcademicService.getTranscript(username, studentProfileId, null);
+    public StudentTranscriptDto getCareerTranscript(String username, Long studentProfileId) {
+        var history = studentAcademicService.getLongitudinalHistory(username, studentProfileId);
+        var courses = history.getSemesters().stream()
+                .filter(term -> term.getSemesterNumber() <= history.getCurrentSemester())
+                .flatMap(term -> term.getCourses().stream())
+                .filter(c -> "RECORDED".equals(c.getAssessmentStatus()) && c.getOverallPercentage() != null)
+                .toList();
+        return StudentTranscriptDto.builder().studentProfileId(history.getStudentProfileId())
+                .branch(history.getBranch()).currentYearCode(history.getCurrentYearCode())
+                .currentSemester(history.getCurrentSemester()).currentCgpa(history.getCurrentCgpa())
+                .academicStanding(history.getAcademicStanding()).courses(courses).build();
     }
 
     @Override

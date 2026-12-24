@@ -20,20 +20,22 @@ public class CreateAssessmentSchemeRequest {
     @NotBlank(message = "Scheme name is required")
     private String schemeName;
 
-    @Builder.Default
-    private String academicYear = "AY 2025-2026";
+    @NotBlank
+    @jakarta.validation.constraints.Size(max = 20)
+    private String academicYear;
 
     @Builder.Default
     private String calculationMethod = "RAW_SUM"; // 'RAW_SUM', 'WEIGHTED_PERCENTAGE', 'BEST_OF_N'
 
-    @Builder.Default
-    private BigDecimal totalMaxMarks = BigDecimal.valueOf(100.00);
+    @NotNull
+    @jakarta.validation.constraints.DecimalMin("0")
+    @jakarta.validation.constraints.DecimalMax("100")
+    private BigDecimal overallPassingPercentage;
 
-    @Builder.Default
-    private BigDecimal overallPassingPercentage = BigDecimal.valueOf(40.00);
-
-    @Builder.Default
-    private BigDecimal remediationThresholdPercentage = BigDecimal.valueOf(50.00);
+    @NotNull
+    @jakarta.validation.constraints.DecimalMin("0")
+    @jakarta.validation.constraints.DecimalMax("100")
+    private BigDecimal remediationThresholdPercentage;
 
     @Builder.Default
     private String status = "PUBLISHED"; // 'DRAFT', 'PUBLISHED'

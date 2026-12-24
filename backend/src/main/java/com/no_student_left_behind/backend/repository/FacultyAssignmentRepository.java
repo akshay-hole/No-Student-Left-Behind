@@ -15,4 +15,5 @@ public interface FacultyAssignmentRepository extends JpaRepository<FacultyAssign
     Optional<FacultyAssignment> findFirstBySubjectIdAndExamTypeAndAssignmentType(Long subjectId, String examType, String assignmentType);
     Optional<FacultyAssignment> findFirstBySubjectIdAndAssignmentType(Long subjectId, String assignmentType);
     List<FacultyAssignment> findBySubjectIdAndAssignmentType(Long subjectId, String assignmentType);
+    List<FacultyAssignment> findBySubjectIdIn(java.util.Collection<Long> ids);
 }

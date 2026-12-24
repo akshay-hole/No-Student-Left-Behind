@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { 
   ChevronDown, 
-  CheckCircle2, 
   Plus,
   PenTool 
 } from 'lucide-react';
@@ -24,6 +23,7 @@ import { RecordExamMarksModal } from '../components/faculty/RecordExamMarksModal
 import apiClient, { getApiErrorMessage } from '../services/apiClient';
 import { fetchFacultyInsights, toAlert, toCluster, toStudentItem, openRemedialTracker } from '../services/facultyInsights';
 import { LogInterventionModal } from '../components/faculty/LogInterventionModal';
+import { notify } from '../components/ui/notify';
 
 const currentAcademicYear = () => {
   const d = new Date();
@@ -83,7 +83,6 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
 
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [selectedStudentForDrawer, setSelectedStudentForDrawer] = useState<FacultyStudentItem | null>(null);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [insightsError, setInsightsError] = useState<string | null>(null);
   const [interventionTarget, setInterventionTarget] = useState<AtRiskStudentAlert | null>(null);
   const [assignments, setAssignments] = useState<AssignedSubjectItem[]>([]);
@@ -134,10 +133,7 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
     fetchMySubjects();
   }, [user]);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = notify;
 
   const handleOpenMarksModal = (subjectId?: number) => {
     setMarksModalInitialSubjectId(subjectId || selectedSubjectId);
@@ -244,12 +240,6 @@ export const FacultyDashboardPage: React.FC<FacultyDashboardPageProps> = ({
   return (
     <div className="space-y-5 max-w-7xl mx-auto pb-8 font-sans">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">

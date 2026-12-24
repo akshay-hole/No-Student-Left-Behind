@@ -24,7 +24,7 @@ export const OpportunityModal: React.FC<OpportunityModalProps> = ({
   const status = opp.progressStatus ? PROGRESS_STYLE[opp.progressStatus as ProgressStatus] : null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E2E2DE] shadow-xl overflow-hidden flex flex-col">
         <div className="p-4 sm:p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]">
           <div className="flex items-center gap-2.5">

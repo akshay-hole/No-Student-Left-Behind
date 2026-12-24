@@ -37,14 +37,14 @@ public class FacultyAssignment {
     private FacultyProfile facultyProfile;
 
     /**
-     * 'TEST_LINKED' (associated with a specific exam like UT1, IN_SEM) or 'GENERAL'
+     * Test-linked assignments reference the published component code.
      */
     @Column(name = "assignment_type", nullable = false, length = 50)
     @Builder.Default
     private String assignmentType = "TEST_LINKED";
 
     /**
-     * If TEST_LINKED: 'UNIT_TEST_1', 'IN_SEM', 'UNIT_TEST_2', 'PRELIM', etc.
+     * Test-linked assignments reference the published component code.
      */
     @Column(name = "exam_type", length = 50)
     private String examType;

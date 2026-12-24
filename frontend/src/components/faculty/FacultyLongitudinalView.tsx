@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
   History,
-  CheckCircle2,
   ChevronDown,
   Sparkles,
   MessageSquare,
@@ -10,6 +9,7 @@ import {
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import { FOCUS_STUDENT_KEY } from '../../services/facultyInsights';
+import { notify } from '../ui/notify';
 
 interface CohortStudent {
   id: number;
@@ -71,12 +71,8 @@ export const FacultyLongitudinalView: React.FC = () => {
 
   const [newNote, setNewNote] = useState('');
   const [isSavingNote, setIsSavingNote] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = notify;
 
   // Load the faculty member's cohort once.
   useEffect(() => {
@@ -157,12 +153,6 @@ export const FacultyLongitudinalView: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8 font-sans animate-in fade-in">
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">

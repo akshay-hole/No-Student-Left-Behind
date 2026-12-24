@@ -26,6 +26,7 @@ import {
   categoryLabel,
   isHttpUrl,
 } from '../../services/opportunities';
+import { SkeletonList } from '../ui/Skeleton';
 
 /**
  * Student Learning Hub: courses, certifications and events curated by faculty. Each suggestion
@@ -144,10 +145,7 @@ export const LearningHubView: React.FC = () => {
       )}
 
       {loading ? (
-        <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
-          <Loader2 className="w-6 h-6 text-jit-red animate-spin mx-auto mb-2" />
-          <p className="text-xs text-[#737775]">Loading learning opportunities...</p>
-        </div>
+        <SkeletonList rows={3} label="Loading learning opportunities" />
       ) : items.length === 0 ? (
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-10 text-center">
           <GraduationCap className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
@@ -352,7 +350,7 @@ const SubmitCompletionModal: React.FC<{
   const noteOk = note.length <= 1000;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E2E2DE] shadow-xl overflow-hidden">
         <div className="p-4 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]">
           <div>

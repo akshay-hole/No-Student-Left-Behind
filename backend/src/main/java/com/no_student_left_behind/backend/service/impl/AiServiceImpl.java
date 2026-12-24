@@ -220,7 +220,7 @@ public class AiServiceImpl implements AiService {
 
     @Override
     public AiCareerRecommendationDto generateCareerRecommendation(StudentTranscriptDto transcript, boolean forceRefresh) {
-        if (transcript == null) {
+        if (transcript == null || transcript.getCourses() == null || transcript.getCourses().stream().noneMatch(c -> c.getOverallPercentage() != null)) {
             return fallbackCareerRecommendation(null);
         }
 
@@ -287,21 +287,22 @@ public class AiServiceImpl implements AiService {
             ));
 
             for (StudentCourseMarksDto c : sortedCourses) {
-                double pct = c.getOverallPercentage() != null ? c.getOverallPercentage() : 0.0;
+                if (c.getOverallPercentage() == null) continue;
+                double pct = c.getOverallPercentage();
                 String grade = c.getGrade() != null ? c.getGrade() : (pct >= 85 ? "O" : (pct >= 75 ? "A+" : (pct >= 65 ? "A" : (pct >= 55 ? "B" : "C"))));
-                String status = pct >= 75.0 ? "Strength (Mastery)" : (pct < 70.0 ? "Skill Gap (< 70% Threshold)" : "Satisfactory");
-                coursesSummary.append(String.format("- %s (%s): Overall %.1f%%, Grade: %s -> %s\n",
-                        AiSafety.sanitizeForPrompt(c.getSubjectName(), 120, "Subject"),
+                String status = pct >= 75.0 && !isSkillGap(c) ? "Strength (Mastery)" : (isSkillGap(c) ? "Skill Gap" : "Satisfactory");
+                coursesSummary.append(String.format("- Semester %s, %s (%s): Overall %.1f%%, Grade: %s -> %s\n",
+                        c.getSemesterNumber(), AiSafety.sanitizeForPrompt(c.getSubjectName(), 120, "Subject"),
                         AiSafety.sanitizeForPrompt(c.getSubjectCode(), 30, "N/A"),
                         pct,
                         grade,
                         status
                 ));
 
-                if (pct >= 75.0) {
+                if (pct >= 75.0 && !isSkillGap(c)) {
                     actualSubjectStrengths.add(String.format("%s (%s) with %.1f%% (%s)", c.getSubjectName(), c.getSubjectCode(), pct, grade));
-                } else if (pct < 70.0) {
-                    actualSubjectGaps.add(String.format("%s (%s) - %.1f%% (< 70%% Subject Skill Gap - 10-Question Remedial Assignment Active)", c.getSubjectName(), c.getSubjectCode(), pct));
+                } else if (isSkillGap(c)) {
+                    actualSubjectGaps.add(String.format("%s (%s) - %.1f%% (Subject skill gap)", c.getSubjectName(), c.getSubjectCode(), pct));
                 }
             }
         }
@@ -311,11 +312,11 @@ public class AiServiceImpl implements AiService {
         }
 
         if (actualSubjectGaps.isEmpty()) {
-            actualSubjectGaps.add("No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)");
+            actualSubjectGaps.add("No Subject-Level Skill Gaps Detected (Assessed courses meet their remediation thresholds)");
         }
 
         String gapsPromptText = actualSubjectGaps.get(0).startsWith("No Subject-Level")
-                ? "NONE (All subjects score >= 70.0%). The skillGaps array MUST strictly be ['No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)']."
+                ? "NONE (No assessed course is below its threshold). The skillGaps array MUST strictly be ['No Subject-Level Skill Gaps Detected (Assessed courses meet their remediation thresholds)']."
                 : String.join("; ", actualSubjectGaps);
 
         String prompt = """
@@ -333,7 +334,7 @@ public class AiServiceImpl implements AiService {
             CRITICAL RULES (ENFORCED BY DEAN):
             1. Formulate a personalized Career Path recommendation and Final Year (BE) course electives roadmap.
             2. Ground your recommendation STRICTLY on the student's actual subject marks and percentages shown above.
-            3. Detect skill gaps STRICTLY on the basis of the SUBJECT NAME ONLY where score is below 70.0%.
+            3. Detect skill gaps STRICTLY on the basis of the SUBJECT NAME ONLY using the supplied gap labels.
                The student's pre-computed Subject Skill Gaps are:
                {PRECOMPUTED_GAPS}
                NEVER invent or mention any micro-topics, theoretical sub-areas, or syllabus sub-units (e.g. NEVER mention 'Virtual Memory', 'Paging', '2NF', etc.). Faculty do not track micro-topics.
@@ -349,7 +350,7 @@ public class AiServiceImpl implements AiService {
                 "Strength 2 referencing high-scoring subject"
               ],
               "skillGaps": [
-                "Subject-level gap referencing course with < 70% or 'No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)'"
+                "Subject-level gap referencing a flagged course or 'No Subject-Level Skill Gaps Detected (Assessed courses meet their remediation thresholds)'"
               ],
               "recommendedElectives": [
                 "Elective 1 with BE code (e.g., 'High-Performance Computing & GPU Architecture (BE Elective I)')",
@@ -465,11 +466,12 @@ public class AiServiceImpl implements AiService {
 
         if (transcript != null && transcript.getCourses() != null) {
             for (StudentCourseMarksDto c : transcript.getCourses()) {
-                double pct = c.getOverallPercentage() != null ? c.getOverallPercentage() : 0.0;
-                if (pct >= 75.0 && strengths.size() < 4) {
+                if (c.getOverallPercentage() == null) continue;
+                double pct = c.getOverallPercentage();
+                if (pct >= 75.0 && !isSkillGap(c) && strengths.size() < 4) {
                     strengths.add(c.getSubjectName() + " (" + String.format("%.0f", pct) + "% - Grade " + (c.getGrade() != null ? c.getGrade() : "A") + ")");
-                } else if (pct < 70.0 && gaps.size() < 3) {
-                    gaps.add(c.getSubjectName() + " (" + String.format("%.0f", pct) + "% - Below 70% Mastery Threshold)");
+                } else if (isSkillGap(c) && gaps.size() < 3) {
+                    gaps.add(c.getSubjectName() + " (" + String.format("%.0f", pct) + "% - Below course threshold)");
                 }
             }
         }
@@ -482,7 +484,7 @@ public class AiServiceImpl implements AiService {
         }
         if (gaps.isEmpty()) {
             gaps = List.of(hasMarks
-                    ? "No Subject-Level Skill Gaps Detected (All enrolled subjects currently meet or exceed the 70.0% benchmark)"
+                    ? "No Subject-Level Skill Gaps Detected (Assessed courses meet their remediation thresholds)"
                     : "Not enough recorded marks to identify skill gaps");
         }
 
@@ -490,7 +492,7 @@ public class AiServiceImpl implements AiService {
         String rationale = hasMarks
                 ? "AI guidance is temporarily unavailable, so this summary is derived directly from recorded subject marks"
                   + (cgpa != null ? String.format(" (CGPA %.2f)", cgpa) : "")
-                  + ". Strengths are subjects at or above 75%; gaps are subjects below 70%. Refresh later for a personalised AI recommendation."
+                  + ". Strengths are subjects at or above 75%; gaps follow the published thresholds. Refresh later for a personalised AI recommendation."
                 : "There are not enough recorded marks yet to recommend a career path. Guidance will appear once faculty record assessment results.";
 
         return AiCareerRecommendationDto.builder()
@@ -512,7 +514,7 @@ public class AiServiceImpl implements AiService {
           .append(t.getAcademicStanding()).append('|');
         if (t.getCourses() != null) {
             t.getCourses().stream()
-                    .map(c -> c.getSubjectCode() + ":" + c.getOverallPercentage() + ":" + c.getGrade())
+                    .map(c -> c.getSemesterNumber() + ":" + c.getSubjectCode() + ":" + c.getSubjectName() + ":" + c.getRemedialDrillRequired() + ":" + c.getOverallPercentage() + ":" + c.getGrade())
                     .sorted()
                     .forEach(x -> sb.append(x).append(';'));
         }
@@ -869,5 +871,9 @@ public class AiServiceImpl implements AiService {
                 .source(AiQuizQuestionDto.SOURCE_BUILT_IN_BANK)
                 .build();
     }
-}
 
+    private static boolean isSkillGap(StudentCourseMarksDto course) {
+        return course.getRemedialDrillRequired() != null ? course.getRemedialDrillRequired()
+                : course.getOverallPercentage() != null && course.getOverallPercentage() < 70.0;
+    }
+}

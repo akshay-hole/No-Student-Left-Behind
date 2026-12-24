@@ -1,154 +1,32 @@
-# Setup & Run Guide (New Device)
+# Setup and verification
 
-## Project: No Student Left Behind
-A full-stack academic progress tracking, subject-level remediation, and AI career guidance platform.
+Use JDK 21, Node.js 24 with npm, and PostgreSQL. The Gradle wrapper lives in `backend`. Run commands from the indicated directory. The application and the automated tests use separate databases.
 
----
+## Backend
 
-## 1. Prerequisites
+1. Create a PostgreSQL database and a user with permission to create and update tables. Hibernate runs with `ddl-auto=update`. Back up existing data before applying schema changes.
+2. In `backend`, copy `.env.example` to `.env` if you have no local settings. Set `SPRING_DATASOURCE_URL` (for example `jdbc:postgresql://localhost:5432/nslb`), `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`. Provide a private Base64-encoded `JWT_SECRET` containing at least 32 random bytes. Keep this file out of version control.
+3. Leave provider keys empty for local fallback guidance. To enable a provider, set `AI_PROVIDER` to `gemini` or `groq` and supply its corresponding API key on the server.
+4. Run `.\gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS or Linux. In IntelliJ, run the Spring Boot main class with the repository root or backend directory as the working directory. The default port is 8080.
 
-Install the following on the new device before cloning:
+## Demo and existing data
 
-| Tool | Required Version | Notes |
-| :--- | :--- | :--- |
-| **Git** | Latest | For cloning the repository |
-| **Java (JDK)** | **JDK 21** (e.g., Eclipse Temurin / Corretto 21) | Required by `backend/build.gradle` |
-| **Node.js & npm** | **Node.js 20+** (includes `npm`) | Matches `.github/workflows/ci.yml` |
-| **PostgreSQL** | **PostgreSQL 16+** (local or Neon cloud DB) | H2 in-memory DB is also bundled for quick offline testing |
-| **IDE (Optional)** | IntelliJ IDEA / VS Code | Recommended for running/debugging Java & React |
+Normal startup leaves demo seeding disabled. For a **dedicated empty demo database only**, set both `SPRING_PROFILES_ACTIVE=demo` and `APP_SEED_ENABLED=true`. Leave `APP_SEED_FORCE_RESET=false`. Enabling forced reset in demo mode can truncate data on every startup. The demo administrator is `admin` with password `password123`. Keep demo accounts off public deployments.
 
-Verify installations in a terminal:
+For legacy partial rosters, check that elective subjects have a category containing `ELECTIVE` before repair. The repair adds every active student to published active required subjects matching their branch and current semester. It preserves prior enrollments and marks. Back up the database, set `APP_ENROLLMENT_BACKFILL=true` for one startup, then unset it. Verify a class by division before taking attendance. Explicit elective enrollment is still required.
 
-```bash
-git --version
-java -version
-node -v
-npm -v
-```
+Demo startup does not populate assessment schemes. [Configure assessment components](ASSESSMENT_RULES_AND_GRADE_CALCULATION.md) before entering marks or generating demo results.
 
----
+## Frontend
 
-## 2. Clone the Repository
+From `frontend`, run `npm ci` and `npm run dev`. Open [the local app](http://localhost:5173). Vite proxies `/api/v1` to port 8080. For a separate production API, set `VITE_API_BASE_URL` including `/api/v1` at build time and configure `CORS_ALLOWED_ORIGINS` with the frontend origin on the server.
 
-```bash
-git clone https://github.com/akshay-hole/No-Student-Left-Behind.git
-cd No-Student-Left-Behind
-git checkout feature/student-module-phase-1
-```
+To check attendance, sign in as allocated faculty, open the attendance register, select the class, date and lecture slot, and confirm the roster before saving. Verify the student's attendance summary and any correction requests with the corresponding account.
 
-*(Use `main` if your latest changes have been merged to `main`.)*
+## Checks
 
----
+- From `frontend`, run `npm test`, `npm run lint` and `npm run build`.
+- From `backend`, run `.\gradlew.bat test bootJar` or `./gradlew test bootJar`. The default test database is in-memory H2.
+- For PostgreSQL integration tests, use a **disposable** local database named `nslb_test`. Export `NSLB_TEST_URL=jdbc:postgresql://127.0.0.1:5432/nslb_test`, `NSLB_TEST_USER` and `NSLB_TEST_PASSWORD` in the shell before running Gradle. Test schema creation and teardown destroy existing tables. JPA slice tests can still select H2. CI provides its own PostgreSQL service.
 
-## 3. Backend Setup & Run (`http://localhost:8080`)
-
-### 3.1 Environment Configuration
-Create or update `backend/.env` (or set system/IDE environment variables) with your database, JWT, and AI credentials:
-
-```env
-# Database (PostgreSQL / Neon)
-SPRING_DATASOURCE_URL=jdbc:postgresql://<HOST>:5432/<DB_NAME>?sslmode=require
-SPRING_DATASOURCE_USERNAME=<DB_USER>
-SPRING_DATASOURCE_PASSWORD=<DB_PASSWORD>
-
-# JWT Secret (minimum 256-bit / 32+ characters)
-JWT_SECRET=<YOUR_BASE64_OR_HEX_JWT_SECRET>
-JWT_EXPIRATION_MS=86400000
-
-# AI Provider ('gemini' or 'groq')
-AI_PROVIDER=gemini
-GEMINI_API_KEY=<YOUR_GEMINI_API_KEY>
-GEMINI_MODEL=gemini-flash-lite-latest
-GROQ_API_KEY=<OPTIONAL_GROQ_API_KEY>
-
-# CORS & Seeding
-CORS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
-APP_SEED_ENABLED=false
-APP_SEED_FORCE_RESET=false
-```
-
-> **Note:** Set `APP_SEED_ENABLED=true` on your very first run if you are starting with an empty database and want sample departments, roles, and accounts auto-created. Set it back to `false` afterward.
-> Hibernate uses `ddl-auto: update` (no Flyway migrations are used), so tables are created/updated automatically on startup.
-
-### 3.2 Run Backend via Terminal
-
-**Windows (PowerShell / CMD):**
-```bat
-cd backend
-.\gradlew.bat bootRun
-```
-
-**macOS / Linux:**
-```bash
-cd backend
-chmod +x gradlew
-./gradlew bootRun
-```
-
-### 3.3 Run Backend via IntelliJ IDEA
-1. Open the `backend` folder (or root repo) in IntelliJ IDEA and let Gradle sync using **JDK 21**.
-2. Open `BackendApplication.java` and click **Run**.
-3. **Important:** If you see IPv6/network issues connecting to PostgreSQL, add this VM option in your IntelliJ Run Configuration:
-   ```text
-   -Djava.net.preferIPv4Stack=true
-   ```
-   *(Gradle's `bootRun` task already sets this automatically in `backend/build.gradle`.)*
-
-### 3.4 Verify Backend Is Running
-Once you see `Started BackendApplication in ... seconds`, test the health endpoint:
-- Health check: `http://localhost:8080/api/v1/health`
-
----
-
-## 4. Frontend Setup & Run (`http://localhost:5173`)
-
-The frontend uses **React 19 + TypeScript + Vite 8**. Vite proxies all `/api/*` requests directly to `http://localhost:8080` (configured in `frontend/vite.config.ts`), so no separate proxy setup is needed for local development.
-
-### 4.1 Install Dependencies & Start Dev Server
-
-Open a **new terminal** window:
-
-```bash
-cd frontend
-npm install
-npm run dev
-```
-
-You should see:
-```text
-VITE v8.x.x ready in ... ms
-➜  Local:   http://localhost:5173/
-```
-
-### 4.2 Production Typecheck & Build Check (Optional)
-
-```bash
-cd frontend
-npm run build
-```
-
----
-
-## 5. Open & Test the Application
-
-1. Make sure **both** terminals are running:
-   - **Backend:** `http://localhost:8080`
-   - **Frontend:** `http://localhost:5173`
-2. Open **`http://localhost:5173/login`** in your browser.
-3. Log in with your seeded/database credentials:
-   - **Super Admin:** `admin` / `password123`
-   - **Department Admin (Computer):** `deptadmin_comp` / `password123`
-   - **Faculty:** `prof.kulkarni` / `password123`
-   - **Student:** `ananya` / `password123`
-
----
-
-## 6. Common Troubleshooting
-
-| Issue | Cause | Fix |
-| :--- | :--- | :--- |
-| **`502 Bad Gateway` on `/api/v1/...`** | Frontend is running on `5173`, but Backend on `8080` is not running yet. | Start the backend (`.\gradlew.bat bootRun`) and wait for `Started BackendApplication`. |
-| **`Port 8080 was already in use`** | An older Java/Spring Boot process is still running on port `8080`. | Windows: `netstat -ano \| findstr :8080` then `taskkill /PID <PID> /F`. macOS/Linux: `lsof -ti:8080 \| xargs kill -9`. |
-| **`NoRouteToHostException` / DB connection failed** | Network/VPN blocks port `5432`, or device is offline. | Check internet/VPN access to PostgreSQL port `5432`, or verify `SPRING_DATASOURCE_URL`. |
-| **`401 Unauthorized` in browser console** | Stale JWT token in `localStorage` from a previous session/DB. | Refresh or log out and sign in again at `http://localhost:5173/login`. |
-| **`npm run dev` fails on new device** | Missing or outdated `node_modules` / Node `< 20`. | Upgrade to Node.js 20+, delete `frontend/node_modules`, and run `npm install`. |
+If the frontend cannot reach the API, check the backend startup log, the port and the configured origin. If the demo is empty, confirm both demo settings and the selected database. A database containing users skips automatic seeding.

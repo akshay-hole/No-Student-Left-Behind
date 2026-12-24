@@ -22,6 +22,7 @@ public class AdminController {
     private final com.no_student_left_behind.backend.service.AuditLogService auditLogService;
     private final com.no_student_left_behind.backend.service.DataInitializerService dataInitializerService;
     private final com.no_student_left_behind.backend.service.DemoDataSeederService demoDataSeederService;
+    private final com.no_student_left_behind.backend.service.CatalogScopeService catalogScopeService;
 
     @GetMapping("/demo-seeder/preview")
     @PreAuthorize("hasRole('ADMIN')")
@@ -64,8 +65,11 @@ public class AdminController {
     }
 
     @GetMapping("/departments")
-    public ResponseEntity<List<DepartmentResponse>> getDepartments() {
-        return ResponseEntity.ok(departmentService.getAllDepartments());
+    public ResponseEntity<List<DepartmentResponse>> getDepartments(
+            @org.springframework.security.core.annotation.AuthenticationPrincipal org.springframework.security.core.userdetails.UserDetails userDetails
+    ) {
+        return ResponseEntity.ok(catalogScopeService.filterDepartments(
+                catalogScopeService.viewFor(userDetails), departmentService.getAllDepartments(), DepartmentResponse::getId));
     }
 
     @PostMapping("/departments")

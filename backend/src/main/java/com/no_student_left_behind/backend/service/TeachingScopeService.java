@@ -108,12 +108,14 @@ public class TeachingScopeService {
                 .filter(Objects::nonNull)
                 .distinct()
                 .toList();
-        if (students.isEmpty() && s.getDepartment() != null && s.getSemester() != null
+        if (students.isEmpty() && !String.valueOf(s.getCategory()).toUpperCase(java.util.Locale.ROOT).contains("ELECTIVE") && s.getDepartment() != null && s.getSemester() != null
                 && s.getSemester().getSemesterNumber() != null) {
             students = studentProfileRepository.findByBranchAndCurrentSemester(
                     s.getDepartment(), s.getSemester().getSemesterNumber());
         }
         return students.stream()
+                .filter(p -> s.getSemester() == null || Objects.equals(p.getCurrentSemester(), s.getSemester().getSemesterNumber()))
+                .filter(p -> p.getUser() != null && !Boolean.FALSE.equals(p.getUser().getIsActive()))
                 .filter(p -> scope.coversDivision(p.getDivision()))
                 .sorted(Comparator.comparing((StudentProfile p) -> p.getRollNumber() == null ? "" : p.getRollNumber()))
                 .toList();

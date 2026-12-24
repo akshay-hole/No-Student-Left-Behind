@@ -25,7 +25,7 @@ public class AssessmentComponent {
     private AssessmentScheme scheme;
 
     @Column(name = "component_code", nullable = false, length = 50)
-    private String componentCode; // 'UNIT_TEST_1', 'IN_SEM', 'PRACTICAL', 'ORAL_VIVA', 'TERM_WORK'
+    private String componentCode; // Published assessment component code.
 
     @Column(name = "display_name", nullable = false, length = 150)
     private String displayName; // e.g. 'Oral / Viva Voce Examination'
@@ -35,16 +35,13 @@ public class AssessmentComponent {
     private String category = "THEORY_INTERNAL"; // 'THEORY_INTERNAL', 'PRACTICAL_VIVA', 'TERM_WORK', 'SUMMATIVE'
 
     @Column(name = "max_raw_marks", nullable = false, precision = 7, scale = 2)
-    @Builder.Default
-    private java.math.BigDecimal maxRawMarks = java.math.BigDecimal.valueOf(25.00);
+    private java.math.BigDecimal maxRawMarks;
 
     @Column(name = "weightage_percent", nullable = false, precision = 7, scale = 2)
-    @Builder.Default
-    private java.math.BigDecimal weightagePercent = java.math.BigDecimal.valueOf(20.00);
+    private java.math.BigDecimal weightagePercent;
 
     @Column(name = "passing_marks", nullable = false, precision = 7, scale = 2)
-    @Builder.Default
-    private java.math.BigDecimal passingMarks = java.math.BigDecimal.valueOf(10.00);
+    private java.math.BigDecimal passingMarks;
 
     @Column(name = "is_mandatory", nullable = false)
     @Builder.Default

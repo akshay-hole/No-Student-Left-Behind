@@ -47,7 +47,7 @@ export const LogInterventionModal: React.FC<LogInterventionModalProps> = ({ stud
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onClick={() => !saving && onClose()}>
+    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200" onClick={() => !saving && onClose()}>
       <div className="bg-white rounded-2xl max-w-lg w-full p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-2.5">
