@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({com.no_student_left_behind.backend.service.TaskWorkflow.class, AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
+@Import({com.no_student_left_behind.backend.service.ClassInsights.class, com.no_student_left_behind.backend.service.TaskWorkflow.class, AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
         FacultyAssignmentServiceImpl.class, FacultyServiceImpl.class, InstitutionalPolicyProperties.class})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:nslb_teaching_scope;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -72,6 +72,7 @@ import static org.mockito.Mockito.when;
 })
 class TeachingScopeTest {
 
+    @Autowired private com.no_student_left_behind.backend.service.ClassInsights insights;
     @Autowired private AttendanceService attendance;
     @Autowired private com.no_student_left_behind.backend.service.TaskWorkflow workflow;
     @Autowired private AssessmentSchemeServiceImpl schemes;
@@ -536,6 +537,69 @@ class TeachingScopeTest {
         assertEquals(1, tasks.count());
         assertThrows(IllegalStateException.class,
                 () -> workflow.handInExam(os.getId(), "UNIT_TEST_1", "Duplicate", "a1"));
+    }
+
+
+    private ExamAssessmentScore observation(StudentProfile student, int daysAgo, double pct) {
+        return em.persist(ExamAssessmentScore.builder().subject(os).studentProfile(student).topic(osUnit1)
+                .examType("UNIT_TEST_1").examDate(java.time.LocalDate.now().minusDays(daysAgo))
+                .obtainedMarks(pct / 5).maxMarks(20d).percentage(pct).build());
+    }
+
+    @Test
+    void insightsCountLearnersOnceAndBacktestOnlyPriorExamDays() {
+        observation(a1, 4, 60);
+        observation(a1, 3, 30);
+        observation(a1, 2, 20);
+        observation(a2, 2, 90);
+        observation(b1, 2, 5);
+        observation(a1, 1, 90).setStatus("PENDING");
+        observation(a1, 1, 95).setIsExempt(true);
+        observation(a1, 1, 100).setExamType("RETIRED");
+        var report = insights.report(os.getId(), null, prof);
+        assertEquals(2, report.students().size());
+        var first = report.students().get(0);
+        assertEquals(a1.getId(), first.id());
+        assertEquals("High", first.risk());
+        assertEquals(30d, first.forecast(), 0.001);
+        assertEquals(3, first.gaps().get(0).consecutiveLows());
+        assertEquals(1, report.predictionsChecked());
+        assertEquals(20d, report.meanAbsoluteError(), 0.001);
+        assertEquals(2, report.topics().get(0).assessed());
+        assertEquals(1, report.topics().get(0).repeated());
+        assertEquals(55d, report.topics().get(0).average());
+        assertNull(report.students().get(1).forecast());
+        assertThrows(AccessDeniedException.class, () -> insights.report(os.getId(), b1.getId(), prof));
+        assertThrows(AccessDeniedException.class, () -> insights.report(dbms.getId(), null, prof));
+    }
+
+    @Test
+    void successfulReassessmentClearsGapAndAbsenceDoesNotCountAsZero() {
+        observation(a1, 2, 20);
+        observation(a2, 1, 0).setStatus("ABSENT");
+        em.persist(ReassessmentRecord.builder().studentProfile(a1).subject(os).topic(osUnit1)
+                .preScore(20d).postScore(80d).deltaImprovement(60d).build());
+        var report = insights.report(os.getId(), null, prof);
+        assertEquals(1, report.topics().get(0).assessed());
+        assertEquals(0, report.topics().get(0).below());
+        assertEquals(80d, report.topics().get(0).average());
+        assertEquals("Review", report.students().get(0).risk());
+        assertEquals(0, report.students().get(0).examDays());
+        assertTrue(report.students().stream().allMatch(s -> s.gaps().isEmpty()));
+    }
+
+
+    @Test
+    void lowAttendanceOnlyFlagsAfterMinimumSessions() {
+        for (int i = 1; i <= policy.getAttendanceAlertMinSessions(); i++) {
+            var session = em.persist(AttendanceSession.builder().subject(os).division("A")
+                    .sessionDate(java.time.LocalDate.now().minusDays(i)).lectureSlot(1).markingMode("MANUAL")
+                    .totalStudents(1).presentCount(0).recordedBy("prof").build());
+            em.persist(AttendanceRecord.builder().session(session).studentProfile(a1).status("ABSENT").build());
+            var student = insights.report(os.getId(), a1.getId(), prof).students().get(0);
+            assertEquals(i < policy.getAttendanceAlertMinSessions() ? "Insufficient data" : "High", student.risk());
+            assertNull(student.forecast());
+        }
     }
 
 }

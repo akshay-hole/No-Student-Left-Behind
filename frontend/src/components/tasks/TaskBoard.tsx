@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ClipboardCheck, Plus, RefreshCw, Download, ChevronDown } from 'lucide-react';
 import { toast } from 'sonner';
+import { ClassInsights, type Practice } from './ClassInsights';
 import { matchesAssignment } from '../../services/academicUpdates';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { AssignedSubjectItem } from '../faculty/TeachingAssignmentsCard';
@@ -30,7 +31,7 @@ const button = 'rounded-lg px-3.5 py-2 text-xs font-semibold border border-[#DAD
 const primary = 'rounded-lg px-4 py-2 text-xs font-bold text-white bg-jit-red hover:bg-jit-red-hover disabled:opacity-50';
 const when = (value: string) => new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 
-function CreateTask({ course, focus, done }: { course: AssignedSubjectItem; focus: number; done: () => void }) {
+function CreateTask({ course, focus, done, draft }: { draft?: Practice; course: AssignedSubjectItem; focus: number; done: () => void }) {
   const [students, setStudents] = useState<Student[]>();
   const [mode, setMode] = useState('FILE');
   const [busy, setBusy] = useState(false);
@@ -62,6 +63,10 @@ function CreateTask({ course, focus, done }: { course: AssignedSubjectItem; focu
   const missing = focus && students && !students.some(s => Number(s.id) === focus);
   return <form onSubmit={assign} className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 rounded-xl border border-[#DDD] bg-white p-5 text-xs font-semibold">
     <h3 className="col-span-full text-base">Assign work · {course.subjectName}</h3>
+    {draft && <p className="col-span-full rounded-lg bg-amber-50 p-3 text-amber-900">
+      {draft.generated ? 'AI draft' : 'AI unavailable or response invalid. Using a practice template'} · {draft.topic.title}
+      {' · '}Latest result {Number(draft.topic.latest.toFixed(1))}%. Review and edit before assigning.
+    </p>}
     {missing ? <p className="col-span-full text-jit-red">This student is outside the selected roster. Choose another subject above.</p> : null}
     {students && <label>Student
       <select name="studentId" required defaultValue={focus || ''} className={field}>
@@ -69,12 +74,13 @@ function CreateTask({ course, focus, done }: { course: AssignedSubjectItem; focu
         {students.filter(s => !focus || Number(s.id) === focus).map(s => <option key={s.id} value={s.id}>{s.rollNumber} · {s.name}</option>)}
       </select>
     </label>}
-    <label>Topic<select name="topicId" className={field}><option value="">Whole subject</option>
+    <label>Topic<select name="topicId" defaultValue={draft?.topic.id ?? ""} className={field}><option value="">Whole subject</option>
+      {draft && !course.topics?.some(t => t.id === draft.topic.id) && <option value={draft.topic.id}>{draft.topic.title}</option>}
       {course.topics?.map(t => <option value={t.id} key={t.id}>{t.title}</option>)}</select></label>
-    <label>Task type<input required name="type" maxLength={80} placeholder="Written practice, lab, revision…" className={field} /></label>
-    <label className="col-span-full">Title<input name="title" required maxLength={180} className={field} /></label>
+    <label>Task type<input required name="type" defaultValue={draft ? "Remedial practice" : ""} maxLength={80} placeholder="Written practice, lab, revision…" className={field} /></label>
+    <label className="col-span-full">Title<input name="title" defaultValue={draft?.title} required maxLength={180} className={field} /></label>
     <label className="col-span-full">{mode === 'QUIZ' ? 'Quiz question' : 'Instructions and completion criteria'}
-      <textarea name="instructions" required maxLength={4000} rows={3} className={field} /></label>
+      <textarea name="instructions" defaultValue={draft?.instructions} required maxLength={4000} rows={3} className={field} /></label>
     <label>Proof required<select value={mode} onChange={e => setMode(e.target.value)} className={field}>
       {Object.entries(modes).map(([k,v]) => <option key={k} value={k}>{v}</option>)}</select></label>
     <label>Due date<input required name="dueDate" type="date" className={field} /></label>
@@ -180,6 +186,7 @@ export function TaskBoard({ faculty = false }: { faculty?: boolean }) {
   const [courses, setCourses] = useState<AssignedSubjectItem[]>();
   const [subject, setSubject] = useState(0);
   const [focus, setFocus] = useState(() => faculty ? Number(new URLSearchParams(location.search).get('student')) || 0 : 0);
+  const [draft, setDraft] = useState<Practice>();
   const [creating, setCreating] = useState(!!focus);
   const [revision, setRevision] = useState(0);
   const [filter, setFilter] = useState('ALL');
@@ -224,13 +231,16 @@ export function TaskBoard({ faculty = false }: { faculty?: boolean }) {
         </div>
         <div className="flex gap-2">
           <button className={button} onClick={refresh} aria-label="Refresh tasks"><RefreshCw size={16} /></button>
-          {faculty && course && <button className={primary} onClick={() => { setFocus(0); setCreating(!creating); }}>
+          {faculty && course && <button className={primary} onClick={() => { setDraft(undefined); setFocus(0); setCreating(!creating); }}>
             {creating ? 'Cancel' : <><Plus className="inline" size={15} /> Assign task</>}
           </button>}
         </div>
       </div>
       <div className="flex flex-wrap gap-3">
-        {faculty && <select aria-label="Subject" className={field + ' flex-1 min-w-44'} value={subjectId ?? ''} onChange={e => setSubject(Number(e.target.value))}>
+        {faculty && <select aria-label="Subject" className={field + ' flex-1 min-w-44'} value={subjectId ?? ''} onChange={e => {
+          if (draft) { setFocus(0); setCreating(false); setDraft(undefined); }
+          setSubject(Number(e.target.value));
+        }}>
           {courses?.map(c => <option key={c.subjectId} value={c.subjectId}>{c.subjectCode} · {c.subjectName}</option>)}
         </select>}
         <input type="search" className={field + ' flex-1 min-w-40'} placeholder={faculty ? 'Search student, roll number or task' : 'Search subject or task'}
@@ -242,8 +252,11 @@ export function TaskBoard({ faculty = false }: { faculty?: boolean }) {
           {label} · {tasks.filter(t => matchesAssignment(t, code)).length}</button>)}
       </div>
     </div>
-    {faculty && course && creating && <CreateTask key={course.subjectId} course={course} focus={focus} done={() => {
-      setCreating(false); setFocus(0); setQuery(''); setFilter('ALL'); refresh();
+    {faculty && course && !creating && <ClassInsights key={key} subjectId={course.subjectId} onDraft={practice => {
+      setDraft(practice); setFocus(practice.studentId); setCreating(true);
+    }} />}
+    {faculty && course && creating && <CreateTask draft={draft} key={course.subjectId} course={course} focus={focus} done={() => {
+      setDraft(undefined); setCreating(false); setFocus(0); setQuery(''); setFilter('ALL'); refresh();
     }} />}
     {error ? <p role="alert" className="p-4 bg-white rounded-xl text-jit-red">{error}</p> :
       faculty && courses?.length === 0 ? <p>No active teaching allocations.</p> :

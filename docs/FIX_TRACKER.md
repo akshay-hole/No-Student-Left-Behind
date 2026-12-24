@@ -2,6 +2,15 @@
 
 Updated 24 December 2026. This tracks the local changes for the project review, attendance and faculty task review. Deployment and live data changes are outside this verification.
 
+## Class insights and remedial practice · 24 December
+
+- [x] Identify current and repeated topic gaps from exam results and reassessments.
+- [x] Rank common gaps by student count and show assessment coverage and topic averages.
+- [x] Estimate next-exam performance, show historical error where available and explain academic risk signals.
+- [x] Generate editable practice drafts through the configured AI provider with a labeled offline fallback. Faculty retain assignment control.
+
+See [Class insights](TASK_REVIEW.md#class-insights) for usage, evidence and limitations.
+
 ## Faculty task review · 24 December
 
 - [x] Connect at-risk student interventions to individual assignments with due dates, points and evidence requirements. See the [task review guide](TASK_REVIEW.md).
@@ -32,12 +41,14 @@ Updated 24 December 2026. This tracks the local changes for the project review, 
 
 | Check | Result |
 | --- | --- |
-| Gradle test and bootJar with H2 | 230 passed, 0 failed, 0 skipped |
-| Gradle test and bootJar with isolated PostgreSQL 18.6 | 230 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
-| Frontend Node tests | 5 passed covering task filters, save failure, refresh ordering, changed marks and active assessment options |
-| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 484.08 kB minified and from 402.16 to 151.29 kB gzipped. |
+| Gradle test and bootJar with H2 | 235 passed, 0 failed, 0 skipped |
+| Gradle test and bootJar with isolated PostgreSQL 18.6 (prior task review release) | 230 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
+| Frontend Node tests | 6 passed covering class insights, task filters, save failure, refresh ordering, changed marks and active assessment options |
+| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 484.08 kB minified and from 402.16 to 151.30 kB gzipped. |
 | Frontend lint | 0 errors, 39 warnings, down from 57 |
 | Git whitespace check | Passed for tracked changes |
+
+The class insights tests use H2 and a local provider stub. Live AI, PostgreSQL and browser checks for these four features remain open.
 
 ## Remaining checks and rollout
 

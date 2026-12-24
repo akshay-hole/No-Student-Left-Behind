@@ -15,5 +15,6 @@ public interface AiService {
     List<AiQuizQuestionDto> generateQuizQuestions(String subjectName, String topicName, int count);
     AiCareerRecommendationDto generateCareerRecommendation(StudentTranscriptDto transcript, boolean forceRefresh);
     List<AiQuizQuestionDto> generateRemedialAssignment(String subjectName, List<DiagnosticQuestion> facultyQuestions, int count);
+    record PracticeDraft(String title, String instructions, boolean generated) {}
+    PracticeDraft draftPractice(String subject, String topic, double latest, int consecutiveLows, double target);
 }
-

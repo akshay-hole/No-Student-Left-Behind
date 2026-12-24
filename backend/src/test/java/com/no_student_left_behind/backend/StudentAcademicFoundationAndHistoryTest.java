@@ -430,4 +430,29 @@ public class StudentAcademicFoundationAndHistoryTest {
                 .andExpect(jsonPath("$[?(@.id == " + id + ")].status", hasItem("COMPLETED")));
     }
 
+
+    @Test
+    void facultyCanPreviewPracticeWithoutAssigningOrSendingStudentIdentity() throws Exception {
+        var subject = subjectRepository.findByCode("CS501").orElseThrow();
+        var topic = syllabusTopicRepository.findBySubjectId(subject.getId()).get(0);
+        var teacher = "Bearer " + jwtTokenProvider.generateTokenFromUsername("prof.kulkarni");
+        var path = "/api/v1/faculty/class-insights";
+        var id = subject.getId().toString();
+        reassessments.save(ReassessmentRecord.builder().studentProfile(student1).subject(subject).topic(topic)
+                .preScore(10d).postScore(15d).deltaImprovement(5d).build());
+        var before = assignedMicroTaskRepository.count();
+        mockMvc.perform(get(path).param("subjectId", id).header("Authorization", teacher))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.topics").isArray());
+        mockMvc.perform(post(path + "/draft").param("subjectId", id)
+                        .param("studentId", student1.getId().toString()).param("topicId", topic.getId().toString())
+                        .header("Authorization", teacher))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.generated").value(false))
+                .andExpect(jsonPath("$.instructions").isNotEmpty());
+        org.junit.jupiter.api.Assertions.assertEquals(before, assignedMicroTaskRepository.count());
+        mockMvc.perform(get(path).param("subjectId", id).header("Authorization", "Bearer " + student1Token))
+                .andExpect(status().isForbidden());
+    }
+
+    @Autowired private com.no_student_left_behind.backend.repository.ReassessmentRecordRepository reassessments;
+
 }

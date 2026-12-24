@@ -29,3 +29,24 @@ All paths below are relative to `/api/v1`.
 - Students list their work with `GET /students/work`, start with `POST /students/work/{id}/start`, and send multipart evidence to `POST /students/work/{id}/submit` using the applicable file, url or notes fields. Older exam records use `POST /students/work/hand-in-exam`.
 - The student who owns the work and allocated faculty can download proof with `GET /tasks/evidence/{activityId}`. Administrators use `GET /admin/task-escalations` for follow-up.
 - Hibernate schema update adds task metadata, `task_activity_logs` for the timeline and `task_attachments` for binary evidence. Include attachments in database capacity, retention and backup planning. The upload checks size and file signatures. Malware scanning is outside this implementation.
+
+## Class insights
+
+Open **Task Review**, select a subject and open **Class insights**. The report covers the faculty member's allocated divisions for that subject. Choose a topic to see students currently below target. Use the academic risk filter or search by name or roll number.
+
+### Reading the report
+
+- **Weak topics** use the latest scored result per student and topic. Two or more consecutive results below the remediation target indicate repeated difficulty. A successful reassessment clears that gap. Missing evidence never counts as zero.
+- **Classroom analysis** ranks topics by the number of students below target. Each topic shows how many students were assessed, how many have repeated difficulty and the average of their latest results. Students without a score for that topic are excluded from its denominator.
+- **Academic risk** combines the next exam estimate, topic gaps, missed assessments and subject attendance. High risk means a forecast below the overall passing threshold, critically low attendance or enough open gaps to reach the institution's critical count. Other concerns prompt review. Attendance flags wait for the configured minimum session count. A student without enough exam days can still have an observed warning.
+- **Prediction** uses the mean of submitted percentages on each recorded exam day. At least two days are needed. The last two or three days receive increasing weights from oldest to newest, either 1 and 2 or 1, 2 and 3. With three or more days the report compares earlier predictions against actual results using only prior days and reports mean absolute error in percentage points across the roster. The estimate is a baseline for discussion. It is neither a failure probability nor a validated grading model.
+
+Exam inputs use active components from the published scheme and match the scheme year when specified. Recorded exam dates may reflect when faculty entered marks. Reassessments contribute to topic results only. Attendance and reassessments use subject records for the current roster and may include earlier attempts for students retaking the same subject.
+
+### Generating practice
+
+Choose **Draft AI task** beside a weak topic. The server checks the roster and gap again, then sends sanitized subject and topic labels, latest score, consecutive low count and target to the configured Gemini or Groq provider. The prompt excludes student identifiers. Follow institutional data-sharing rules when enabling a provider.
+
+The form shows whether the draft came from AI or a local template. Check the exercises, edit the instructions and select a deadline and evidence type. Only **Assign task** creates work. Closing the form discards the draft.
+
+The authenticated endpoints are `GET /api/v1/faculty/class-insights` with a subject ID and `POST /api/v1/faculty/class-insights/draft` with subject, student and topic IDs as query parameters.

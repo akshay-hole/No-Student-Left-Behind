@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {matchesAssignment, activeAssessments, hasMarkChange, saveTaskAndRefresh} from '../src/services/academicUpdates.ts'
+import {matchesInsight, matchesAssignment, activeAssessments, hasMarkChange, saveTaskAndRefresh} from '../src/services/academicUpdates.ts'
 
 test('a rejected task update preserves the last confirmed summary', async () => {
   let progress = 5
@@ -39,4 +39,12 @@ test('escalations remain visible after reminders and leave the queue at hand-in'
   assert.equal(matchesAssignment(submitted, 'ESCALATED'), false)
   assert.equal(matchesAssignment(submitted, 'OVERDUE'), false)
   assert.equal(matchesAssignment(submitted, 'SUBMITTED_FOR_REVIEW'), true)
+})
+
+test('insights combine risk, topic and student search without hiding unassessed students by default', () => {
+  const student = {name: 'Casey', roll: 'AB12', gaps: [{id: 42}], risk: 'Review'}
+  assert.equal(matchesInsight(student, 42, 'Review', ' ab12 '), true)
+  assert.equal(matchesInsight(student, 42, 'High', ''), false)
+  assert.equal(matchesInsight(student, 41, '', 'Casey'), false)
+  assert.equal(matchesInsight({...student, gaps: [], risk: 'Insufficient data'}, 0, '', ''), true)
 })

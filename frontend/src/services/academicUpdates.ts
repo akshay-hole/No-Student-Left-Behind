@@ -38,3 +38,10 @@ export function matchesAssignment(task: AssignmentState, filter: string) {
   if (filter === 'OVERDUE') return task.overdue
   return filter === 'ALL' || filter === task.status
 }
+
+export function matchesInsight(student: {name: string; roll: string; gaps: {id: number}[]; risk: string},
+                               topicId: number, risk: string, query: string) {
+  return (!risk || risk === student.risk) &&
+    (!topicId || student.gaps.some(g => g.id === topicId)) &&
+    (student.name + ' ' + student.roll).toLowerCase().includes(query.trim().toLowerCase())
+}

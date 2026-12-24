@@ -10,4 +10,5 @@ import java.util.List;
 public interface ReassessmentRecordRepository extends JpaRepository<ReassessmentRecord, Long> {
     List<ReassessmentRecord> findByStudentProfileIdOrderByAssessedAtDesc(Long studentProfileId);
     List<ReassessmentRecord> findByStudentProfileIdAndTopicId(Long studentProfileId, Long topicId);
+    List<ReassessmentRecord> findBySubjectIdAndStudentProfileIdIn(Long subjectId, List<Long> ids);
 }
