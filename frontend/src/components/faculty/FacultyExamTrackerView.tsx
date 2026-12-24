@@ -1,3 +1,4 @@
+import { usePublishedAssessments } from './usePublishedAssessments';
 import React, { useState, useEffect } from 'react';
 import { 
   ClipboardCheck, 
@@ -18,6 +19,7 @@ import apiClient from '../../services/apiClient';
 import { UploadAssignmentModal } from './UploadAssignmentModal';
 import { RecordExamMarksModal } from './RecordExamMarksModal';
 import type { AssignedSubjectItem } from './TeachingAssignmentsCard';
+import { notify } from '../ui/notify';
 
 interface TrackerRow {
   studentProfileId: number;
@@ -33,7 +35,7 @@ interface TrackerRow {
   examType: string;
   maxMarks: number;
   obtainedMarks: number;
-  percentage: number;
+  percentage: number | null;
   attendance?: number | null;
   isEnrolled?: boolean;
   evaluationState?: string;
@@ -54,13 +56,14 @@ interface TrackerRow {
 export const FacultyExamTrackerView: React.FC = () => {
   const [subjects, setSubjects] = useState<AssignedSubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
-  const [selectedExamType, setSelectedExamType] = useState<string>('UNIT_TEST_1');
+  const { components, selected, examType: selectedExamType, setExamType: setSelectedExamType, emptyMessage } =
+    usePublishedAssessments(selectedSubjectId);
+  const revision = React.useRef(0);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'INCOMPLETE' | 'SUBMITTED' | 'VERIFIED' | 'BELOW_70'>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   
   const [rows, setRows] = useState<TrackerRow[]>([]);
   const [isLoading, setIsLoading] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modals
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
@@ -72,46 +75,44 @@ export const FacultyExamTrackerView: React.FC = () => {
   const [verificationRemarks, setVerificationRemarks] = useState('Checked physically in assignment notebook. All 10 problem statements solved accurately.');
   const [isVerifyingSubmitting, setIsVerifyingSubmitting] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 4000);
-  };
+  const showToast = notify;
 
-  const fetchSubjects = async () => {
+  const fetchSubjects = React.useCallback(async () => {
     try {
       const res = await apiClient.get<AssignedSubjectItem[]>('/faculty/my-subjects');
       const list = res.data;
       setSubjects(list);
-      if (list.length > 0 && !selectedSubjectId) {
-        setSelectedSubjectId(list[0].subjectId);
-      }
+      if (list.length) setSelectedSubjectId(current => current || list[0].subjectId);
     } catch (err) {
       console.warn('Could not load subjects for tracker:', err);
     }
-  };
+  }, []);
 
-  const fetchTrackerData = async () => {
-    if (!selectedSubjectId) return;
+  const fetchTrackerData = React.useCallback(async () => {
+    const request = ++revision.current;
+    setRows([]);
+    if (!selectedSubjectId || !selectedExamType) {
+      setIsLoading(false);
+      return;
+    }
     setIsLoading(true);
     try {
       const data = await apiService.getFacultyExamTracker(selectedSubjectId, selectedExamType, statusFilter);
-      setRows(data);
+      if (request === revision.current) setRows(data);
     } catch (err) {
       console.warn('Could not load exam tracker rows:', err);
     } finally {
-      setIsLoading(false);
+      if (request === revision.current) setIsLoading(false);
     }
-  };
+  }, [selectedSubjectId, selectedExamType, statusFilter]);
 
   useEffect(() => {
     fetchSubjects();
-  }, []);
+  }, [fetchSubjects]);
 
   useEffect(() => {
-    if (selectedSubjectId) {
-      fetchTrackerData();
-    }
-  }, [selectedSubjectId, selectedExamType, statusFilter]);
+    void fetchTrackerData();
+  }, [fetchTrackerData]);
 
   const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || subjects[0] || {
     subjectId: 1,
@@ -128,8 +129,8 @@ export const FacultyExamTrackerView: React.FC = () => {
   );
 
   // KPI Calculations
-  const totalEvaluated = rows.length;
-  const scoredAbove70 = rows.filter(r => !r.scoredBelow70).length;
+  const totalEvaluated = rows.filter(r => r.percentage != null).length;
+  const scoredAbove70 = rows.filter(r => r.percentage != null && !r.scoredBelow70).length;
   const scoredBelow70Count = rows.filter(r => r.scoredBelow70).length;
   const incompleteCount = rows.filter(r => r.scoredBelow70 && !r.isPhysicallyVerified).length;
   const verifiedCount = rows.filter(r => r.isPhysicallyVerified).length;
@@ -167,9 +168,9 @@ export const FacultyExamTrackerView: React.FC = () => {
   };
 
   const handleExportCSV = () => {
-    const csvHeader = 'Roll Number,Student Name,Division,Subject,Exam Type,Marks Obtained,Max Marks,Percentage,Below 70% Flag,Assignment Status,Physically Verified,Verified By,Remarks\n';
+    const csvHeader = 'Roll Number,Student Name,Division,Subject,Exam Type,Marks Obtained,Max Marks,Percentage,Below Benchmark,Assignment Status,Physically Verified,Verified By,Remarks\n';
     const csvContent = filteredRows.map(r => 
-      `"${r.rollNumber}","${r.name}","${r.division}","${r.subjectCode} - ${r.subjectName}","${r.examType}",${r.obtainedMarks},${r.maxMarks},${r.percentage}%,${r.scoredBelow70 ? 'YES (<70%)' : 'NO (Clear)'},"${r.assignmentStatus}","${r.isPhysicallyVerified ? 'YES' : 'NO'}","${r.verifiedByFacultyName || 'N/A'}","${r.verificationRemarks || 'N/A'}"`
+      `"${r.rollNumber}","${r.name}","${r.division}","${r.subjectCode} - ${r.subjectName}","${r.examType}",${r.obtainedMarks ?? ''},${r.maxMarks ?? ''},${r.percentage == null ? '' : r.percentage + '%'},${r.percentage == null ? '' : r.scoredBelow70 ? 'YES' : 'NO'},"${r.assignmentStatus}","${r.isPhysicallyVerified ? 'YES' : 'NO'}","${r.verifiedByFacultyName || 'N/A'}","${r.verificationRemarks || 'N/A'}"`
     ).join('\n');
 
     const blob = new Blob([csvHeader + csvContent], { type: 'text/csv;charset=utf-8;' });
@@ -188,12 +189,6 @@ export const FacultyExamTrackerView: React.FC = () => {
     <div className="space-y-6 max-w-7xl mx-auto pb-10 font-sans animate-in fade-in">
       
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed top-5 right-5 z-50 px-4 py-3 rounded-xl bg-[#1E1F20] text-white text-xs font-semibold shadow-xl border border-white/10 flex items-center gap-2 animate-in slide-in-from-top-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green shrink-0" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Strip */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-[#E2E2DE] shadow-2xs">
@@ -205,7 +200,7 @@ export const FacultyExamTrackerView: React.FC = () => {
             Exam Results & Remedial Assignment Tracker
           </h1>
           <p className="text-xs text-[#737775] mt-1 max-w-2xl leading-relaxed">
-            Track student exam results test-wise. Students scoring <strong>&lt; 70%</strong> are automatically assigned remedial assignments. Review physical notebook submissions and mark them verified in one click.
+            Track student exam results test-wise. Students scoring below the course benchmark are automatically assigned remedial assignments. Review physical notebook submissions and mark them verified in one click.
           </p>
         </div>
 
@@ -244,17 +239,17 @@ export const FacultyExamTrackerView: React.FC = () => {
         <div className="bg-white p-3.5 rounded-xl border border-[#E2E2DE] shadow-2xs">
           <span className="text-[10px] font-bold text-[#737775] uppercase tracking-wider block">Total Evaluated</span>
           <div className="text-xl font-bold text-[#1E1F20] font-heading mt-0.5">{totalEvaluated}</div>
-          <span className="text-[11px] text-[#737775]">Allocated students</span>
+          <span className="text-[11px] text-[#737775]">Recorded results</span>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-[#E2E2DE] shadow-2xs">
-          <span className="text-[10px] font-bold text-academic-green-dark uppercase tracking-wider block">Scored &ge; 70% (Clear)</span>
+          <span className="text-[10px] font-bold text-academic-green-dark uppercase tracking-wider block">Benchmark met</span>
           <div className="text-xl font-bold text-academic-green-dark font-heading mt-0.5">{scoredAbove70}</div>
           <span className="text-[11px] text-academic-green font-medium">No remedial required</span>
         </div>
 
         <div className="bg-white p-3.5 rounded-xl border border-jit-red/20 bg-jit-red-light/20 shadow-2xs">
-          <span className="text-[10px] font-bold text-jit-red uppercase tracking-wider block">Scored &lt; 70%</span>
+          <span className="text-[10px] font-bold text-jit-red uppercase tracking-wider block">Scored below benchmark</span>
           <div className="text-xl font-bold text-jit-red font-heading mt-0.5">{scoredBelow70Count}</div>
           <span className="text-[11px] text-jit-red font-medium">Remedial Triggered</span>
         </div>
@@ -297,13 +292,12 @@ export const FacultyExamTrackerView: React.FC = () => {
             <span className="font-bold text-[#737775]">Exam / Test:</span>
             <select
               value={selectedExamType}
+              disabled={!components.length}
               onChange={(e) => setSelectedExamType(e.target.value)}
               className="px-3 py-1.5 rounded-lg border border-[#E2E2DE] bg-white font-semibold text-[#1E1F20] focus:outline-none focus:border-jit-red text-xs"
             >
-              <option value="UNIT_TEST_1">Unit Test 1 (UT1)</option>
-              <option value="IN_SEM">In-Semester Exam (In-Sem)</option>
-              <option value="UNIT_TEST_2">Unit Test 2 (UT2)</option>
-              <option value="PRELIM">Preliminary Exam (Prelim)</option>
+              {!components.length && <option value="">{emptyMessage}</option>}
+              {components.map(item => <option key={item.id} value={item.componentCode}>{item.displayName}</option>)}
             </select>
           </div>
 
@@ -316,10 +310,10 @@ export const FacultyExamTrackerView: React.FC = () => {
               className="px-3 py-1.5 rounded-lg border border-[#E2E2DE] bg-[#FBFBFA] font-bold text-[#1E1F20] focus:outline-none focus:border-jit-red text-xs"
             >
               <option value="ALL">All Students</option>
-              <option value="INCOMPLETE">⚠️ Only Incomplete (&lt; 70% Pending)</option>
+              <option value="INCOMPLETE">⚠️ Only Incomplete (pending verification)</option>
               <option value="SUBMITTED">Submitted for Physical Check</option>
               <option value="VERIFIED">Physically Verified</option>
-              <option value="BELOW_70">All Scored &lt; 70%</option>
+              <option value="BELOW_70">All Scored below benchmark</option>
             </select>
           </div>
 
@@ -355,10 +349,10 @@ export const FacultyExamTrackerView: React.FC = () => {
         <div className="p-4 border-b border-[#E2E2DE] bg-[#FBFBFA] flex flex-wrap items-center justify-between gap-3 text-xs">
           <div>
             <h2 className="font-bold text-[#1E1F20] font-heading text-sm">
-              {currentSubject.subjectCode} - {currentSubject.subjectName} · {selectedExamType} Performance Ledger
+              {currentSubject.subjectCode} - {currentSubject.subjectName} · {selected?.displayName ?? emptyMessage}
             </h2>
             <p className="text-[#737775] text-[11px] mt-0.5">
-              Automated 10-question remedial assignment triggers for any student scoring below 70%.
+              Automated 10-question remedial assignment triggers for any student scoring below the course benchmark.
             </p>
           </div>
           <div className="text-[11px] font-semibold px-2.5 py-1 rounded-lg bg-[#F0F0EC] text-[#1E1F20] border border-[#E2E2DE]">
@@ -391,7 +385,7 @@ export const FacultyExamTrackerView: React.FC = () => {
               ) : filteredRows.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-8 text-center text-xs text-[#737775]">
-                    No students match the selected filter criteria.
+                    {selectedExamType ? 'No students match the selected filter criteria.' : emptyMessage}
                   </td>
                 </tr>
               ) : (
@@ -427,20 +421,20 @@ export const FacultyExamTrackerView: React.FC = () => {
                       {r.isEnrolled === false ? <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-600 border border-gray-200">NOT_ENROLLED</span> : r.obtainedMarks != null ? `${r.obtainedMarks} / ${r.maxMarks != null ? r.maxMarks : '—'}` : <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200">NOT_RECORDED</span>}
                     </td>
 
-                    {/* Percentage & 70% Flag */}
+                    {/* Percentage and remediation */}
                     <td className="p-3.5 text-center">
                       <div className="flex flex-col items-center gap-1">
-                        <span className={`font-bold text-xs ${r.percentage < 70.0 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
+                        <span className={`font-bold text-xs ${r.percentage == null ? 'text-gray-500' : r.scoredBelow70 ? 'text-jit-red' : 'text-academic-green-dark'}`}>
                           {r.percentage != null ? `${r.percentage.toFixed(1)}%` : '--'}
                         </span>
-                        {r.scoredBelow70 ? (
+                        {r.percentage == null ? null : r.scoredBelow70 ? (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-jit-red-light text-jit-red border border-jit-red/20 inline-flex items-center gap-0.5">
                             <AlertTriangle className="w-2.5 h-2.5" />
-                            <span>&lt; 70% Required</span>
+                            <span>Remedial required</span>
                           </span>
                         ) : (
                           <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-academic-green-light text-academic-green-dark border border-academic-green/20">
-                            Clear (&ge; 70%)
+                            Benchmark met
                           </span>
                         )}
                       </div>
@@ -448,7 +442,7 @@ export const FacultyExamTrackerView: React.FC = () => {
 
                     {/* Remedial Status */}
                     <td className="p-3.5">
-                      {!r.scoredBelow70 ? (
+                      {r.percentage == null ? '—' : !r.scoredBelow70 ? (
                         <span className="inline-flex items-center gap-1 text-[11px] font-medium text-[#737775]">
                           <Check className="w-3.5 h-3.5 text-academic-green" />
                           <span>Not Required</span>
@@ -590,7 +584,7 @@ export const FacultyExamTrackerView: React.FC = () => {
 
       {/* 10 Questions Preview Modal */}
       {inspectQuestionsRow && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl border border-[#E2E2DE] animate-in fade-in zoom-in-95">
             
             <div className="p-4 border-b border-[#E2E2DE] bg-[#FBFBFA] flex items-center justify-between rounded-t-2xl">
@@ -599,7 +593,7 @@ export const FacultyExamTrackerView: React.FC = () => {
                   {inspectQuestionsRow.assignmentTitle || 'Remedial Assignment 10 Questions'}
                 </h3>
                 <p className="text-xs text-[#737775]">
-                  Student: {inspectQuestionsRow.name} ({inspectQuestionsRow.rollNumber}) · Score: {inspectQuestionsRow.percentage}% (&lt; 70%)
+                  Student: {inspectQuestionsRow.name} ({inspectQuestionsRow.rollNumber}) · Score: {inspectQuestionsRow.percentage}% (below benchmark)
                 </p>
               </div>
               <button
@@ -648,7 +642,7 @@ export const FacultyExamTrackerView: React.FC = () => {
 
       {/* Physical Verification Confirm Modal */}
       {verifyingRow && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4">
+        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 nslb-overlay animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-lg w-full flex flex-col shadow-2xl border border-[#E2E2DE] animate-in fade-in zoom-in-95">
             
             <div className="p-4 border-b border-[#E2E2DE] bg-[#FBFBFA] flex items-center justify-between rounded-t-2xl">
@@ -687,7 +681,7 @@ export const FacultyExamTrackerView: React.FC = () => {
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#737775]">Exam Score:</span>
-                  <span className="font-bold text-jit-red">{verifyingRow.percentage}% (&lt; 70%)</span>
+                  <span className="font-bold text-jit-red">{verifyingRow.percentage}% (below benchmark)</span>
                 </div>
                 <div className="flex justify-between">
                   <span className="text-[#737775]">Remedial Points Reward:</span>

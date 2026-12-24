@@ -5,7 +5,6 @@ import {
    Search, 
    Edit2, 
    Trash2, 
-   CheckCircle2, 
    AlertCircle, 
    X, 
    Save,
@@ -13,6 +12,8 @@ import {
    RotateCcw
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
+import { notify } from '../ui/notify';
+import { useConfirm } from '../ui/ConfirmDialog';
 
 export interface SubjectItem {
   id: number;
@@ -40,14 +41,15 @@ interface CurriculumManagementViewProps {
 }
 
 export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> = ({ departments, searchQuery = '' }) => {
+  const confirm = useConfirm();
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
-  const [selectedSemester, setSelectedSemester] = useState<number>(3);
+  // 0 = All Semesters (the default view)
+  const [selectedSemester, setSelectedSemester] = useState<number>(0);
   const [selectedDepartment, setSelectedDepartment] = useState<string>('ALL');
   const [statusFilter, setStatusFilter] = useState<'ACTIVE' | 'ARCHIVED' | 'ALL'>('ACTIVE');
   const [searchTerm, setSearchTerm] = useState('');
   const activeSearch = searchQuery || searchTerm;
   const [isLoading, setIsLoading] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Modal States
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
@@ -65,10 +67,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   const [formError, setFormError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  const showToast = notify;
 
   const fetchSubjects = async () => {
     setIsLoading(true);
@@ -113,7 +112,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
     setFormCategory(sub.category || 'THEORY');
     setFormCurriculumPattern(sub.curriculumPattern || 'Autonomous 2024');
     const existingTitles = sub.topics && sub.topics.length > 0
-      ? sub.topics.map(t => t.title.replace(/^Unit\s+\d+[:\.\-]\s*/i, ''))
+      ? sub.topics.map(t => t.title.replace(/^Unit\s+\d+[:.-]\s*/i, ''))
       : ['', '', '', '', ''];
     setFormTopics(existingTitles);
     setFormError('');
@@ -153,7 +152,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
         .map((t) => {
           const trimmed = t.trim();
           if (!trimmed) return '';
-          return trimmed.replace(/^Unit\s+\d+[:\.\-]\s*/i, '');
+          return trimmed.replace(/^Unit\s+\d+[:.-]\s*/i, '');
         })
         .filter(t => t.length > 0);
 
@@ -187,7 +186,13 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   };
 
   const handleArchiveSubject = async (id: number, code: string) => {
-    if (!window.confirm(`Are you sure you want to deactivate and archive course ${code}?`)) return;
+    const ok = await confirm({
+      title: `Archive course ${code}?`,
+      description: 'It is hidden from faculty and students until you restore it. Marks and history are kept.',
+      confirmLabel: 'Archive course',
+      tone: 'danger',
+    });
+    if (!ok) return;
     try {
       await apiClient.delete(`/subjects/${id}`);
       showToast(`Archived course ${code}`);
@@ -198,14 +203,19 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   };
 
   const handleRestoreSubject = async (id: number, code: string) => {
-    if (!window.confirm(`Restore archived course ${code}? It will become active and visible again.`)) return;
+    const ok = await confirm({
+      title: `Restore course ${code}?`,
+      description: 'It becomes active and visible to faculty and students again.',
+      confirmLabel: 'Restore course',
+    });
+    if (!ok) return;
     try {
       await apiClient.post(`/subjects/${id}/restore`);
       showToast(`Restored course ${code}`);
       fetchSubjects();
     } catch (err) {
       console.warn('Error restoring subject:', err);
-      window.alert(getApiErrorMessage(err, `Failed to restore course ${code}.`));
+      notify.error(getApiErrorMessage(err, `Failed to restore course ${code}.`));
     }
   };
 
@@ -214,7 +224,8 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
 
   const filteredSubjects = subjects.filter((s) => {
     const matchesSem = selectedSemester === 0 || s.semesterNumber === selectedSemester;
-    const matchesDept = selectedDepartment === 'ALL' || s.department.toLowerCase().includes(selectedDepartment.toLowerCase());
+    const matchesDept = selectedDepartment === 'ALL'
+      || (s.department || '').trim().toLowerCase() === selectedDepartment.trim().toLowerCase();
     const matchesSearch = s.code.toLowerCase().includes(activeSearch.toLowerCase()) || s.name.toLowerCase().includes(activeSearch.toLowerCase());
     const archived = isSubjectArchived(s);
     const matchesStatus =
@@ -225,12 +236,6 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
   return (
     <div className="space-y-4">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#1E1F20] text-white text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header & Controls */}
       <div className="bg-white rounded-2xl border border-[#E2E2DE] p-5 shadow-card space-y-4">
@@ -366,7 +371,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
               ) : filteredSubjects.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-xs text-[#737775]">
-                    No subjects found for Semester {selectedSemester !== 0 ? selectedSemester : 'All'}. Click "+ Add Course Subject" to create one.
+                    No subjects found{selectedSemester !== 0 ? ` for Semester ${selectedSemester}` : ''}. Click "+ Add Course Subject" to create one.
                   </td>
                 </tr>
               ) : (
@@ -460,7 +465,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
 
       {/* Add / Edit Course Modal */}
       {isAddModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs overflow-y-auto nslb-overlay animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-2xl w-full border border-[#E2E2DE] shadow-2xl overflow-hidden my-8 flex flex-col max-h-[92vh]">
             <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/80">
               <div className="flex items-center gap-3">
@@ -477,6 +482,7 @@ export const CurriculumManagementView: React.FC<CurriculumManagementViewProps> =
                 </div>
               </div>
               <button
+            aria-label="Close"
                 type="button"
                 onClick={() => setIsAddModalOpen(false)}
                 className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"

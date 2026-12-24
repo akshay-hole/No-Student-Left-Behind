@@ -139,7 +139,7 @@ export const CreateDepartmentModal: React.FC<CreateDepartmentModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E2E2DE] shadow-xl overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/70">
@@ -157,6 +157,7 @@ export const CreateDepartmentModal: React.FC<CreateDepartmentModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
           >

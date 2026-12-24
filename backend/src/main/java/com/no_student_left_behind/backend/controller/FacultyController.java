@@ -245,7 +245,7 @@ public class FacultyController {
     @GetMapping("/exam-tracker")
     public ResponseEntity<List<ExamTrackerRowDto>> getExamTracker(
             @RequestParam Long subjectId,
-            @RequestParam(defaultValue = "UNIT_TEST_1") String examType,
+            @RequestParam String examType,
             @RequestParam(required = false, defaultValue = "ALL") String statusFilter,
             @AuthenticationPrincipal UserDetails userDetails
     ) {
@@ -277,7 +277,7 @@ public class FacultyController {
         Long taskId = body != null && body.get("taskId") != null ? Long.valueOf(body.get("taskId").toString()) : null;
         Long studentProfileId = body != null && body.get("studentProfileId") != null ? Long.valueOf(body.get("studentProfileId").toString()) : null;
         Long subjectId = body != null && body.get("subjectId") != null ? Long.valueOf(body.get("subjectId").toString()) : null;
-        String examType = body != null && body.get("examType") != null ? body.get("examType").toString() : "UNIT_TEST_1";
+        String examType = body != null && body.get("examType") != null ? body.get("examType").toString() : null;
         String remarks = body != null && body.get("remarks") != null ? body.get("remarks").toString() : "Assignment checked physically.";
         return ResponseEntity.ok(facultyAssignmentService.verifyPhysicalAssignment(taskId, studentProfileId, subjectId, examType, remarks, userDetails));
     }

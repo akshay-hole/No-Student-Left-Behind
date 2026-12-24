@@ -23,7 +23,7 @@ public class FacultyAssignmentUploadRequest {
     private String assignmentType = "TEST_LINKED";
 
     /**
-     * "UNIT_TEST_1", "IN_SEM", "UNIT_TEST_2", "PRELIM", etc.
+     * Test-linked assignments reference the published component code.
      */
     private String examType;
 

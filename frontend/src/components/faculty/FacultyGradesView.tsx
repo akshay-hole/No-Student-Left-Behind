@@ -6,27 +6,25 @@ import {
   Printer, 
   PenTool, 
   Search, 
-  CheckCircle2, 
   ChevronDown,
   Layers
 } from 'lucide-react';
 import { RecordExamMarksModal } from './RecordExamMarksModal';
 import type { AssignedSubjectItem } from './TeachingAssignmentsCard';
 import apiClient from '../../services/apiClient';
+import { notify } from '../ui/notify';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
 
 interface GradeRow {
   studentId: number;
   rollNumber: string;
   name: string;
   division: string;
-  unitTest1: number;
-  inSem: number;
-  unitTest2: number;
-  termWork: number;
-  prelim: number;
-  totalScore: number;
-  maxTotal: number;
-  percent: number;
+  components: Array<{componentCode: string; displayName: string; obtainedMarks: number | null; maxMarks: number; status: string}>;
+  standing: string;
+  totalScore: number | null;
+  maxTotal: number | null;
+  percent: number | null;
   grade: string;
   isAtRisk: boolean;
   weakTopicAlert?: string | null;
@@ -36,49 +34,49 @@ export const FacultyGradesView: React.FC = () => {
   const [subjects, setSubjects] = useState<AssignedSubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [gradeRows, setGradeRows] = useState<GradeRow[]>([]);
-  const [classAverage, setClassAverage] = useState<number>(74.4);
-  const [atRiskCount, setAtRiskCount] = useState<number>(1);
+  const [classAverage, setClassAverage] = useState<number | null>(null);
+  const [atRiskCount, setAtRiskCount] = useState<number | null>(null);
   const [isLoadingGrades, setIsLoadingGrades] = useState<boolean>(false);
   const [isMarksModalOpen, setIsMarksModalOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = notify;
 
+  const latestRequest = React.useRef(0);
   const fetchGradeSheet = async (subjectId: number) => {
+    const request = ++latestRequest.current;
+    setGradeRows([]);
+    setClassAverage(null);
+    setAtRiskCount(null);
     setIsLoadingGrades(true);
     try {
       const res = await apiClient.get<any>(`/faculty/grade-sheet/${subjectId}`);
+      if (request !== latestRequest.current) return;
       const data = res.data;
-        if (data.rows && data.rows.length > 0) {
-          const mapped: GradeRow[] = data.rows.map((r: any) => ({
+      // Always replace the previous course's figures, even when this course has no marks yet.
+      const mapped: GradeRow[] = (data.rows ?? []).map((r: any) => ({
             studentId: r.studentProfileId,
             rollNumber: r.rollNumber,
             name: r.name,
             division: r.division || '—',
-            unitTest1: r.unitTest1 ?? 0,
-            inSem: r.inSem ?? 0,
-            unitTest2: r.unitTest2 ?? 0,
-            termWork: r.termWork ?? 0,
-            prelim: r.prelim ?? 0,
-            totalScore: r.totalScore ?? 0,
-            maxTotal: r.maxTotal ?? 185,
-            percent: r.percentage ?? 0,
-            grade: r.grade || 'F',
+            components: r.components ?? [],
+            standing: r.standing ?? 'Pending Evaluation',
+            totalScore: r.totalScore ?? null,
+            maxTotal: r.maxTotal ?? null,
+            percent: r.percentage ?? null,
+            grade: r.grade ?? 'PENDING',
             isAtRisk: !!r.isAtRisk,
             weakTopicAlert: r.weakTopicAlert
           }));
-          setGradeRows(mapped);
-          if (data.classAverage != null) setClassAverage(data.classAverage);
-          if (data.atRiskCount != null) setAtRiskCount(data.atRiskCount);
-          setIsLoadingGrades(false);
-          return;
-        }
+      setGradeRows(mapped);
+      setClassAverage(mapped.length > 0 ? data.classAverage ?? null : null);
+      setAtRiskCount(mapped.length > 0 ? data.atRiskCount ?? null : null);
     } catch (err) {
+      if (request !== latestRequest.current) return;
       console.warn('Could not load live grade sheet:', err);
+      setGradeRows([]);
+      setClassAverage(null);
+      setAtRiskCount(null);
     }
     setIsLoadingGrades(false);
   };
@@ -101,11 +99,6 @@ export const FacultyGradesView: React.FC = () => {
     fetchSubjects();
   }, []);
 
-  useEffect(() => {
-    if (selectedSubjectId) {
-      fetchGradeSheet(selectedSubjectId);
-    }
-  }, [selectedSubjectId]);
 
   const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || subjects[0] || {
     subjectId: 0,
@@ -124,11 +117,17 @@ export const FacultyGradesView: React.FC = () => {
     r.rollNumber.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
+  const columns = gradeRows[0]?.components ?? [];
+  const cell = (item: GradeRow['components'][number]) =>
+    item.status === 'RECORDED' ? item.obtainedMarks + ' / ' + item.maxMarks : item.status;
+
   const handleExportCSV = () => {
-    const csvHeader = 'Roll Number,Student Name,Division,Unit Test 1 (30),In-Sem (30),Unit Test 2 (30),Term Work (25),Prelim (70),Total Marks (185),Percentage,Grade,Status\n';
-    const csvContent = filteredRows.map(r => 
-      `"${r.rollNumber}","${r.name}","${r.division}",${r.unitTest1},${r.inSem},${r.unitTest2},${r.termWork},${r.prelim},${r.totalScore},${r.percent}%,${r.grade},"${r.isAtRisk ? 'Backlog Risk' : 'Clear'}"`
-    ).join('\n');
+    const csvLine = (values: unknown[]) => values.map(value =>
+      '"' + String(value ?? '').replaceAll('"', '""') + '"').join(',');
+    const csvHeader = csvLine(['Roll Number', 'Student Name', 'Division', ...columns.map(c => c.displayName),
+      'Total', 'Maximum', 'Percentage', 'Grade', 'Standing']) + '\n';
+    const csvContent = filteredRows.map(r => csvLine([r.rollNumber, r.name, r.division,
+      ...r.components.map(cell), r.totalScore, r.maxTotal, r.percent, r.grade, r.standing])).join('\n');
 
     const blob = new Blob([csvHeader + csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
@@ -149,12 +148,6 @@ export const FacultyGradesView: React.FC = () => {
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8 font-sans animate-in fade-in">
       {/* Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -170,7 +163,7 @@ export const FacultyGradesView: React.FC = () => {
               Official Course Grade Sheet & Assessment Ledger
             </h1>
             <p className="text-xs text-[#737775] mt-1 max-w-2xl">
-              Consolidated internal assessment ledger across semester unit tests, in-sem examinations, term work evaluations, and preliminary exam benchmarks.
+              Grades are calculated from the active assessments published for this subject.
             </p>
           </div>
         </div>
@@ -185,7 +178,7 @@ export const FacultyGradesView: React.FC = () => {
             className="px-4 py-2 text-xs font-semibold rounded-xl bg-jit-red hover:bg-jit-red-dark text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>Remedial Tracker (&lt; 70%) →</span>
+            <span>Remedial Tracker →</span>
           </button>
 
           <button
@@ -227,7 +220,12 @@ export const FacultyGradesView: React.FC = () => {
             <div className="relative mt-1.5">
               <select
                 value={selectedSubjectId || ''}
-                onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
+                disabled={subjects.length === 0}
+                onChange={(e) => {
+                  const id = Number(e.target.value);
+                  setSelectedSubjectId(id);
+                  void fetchGradeSheet(id);
+                }}
                 className="w-full appearance-none bg-[#F7F7F4] border border-[#E2E2DE] rounded-xl pl-3 pr-8 py-2 text-xs font-bold text-[#1E1F20] focus:outline-none focus:ring-1 focus:ring-jit-red cursor-pointer"
               >
                 {subjects.length > 0 ? (
@@ -237,7 +235,7 @@ export const FacultyGradesView: React.FC = () => {
                     </option>
                   ))
                 ) : (
-                  <option value={1}>CS502: Data Structures & Algorithms (TE - Sem 5 · Div A)</option>
+                  <option value="">No allocated courses yet</option>
                 )}
               </select>
               <ChevronDown className="w-4 h-4 text-[#737775] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -245,7 +243,7 @@ export const FacultyGradesView: React.FC = () => {
           </div>
           <div className="text-[11px] text-[#737775] mt-2 flex items-center gap-2">
             <Layers className="w-3.5 h-3.5 text-jit-red" />
-            <span>6 Units in Course Syllabus · Passing Mark: 50%</span>
+            <span>Only courses allocated to you are listed.</span>
           </div>
         </div>
 
@@ -254,9 +252,9 @@ export const FacultyGradesView: React.FC = () => {
             Class Average CIE
           </span>
           <div className="text-2xl font-bold text-academic-green-dark font-heading mt-1">
-            {classAverage}%
+            {classAverage != null ? <AnimatedNumber value={classAverage} suffix="%" /> : '—'}
           </div>
-          <span className="text-[11px] text-[#737775]">Above university qualifying mark</span>
+          <span className="text-[11px] text-[#737775]">{gradeRows.filter(row => row.percent != null).length} of {gradeRows.length} students evaluated</span>
         </div>
 
         <div className="bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs flex flex-col justify-between">
@@ -264,9 +262,13 @@ export const FacultyGradesView: React.FC = () => {
             Internal Backlog Risk
           </span>
           <div className="text-2xl font-bold text-jit-red font-heading mt-1">
-            {atRiskCount} {atRiskCount === 1 ? 'Student' : 'Students'}
+            {atRiskCount != null ? (
+              <>
+                <AnimatedNumber value={atRiskCount} /> {atRiskCount === 1 ? 'Student' : 'Students'}
+              </>
+            ) : '—'}
           </div>
-          <span className="text-[11px] text-jit-red font-semibold">&lt; 50% continuous marks</span>
+          <span className="text-[11px] text-jit-red font-semibold">Failed or absent</span>
         </div>
       </div>
 
@@ -305,12 +307,8 @@ export const FacultyGradesView: React.FC = () => {
               <tr>
                 <th className="p-3.5 font-bold">Roll No.</th>
                 <th className="p-3.5 font-bold">Student Name</th>
-                <th className="p-3.5 font-bold text-center">Unit Test 1 (30)</th>
-                <th className="p-3.5 font-bold text-center">In-Sem Exam (30)</th>
-                <th className="p-3.5 font-bold text-center">Unit Test 2 (30)</th>
-                <th className="p-3.5 font-bold text-center">Term Work (25)</th>
-                <th className="p-3.5 font-bold text-center">Prelim (70)</th>
-                <th className="p-3.5 font-bold text-center">Total (185)</th>
+                {columns.map(c => <th key={c.componentCode} className="p-3.5 font-bold text-center">{c.displayName}</th>)}
+                <th className="p-3.5 font-bold text-center">Total</th>
                 <th className="p-3.5 font-bold text-center">CIE %</th>
                 <th className="p-3.5 font-bold text-center">Grade</th>
                 <th className="p-3.5 font-bold text-center">Standing</th>
@@ -335,27 +333,13 @@ export const FacultyGradesView: React.FC = () => {
                       )}
                     </div>
                   </td>
-                  <td className={`p-3.5 text-center font-bold ${row.unitTest1 < 15 ? 'text-jit-red bg-jit-red-light/30' : 'text-[#1E1F20]'}`}>
-                    {row.unitTest1} / 30
-                  </td>
-                  <td className={`p-3.5 text-center font-bold ${row.inSem < 15 ? 'text-jit-red bg-jit-red-light/30' : 'text-[#1E1F20]'}`}>
-                    {row.inSem} / 30
-                  </td>
-                  <td className={`p-3.5 text-center font-bold ${row.unitTest2 < 15 ? 'text-jit-red bg-jit-red-light/30' : 'text-[#1E1F20]'}`}>
-                    {row.unitTest2} / 30
-                  </td>
-                  <td className="p-3.5 text-center font-bold text-[#1E1F20]">
-                    {row.termWork} / 25
-                  </td>
-                  <td className={`p-3.5 text-center font-bold ${row.prelim < 35 ? 'text-jit-red bg-jit-red-light/30' : 'text-[#1E1F20]'}`}>
-                    {row.prelim} / 70
-                  </td>
-                  <td className="p-3.5 text-center font-bold text-[#1E1F20]">
-                    {row.totalScore} / 185
+                  {row.components.map(c => <td key={c.componentCode} className="p-3.5 text-center font-bold">{cell(c)}</td>)}
+                  <td className="p-3.5 text-center font-bold">
+                    {row.totalScore == null ? '—' : row.totalScore + ' / ' + row.maxTotal}
                   </td>
                   <td className="p-3.5 text-center font-bold">
-                    <span className={row.percent < 60 ? 'text-jit-red' : 'text-academic-green-dark'}>
-                      {row.percent}%
+                    <span className={row.isAtRisk ? 'text-jit-red' : 'text-academic-green-dark'}>
+                      {row.percent == null ? '—' : row.percent + '%'}
                     </span>
                   </td>
                   <td className="p-3.5 text-center font-bold text-[#1E1F20]">
@@ -369,7 +353,7 @@ export const FacultyGradesView: React.FC = () => {
                         ? 'bg-jit-red-light text-jit-red border border-jit-red/20'
                         : 'bg-academic-green-light text-academic-green-dark border border-academic-green/20'
                     }`}>
-                      {row.isAtRisk ? 'Backlog Risk' : 'Cleared CIE'}
+                      {row.standing}
                     </span>
                   </td>
                 </tr>
@@ -389,7 +373,7 @@ export const FacultyGradesView: React.FC = () => {
             className="px-4 py-2 text-xs font-semibold rounded-xl bg-jit-red hover:bg-jit-red-dark text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
-            <span>Remedial Tracker (&lt; 70%) →</span>
+            <span>Remedial Tracker →</span>
           </button>
 
           <button

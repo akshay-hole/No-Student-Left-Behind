@@ -25,6 +25,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
 @SpringBootTest
+@org.springframework.transaction.annotation.Transactional
 @AutoConfigureMockMvc
 public class StudentSecurityAndOwnershipTest {
 
@@ -50,10 +51,8 @@ public class StudentSecurityAndOwnershipTest {
 
     @BeforeEach
     void setUp() {
-        List<StudentProfile> students = studentProfileRepository.findAllWithUser();
-        assertTrue(students.size() >= 2, "Database must have at least 2 student profiles for ownership tests.");
-        student1 = students.get(0);
-        student2 = students.get(1);
+        student1 = studentProfileRepository.findByUserUsername("ananya").orElseThrow();
+        student2 = studentProfileRepository.findByUserUsername("ananya_d").orElseThrow();
 
         student1Token = jwtTokenProvider.generateTokenFromUsername(student1.getUser().getUsername());
         student2Token = jwtTokenProvider.generateTokenFromUsername(student2.getUser().getUsername());

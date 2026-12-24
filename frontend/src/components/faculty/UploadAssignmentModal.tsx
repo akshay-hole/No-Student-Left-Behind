@@ -1,3 +1,4 @@
+import { usePublishedAssessments } from './usePublishedAssessments';
 import React, { useState, useEffect } from 'react';
 import { 
   X, 
@@ -31,10 +32,11 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
   onSuccess
 }) => {
   const [selectedSubjectId, setSelectedSubjectId] = useState<number>(() => {
-    return defaultSubjectId || (subjects[0]?.subjectId ?? 1);
+    return defaultSubjectId || (subjects[0]?.subjectId ?? 0);
   });
   const [assignmentType, setAssignmentType] = useState<'TEST_LINKED' | 'GENERAL'>('TEST_LINKED');
-  const [examType, setExamType] = useState<string>('UNIT_TEST_1');
+  const { components, selected, examType, setExamType, emptyMessage } =
+    usePublishedAssessments(isOpen ? selectedSubjectId : null);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [questions, setQuestions] = useState<string[]>([]);
@@ -59,15 +61,15 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
   useEffect(() => {
     if (currentSubject) {
       if (assignmentType === 'TEST_LINKED') {
-        const examName = examType === 'UNIT_TEST_1' ? 'Unit Test 1' : (examType === 'IN_SEM' ? 'In-Sem Exam' : (examType === 'UNIT_TEST_2' ? 'Unit Test 2' : 'Prelim'));
+        const examName = selected?.displayName ?? "";
         setTitle(`${examName} Remedial Assignment: ${currentSubject.subjectName}`);
-        setDescription(`Mandatory remedial assignment for students scoring below 70% in ${examName}. Complete all 10 problem statements in your assignment notebook and submit physically for faculty verification.`);
+        setDescription(`Mandatory remedial assignment for students scoring below the course benchmark in ${examName}. Complete all 10 problem statements in your assignment notebook and submit physically for faculty verification.`);
       } else {
         setTitle(`General Practice Assignment: ${currentSubject.subjectName}`);
         setDescription(`Coursework practice assignment covering core concepts in ${currentSubject.subjectName}. Solve all 10 questions and submit physically to faculty.`);
       }
     }
-  }, [selectedSubjectId, assignmentType, examType, currentSubject]);
+  }, [selectedSubjectId, assignmentType, selected, currentSubject]);
 
   // Auto-fill 10 subject questions
   const handleAutoFillQuestions = () => {
@@ -149,6 +151,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (assignmentType === 'TEST_LINKED' && !examType) return setErrorMsg(emptyMessage);
     if (!title.trim()) {
       setErrorMsg('Please enter an assignment title');
       return;
@@ -174,7 +177,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
         pointsReward
       });
 
-      onSuccess(`Assignment "${title}" uploaded successfully! Any student scoring < 70% in ${examType} is automatically assigned.`);
+      onSuccess('Assignment uploaded successfully.');
       onClose();
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || err.message || 'Failed to upload assignment.');
@@ -186,7 +189,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto nslb-overlay animate-in fade-in duration-200">
       <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-[#E2E2DE] animate-in fade-in zoom-in-95 duration-200">
         
         {/* Modal Header */}
@@ -205,6 +208,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             type="button"
             onClick={onClose}
             className="p-2 text-[#737775] hover:text-[#1E1F20] hover:bg-[#F0F0EC] rounded-xl transition-colors cursor-pointer"
@@ -242,7 +246,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
                 <div>
                   <div className="font-bold text-xs">Test-Linked Remedial Assignment</div>
                   <div className="text-[11px] text-[#737775] mt-0.5 leading-relaxed">
-                    Automatically assigned to students scoring <strong>&lt; 70%</strong> in this specific test
+                    Automatically assigned to students scoring below the configured benchmark in this specific test
                   </div>
                 </div>
               </button>
@@ -293,13 +297,12 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
                 </label>
                 <select
                   value={examType}
+                  disabled={!components.length}
                   onChange={(e) => setExamType(e.target.value)}
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-jit-red font-medium"
                 >
-                  <option value="UNIT_TEST_1">Unit Test 1 (UT1)</option>
-                  <option value="IN_SEM">In-Semester Examination (In-Sem)</option>
-                  <option value="UNIT_TEST_2">Unit Test 2 (UT2)</option>
-                  <option value="PRELIM">Preliminary University Exam (Prelim)</option>
+                  {!components.length && <option value="">{emptyMessage}</option>}
+                  {components.map(item => <option key={item.id} value={item.componentCode}>{item.displayName}</option>)}
                 </select>
               </div>
             ) : (
@@ -326,7 +329,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
               type="text"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Unit Test 1 Remedial Assignment: Operating Systems"
+              placeholder="Assignment title"
               className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-jit-red font-semibold text-[#1E1F20]"
               required
             />
@@ -448,7 +451,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
             <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 flex items-start gap-2.5 text-xs">
               <CheckCircle2 className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <div>
-                <span className="font-bold">Automated Remedial Trigger Active:</span> Any student who receives less than <strong>70% marks</strong> in this examination will automatically receive this 10-question assignment on their dashboard. You will be able to review their physical notebook submission and verify completion directly from your tracker.
+                <span className="font-bold">Automated Remedial Trigger Active:</span> Any student who receives a score below the configured benchmark in this examination will automatically receive this 10-question assignment on their dashboard. You will be able to review their physical notebook submission and verify completion directly from your tracker.
               </div>
             </div>
           )}
@@ -466,7 +469,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting}
+          disabled={isSubmitting || (assignmentType === 'TEST_LINKED' && !examType)}
               className="px-5 py-2 text-xs font-bold rounded-xl bg-jit-red text-white hover:bg-jit-red-dark shadow-sm transition-colors cursor-pointer flex items-center gap-1.5"
             >
               {isSubmitting ? (

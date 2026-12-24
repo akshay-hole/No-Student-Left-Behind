@@ -22,22 +22,6 @@ public class StudentCourseMarksDto {
     private Integer credits;
     private Double gradePoint;
 
-    // Legacy fixed component fields (kept for backward compatibility)
-    private Double unitTest1;
-    private Double unitTest1Max;
-
-    private Double inSem;
-    private Double inSemMax;
-
-    private Double unitTest2;
-    private Double unitTest2Max;
-
-    private Double termWork;
-    private Double termWorkMax;
-
-    private Double prelim;
-    private Double prelimMax;
-
     // Evaluated aggregates
     private Double totalObtained;
     private Double totalMax;

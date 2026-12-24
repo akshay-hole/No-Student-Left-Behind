@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Compass, CheckCircle2, AlertCircle, Sparkles, ChevronRight, RotateCw, BookOpen, AlertTriangle, ArrowRight, Info } from 'lucide-react';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { Link } from 'react-router-dom';
+import { navigateToTab } from '../../services/facultyInsights';
 import type { CareerPathRecommendation } from '../../types/dashboard';
 import { AI_ADVISORY_NOTE, isAiFallback } from '../../services/aiLabels';
 
@@ -16,22 +16,22 @@ let lastFetchedStudentId: number | undefined = undefined;
 
 export const CareerGuidanceView: React.FC = () => {
   const { user } = useAuth();
+  const profileId = user?.studentProfileId ? Number(user.studentProfileId) : undefined;
+  return <StudentGuidance key={profileId} profileId={profileId} />;
+};
+
+function StudentGuidance({ profileId }: { profileId?: number }) {
   const [rec, setRec] = useState<ExtendedRecommendation | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchGuidance = async (showRefresh = false) => {
-    const profileId = user?.studentProfileId ? Number(user.studentProfileId) : undefined;
-
+  const fetchGuidance = React.useCallback(async (showRefresh = false) => {
     if (showRefresh) {
       setIsRefreshing(true);
+      setError(null);
       inFlightCareerPromise = null;
-    } else {
-      setIsLoading(true);
     }
-    setError(null);
-
     try {
       if (!showRefresh && inFlightCareerPromise && lastFetchedStudentId === profileId) {
         const cachedResult = await inFlightCareerPromise;
@@ -53,11 +53,11 @@ export const CareerGuidanceView: React.FC = () => {
       setIsRefreshing(false);
       inFlightCareerPromise = null;
     }
-  };
+  }, [profileId]);
 
   useEffect(() => {
-    fetchGuidance(false);
-  }, [user?.studentProfileId]);
+    void fetchGuidance(false);
+  }, [fetchGuidance]);
 
   return (
     <div className="space-y-5 animate-in fade-in">
@@ -175,7 +175,7 @@ export const CareerGuidanceView: React.FC = () => {
               </div>
             </div>
 
-            {/* Subject-Level Skill Gaps (< 70%) */}
+            {/* Subject-Level Skill Gaps */}
             {(() => {
               const hasNoGaps = !rec.skillGaps || rec.skillGaps.length === 0 || rec.skillGaps.every(g => g.toLowerCase().includes('no subject-level') || g.toLowerCase().includes('no active'));
               if (hasNoGaps) {
@@ -199,14 +199,15 @@ export const CareerGuidanceView: React.FC = () => {
                 <div className="p-4 rounded-xl bg-[#FDF2F2] border border-[#F8D7DA] space-y-2.5">
                   <div className="flex items-center justify-between">
                     <h4 className="text-xs font-bold text-jit-red flex items-center gap-1.5 uppercase tracking-wider">
-                      <AlertCircle className="w-4 h-4 text-jit-red" /> Current Subject Skill Gaps (&lt; 70%)
+                      <AlertCircle className="w-4 h-4 text-jit-red" /> Current Subject Skill Gaps
                     </h4>
-                    <Link
-                      to="/student/exam-assessments"
-                      className="text-[11px] font-semibold text-jit-red hover:underline flex items-center gap-1"
+                    <button
+                      type="button"
+                      onClick={() => navigateToTab('exam-assessments', '/student/exam-assessments')}
+                      className="group text-[11px] font-semibold text-jit-red hover:underline flex items-center gap-1 cursor-pointer"
                     >
-                      Remedial Assignments <ArrowRight className="w-3 h-3" />
-                    </Link>
+                      Remedial Assignments <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
+                    </button>
                   </div>
                   <div className="space-y-2">
                     {rec.skillGaps.map((gap, i) => (

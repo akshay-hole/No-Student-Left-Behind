@@ -7,9 +7,15 @@ import {
   X,
   CheckCircle2,
   LogOut,
-  KeyRound
+  KeyRound,
+  Command as CommandIcon
 } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
+import { toast } from 'sonner';
 import { useAuth } from '../../context/AuthContext';
+import { useDismiss } from '../ui/useDismiss';
+import { CommandPalette } from './CommandPalette';
+import { PALETTE_SHORTCUT } from './navItems';
 import type { OptionBDashboardData } from '../../services/mockOptionBData';
 import type { NavTab } from './Sidebar';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -24,7 +30,18 @@ interface NavbarProps {
   onSearchChange: (query: string) => void;
   onNavigateLogin?: () => void;
   onNavigateTab?: (tab: NavTab) => void;
+  currentTab?: NavTab;
 }
+
+/** Dropdown panels drop in from the top-right corner they are anchored to. */
+const DROPDOWN_MOTION = {
+  initial: { opacity: 0, scale: 0.96, y: -6 },
+  animate: { opacity: 1, scale: 1, y: 0 },
+  // Closing is quick, so a closing menu never catches a stray click.
+  exit: { opacity: 0, scale: 0.97, y: -4, transition: { duration: 0.12, ease: 'easeIn' as const } },
+  transition: { type: 'spring' as const, stiffness: 520, damping: 34 },
+  style: { transformOrigin: 'top right' },
+};
 
 const NOTICE_TONE: Record<NoticeTone, string> = {
   critical: 'border-l-jit-red',
@@ -40,15 +57,26 @@ export const Navbar: React.FC<NavbarProps> = ({
   searchQuery,
   onSearchChange,
   onNavigateLogin,
-  onNavigateTab
+  onNavigateTab,
+  currentTab
 }) => {
   const { user, logout } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const notificationsRef = useDismiss<HTMLDivElement>(showNotifications, () => setShowNotifications(false));
+  const userMenuRef = useDismiss<HTMLDivElement>(showUserMenu, () => setShowUserMenu(false));
   const { notices, loaded: noticesLoaded, refresh: refreshNotices } = useAttendanceNotices(user?.role);
 
   const currentRole = user?.role || 'STUDENT';
+
+  const signOut = () => {
+    setShowUserMenu(false);
+    logout();
+    toast('Signed out', { description: 'See you next time.' });
+    if (onNavigateLogin) onNavigateLogin();
+  };
 
   return (
     <>
@@ -102,25 +130,46 @@ export const Navbar: React.FC<NavbarProps> = ({
         {/* Right: Alerts & Profile */}
         <div className="flex items-center gap-2 md:gap-3 relative">
 
+          {/* Quick jump (Ctrl+K) */}
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="group flex items-center gap-2 pl-2.5 pr-2 py-1.5 rounded-full text-[#454746] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
+            aria-label={`Quick jump to any page (${PALETTE_SHORTCUT})`}
+            title={`Quick jump (${PALETTE_SHORTCUT})`}
+          >
+            <CommandIcon className="w-4 h-4 transition-transform duration-200 group-hover:rotate-12" />
+            <span className="hidden lg:inline text-xs font-medium">Jump to</span>
+            <kbd className="hidden lg:inline text-[10px] font-semibold text-[#737775] bg-white border border-[#E2E2DE] rounded px-1.5 py-0.5">
+              {PALETTE_SHORTCUT}
+            </kbd>
+          </button>
+
           {/* Notification Button */}
-          <div className="relative">
+          <div className="relative" ref={notificationsRef}>
             <button
               onClick={() => {
                 if (!showNotifications) refreshNotices();
                 setShowNotifications(!showNotifications);
+                setShowUserMenu(false);
               }}
+              aria-expanded={showNotifications}
               className="p-2 rounded-full hover:bg-[#E5E5E2] text-[#454746] transition-colors relative cursor-pointer"
               aria-label={notices.length > 0 ? `Notifications (${notices.length})` : 'Notifications'}
             >
               <Bell className="w-4 h-4" />
               {notices.length > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-jit-red rounded-full ring-2 ring-[#F7F7F4]"></span>
+                <span className="absolute top-1.5 right-1.5 flex w-2 h-2">
+                  <span className="absolute inset-0 rounded-full bg-jit-red opacity-60 animate-ping" />
+                  <span className="relative w-2 h-2 bg-jit-red rounded-full ring-2 ring-[#F7F7F4]" />
+                </span>
               )}
             </button>
 
             {/* Notifications Dropdown */}
+            <AnimatePresence>
             {showNotifications && (
-              <div className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-lg border border-[#E2E2DE] p-3 z-50 animate-in fade-in slide-in-from-top-2">
+              <motion.div key="notices" {...DROPDOWN_MOTION} className="absolute right-0 mt-2 w-80 bg-white rounded-xl shadow-pop border border-[#E2E2DE] p-3 z-50">
                 <div className="flex items-center justify-between pb-2 mb-2 border-b border-[#E2E2DE]">
                   <span className="font-semibold text-xs text-[#1E1F20] uppercase tracking-wider">
                     {currentRole === 'STUDENT' ? 'Attendance Alerts' : 'Attendance Follow-ups'}
@@ -135,31 +184,39 @@ export const Navbar: React.FC<NavbarProps> = ({
                       {noticesLoaded ? 'Nothing needs your attention right now.' : 'Loading…'}
                     </p>
                   ) : (
-                    notices.map((n) => (
-                      <button
+                    notices.map((n, i) => (
+                      <motion.button
                         key={n.key}
+                        initial={{ opacity: 0, x: 6 }}
+                        animate={{ opacity: 1, x: 0 }}
+                        transition={{ delay: 0.04 * i }}
                         type="button"
                         onClick={() => {
                           if (n.view) requestAttendanceView(n.view);
                           onNavigateTab?.(n.tab);
                           setShowNotifications(false);
                         }}
-                        className={`w-full text-left p-2 bg-[#F7F7F4] hover:bg-[#EFEFEC] rounded-lg border-l-4 ${NOTICE_TONE[n.tone]} cursor-pointer`}
+                        className={`w-full text-left p-2 bg-[#F7F7F4] hover:bg-[#EFEFEC] rounded-lg border-l-4 ${NOTICE_TONE[n.tone]} cursor-pointer transition-colors`}
                       >
                         <p className="font-medium text-[#1E1F20]">{n.title}</p>
                         <p className="text-[11px] text-[#737775]">{n.text}</p>
-                      </button>
+                      </motion.button>
                     ))
                   )}
                 </div>
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
 
           {/* User Profile Pill */}
-          <div className="relative">
+          <div className="relative" ref={userMenuRef}>
             <button
-              onClick={() => setShowUserMenu(!showUserMenu)}
+              onClick={() => {
+                setShowUserMenu(!showUserMenu);
+                setShowNotifications(false);
+              }}
+              aria-expanded={showUserMenu}
               className="flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-full hover:bg-[#E5E5E2] transition-colors focus:outline-none cursor-pointer"
             >
               <div 
@@ -176,12 +233,13 @@ export const Navbar: React.FC<NavbarProps> = ({
                   {user?.department || data.student.branch}
                 </div>
               </div>
-              <ChevronDown className="w-3.5 h-3.5 text-[#737775]" />
+              <ChevronDown className={`w-3.5 h-3.5 text-[#737775] transition-transform duration-200 ${showUserMenu ? 'rotate-180' : ''}`} />
             </button>
 
             {/* Profile Dropdown */}
+            <AnimatePresence>
             {showUserMenu && (
-              <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-lg border border-[#E2E2DE] p-3 z-50 animate-in fade-in slide-in-from-top-2">
+              <motion.div key="user-menu" {...DROPDOWN_MOTION} className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-pop border border-[#E2E2DE] p-3 z-50">
                 <div className="flex items-center gap-2.5 pb-3 border-b border-[#E2E2DE]">
                   <div 
                     className="w-10 h-10 rounded-full text-white flex items-center justify-center font-bold text-sm"
@@ -219,11 +277,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
                   <div className="border-t border-[#E2E2DE] pt-1.5">
                     <button
-                      onClick={() => {
-                        logout();
-                        setShowUserMenu(false);
-                        if (onNavigateLogin) onNavigateLogin();
-                      }}
+                      onClick={signOut}
                       className="w-full flex items-center gap-2 px-2 py-1.5 text-xs text-jit-red hover:bg-jit-red-light rounded-lg transition-colors cursor-pointer font-medium"
                     >
                       <LogOut className="w-3.5 h-3.5" />
@@ -231,13 +285,23 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   </div>
                 </div>
-              </div>
+              </motion.div>
             )}
+            </AnimatePresence>
           </div>
         </div>
       </div>
     </header>
     {showChangePassword && <ChangePasswordModal onClose={() => setShowChangePassword(false)} />}
+    <CommandPalette
+      open={paletteOpen}
+      onOpenChange={setPaletteOpen}
+      role={user?.role}
+      currentTab={currentTab}
+      onNavigate={(tab) => onNavigateTab?.(tab)}
+      onChangePassword={() => setShowChangePassword(true)}
+      onSignOut={signOut}
+    />
     </>
   );
 };

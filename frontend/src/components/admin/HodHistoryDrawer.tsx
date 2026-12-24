@@ -51,7 +51,7 @@ export const HodHistoryDrawer: React.FC<HodHistoryDrawerProps> = ({
   if (!isOpen || !department) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex justify-end bg-black/50 backdrop-blur-xs nslb-overlay animate-in fade-in duration-200">
       <div className="bg-white w-full max-w-md h-full shadow-2xl flex flex-col border-l border-[#E2E2DE] animate-in slide-in-from-right duration-200">
         <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/80">
           <div className="flex items-center gap-3">
@@ -68,6 +68,7 @@ export const HodHistoryDrawer: React.FC<HodHistoryDrawerProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"

@@ -1,5 +1,8 @@
 import React from 'react';
 import { BookOpen, Layers, ClipboardList } from 'lucide-react';
+import { motion } from 'motion/react';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { AnimatedBar } from '../ui/AnimatedBar';
 
 interface MetricCardsProps {
   subjectsCount: number;
@@ -32,7 +35,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
         </div>
         <div>
           <div className="text-xl font-bold text-[#1E1F20] font-heading leading-tight">
-            {subjectsCount}
+            <AnimatedNumber value={subjectsCount} />
           </div>
           <div className="text-[11px] font-medium text-[#737775] leading-tight">
             Subjects
@@ -48,7 +51,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
           </div>
           <div>
             <div className="text-xl font-bold text-[#1E1F20] font-heading leading-tight">
-              {topicsMastered} / {totalTopics}
+              <AnimatedNumber value={topicsMastered} /> / {totalTopics}
             </div>
             <div className="text-[11px] font-medium text-[#737775] leading-tight">
               Topics Mastered
@@ -57,10 +60,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
         </div>
         {/* Subtle green progress bar */}
         <div className="w-full bg-[#E5E5E2] h-1.5 rounded-full mt-3 overflow-hidden">
-          <div 
-            className="bg-academic-green h-full rounded-full transition-all duration-500 ease-out"
-            style={{ width: `${masteryPercentage}%` }}
-          />
+          <AnimatedBar percent={masteryPercentage} className="bg-academic-green h-full rounded-full" />
         </div>
       </div>
 
@@ -71,7 +71,7 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
         </div>
         <div>
           <div className="text-xl font-bold text-[#1E1F20] font-heading leading-tight">
-            {pendingTasksCount}
+            <AnimatedNumber value={pendingTasksCount} />
           </div>
           <div className="text-[11px] font-medium text-[#737775] leading-tight">
             Pending Tasks
@@ -91,23 +91,24 @@ export const MetricCards: React.FC<MetricCardsProps> = ({
               strokeWidth="4"
               fill="none"
             />
-            <circle
+            <motion.circle
               cx="26"
               cy="26"
               r={radius}
               stroke="#88BD2F"
               strokeWidth="4"
               strokeDasharray={circumference}
-              strokeDashoffset={strokeDashoffset}
+              initial={{ strokeDashoffset: circumference }}
+              animate={{ strokeDashoffset }}
+              transition={{ duration: 1.1, delay: 0.15, ease: [0.16, 1, 0.3, 1] }}
               strokeLinecap="round"
               fill="none"
-              className="transition-all duration-700 ease-out"
             />
           </svg>
         </div>
         <div>
           <div className="text-xl font-bold text-[#1E1F20] font-heading leading-tight">
-            {overallProgressPercent}%
+            <AnimatedNumber value={overallProgressPercent} suffix="%" />
           </div>
           <div className="text-[11px] font-medium text-[#737775] leading-tight">
             Overall Progress

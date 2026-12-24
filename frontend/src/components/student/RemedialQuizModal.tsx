@@ -207,7 +207,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in">
+    <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4 animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-2xl w-full max-h-[92vh] flex flex-col border border-[#E2E2DE] shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-5 border-b border-[#E2E2DE] bg-[#FBFBFA] flex items-center justify-between">
@@ -236,6 +236,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
           </div>
 
           <button
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#EAEAE6] transition-colors cursor-pointer"
           >

@@ -39,16 +39,6 @@ export interface CourseMarks {
   instructorName: string;
   credits?: number;
   gradePoint?: number | null;
-  unitTest1?: number | null;
-  unitTest1Max?: number | null;
-  inSem?: number | null;
-  inSemMax?: number | null;
-  unitTest2?: number | null;
-  unitTest2Max?: number | null;
-  termWork?: number | null;
-  termWorkMax?: number | null;
-  prelim?: number | null;
-  prelimMax?: number | null;
   totalObtained?: number | null;
   totalMax?: number | null;
   overallPercentage?: number | null;
@@ -133,23 +123,24 @@ interface AcademicHistoryViewProps {
 
 export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavigateTab: _onNavigateTab }) => {
   const [activeTab, setActiveTab] = useState<'exam-assessments' | 'cie-marks' | 'four-year'>('exam-assessments');
-  const [transcript, setTranscript] = useState<StudentTranscript | null>(null);
   const [history, setHistory] = useState<StudentLongitudinalHistory | null>(null);
   const [selectedSemester, setSelectedSemester] = useState<number | 'ALL'>('ALL');
   const [isLoading, setIsLoading] = useState<boolean>(true);
 
+  const transcript: StudentTranscript | null = history && {
+    ...history,
+    courses: history.semesters
+      .filter(term => selectedSemester === 'ALL'
+        ? term.semesterNumber <= history.currentSemester
+        : term.semesterNumber === selectedSemester)
+      .flatMap(term => term.courses),
+  };
+
   const loadData = async () => {
-    setIsLoading(true);
     try {
-      const [histData, transData] = await Promise.all([
-        apiService.getAcademicHistory(),
-        apiService.getTranscript()
-      ]);
-      setHistory(histData);
-      setTranscript(transData);
-      if (transData?.currentSemester) {
-        setSelectedSemester(transData.currentSemester);
-      }
+      const data = await apiService.getAcademicHistory();
+      setHistory(data);
+      setSelectedSemester(data.currentSemester ?? 'ALL');
     } catch (err) {
       console.warn('Could not load student longitudinal academic history:', err);
     } finally {
@@ -158,36 +149,27 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
   };
 
   useEffect(() => {
-    loadData();
+    void loadData();
   }, []);
-
-  const handleSemesterChange = async (sem: number | 'ALL') => {
-    setSelectedSemester(sem);
-    if (sem === 'ALL') {
-      try {
-        const transData = await apiService.getTranscript();
-        setTranscript(transData);
-      } catch (err) {
-        console.warn('Error fetching all courses transcript:', err);
-      }
-    } else {
-      try {
-        const transData = await apiService.getTranscript(undefined, sem);
-        setTranscript(transData);
-      } catch (err) {
-        console.warn(`Error fetching semester ${sem} transcript:`, err);
-      }
-    }
-  };
 
   const handleExportCSV = () => {
     if (!transcript || !transcript.courses) return;
-    const header = 'Subject Code,Subject Name,Semester,Instructor,Credits,Attendance %,UT-1,In-Sem,UT-2,Term Work,Prelim,Total,Percentage,Grade,Standing,Remedial Status\n';
-    const rows = transcript.courses.map(c => 
-      `"${c.subjectCode}","${c.subjectName}","Sem ${c.semesterNumber}","${c.instructorName}",${c.credits || 4},${c.attendancePercentage != null ? c.attendancePercentage + '%' : 'N/A'},${c.unitTest1 ?? 'N/A'},${c.inSem ?? 'N/A'},${c.unitTest2 ?? 'N/A'},${c.termWork ?? 'N/A'},${c.prelim ?? 'N/A'},${c.totalObtained ?? 'Pending'},${c.overallPercentage ? c.overallPercentage + '%' : 'Pending'},${c.grade},"${c.standing}","${c.remedialDrillRequired ? 'Remedial Required (< 70%)' : 'Competency Met'}"`
-    ).join('\n');
-
-    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const codes = [...new Set(transcript.courses.flatMap(course =>
+      (course.components ?? []).map(component => component.componentCode)))];
+    const header = ['Subject Code', 'Subject Name', 'Semester', 'Instructor', 'Credits', 'Attendance %',
+      ...codes, 'Total', 'Percentage', 'Grade', 'Standing', 'Remedial Status'];
+    const rows = transcript.courses.map(course => {
+      const components = new Map((course.components ?? []).map(item => [item.componentCode, item]));
+      return [course.subjectCode, course.subjectName, course.semesterNumber, course.instructorName,
+        course.credits, course.attendancePercentage, ...codes.map(code => {
+          const item = components.get(code);
+          return item?.status === 'RECORDED' ? item.obtainedMarks : item?.status;
+        }), course.totalObtained, course.overallPercentage, course.grade, course.standing,
+        course.overallPercentage == null ? course.assessmentStatus : course.remedialDrillRequired ? 'Required' : 'Not required'];
+    });
+    const csv = [header, ...rows].map(row => row.map(value =>
+      '"' + String(value ?? '').replaceAll('"', '""') + '"').join(',')).join('\r\n');
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
@@ -195,6 +177,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   return (
@@ -304,7 +287,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
           }`}
         >
           <FileSpreadsheet className="w-3.5 h-3.5" />
-          <span>Exam-Wise Marks & Remedial Assignments (&lt; 70%)</span>
+          <span>Exam-Wise Marks & Remedial Assignments</span>
         </button>
 
         <button
@@ -354,7 +337,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
-                onClick={() => handleSemesterChange('ALL')}
+                onClick={() => setSelectedSemester('ALL')}
                 className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                   selectedSemester === 'ALL'
                     ? 'bg-[#1E1F20] text-white'
@@ -367,7 +350,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                 <button
                   key={num}
                   type="button"
-                  onClick={() => handleSemesterChange(num)}
+                  onClick={() => setSelectedSemester(num)}
                   className={`px-2.5 py-1 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
                     selectedSemester === num
                       ? 'bg-jit-red text-white'
@@ -387,7 +370,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                   Continuous Internal Evaluation (CIE) Ledger · {selectedSemester === 'ALL' ? 'All Enrolled Courses' : `Semester ${selectedSemester}`}
                 </h2>
                 <p className="text-xs text-[#737775] mt-0.5">
-                  Exam components recorded directly by allocated faculty. Passing threshold: 50% composite. Subject remediation required below 70%.
+                  Exam components recorded directly by allocated faculty. Grades and remediation follow the published assessment scheme.
                 </p>
               </div>
 
@@ -460,7 +443,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                                   key={compIdx}
                                   className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
                                     comp.status === 'RECORDED'
-                                      ? (comp.percentage != null && comp.percentage < 50.0
+                                      ? (comp.isPassed === false
                                           ? 'bg-jit-red-light/40 border-jit-red/20 text-jit-red font-bold'
                                           : 'bg-white border-[#E2E2DE] text-[#1E1F20]')
                                       : comp.status === 'ABSENT'
@@ -482,12 +465,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                             </div>
                           ) : (
                             <div className="flex flex-wrap gap-1 justify-center text-[10px] text-[#737775]">
-                              {c.unitTest1 != null && <span>UT1: {c.unitTest1}/{c.unitTest1Max}</span>}
-                              {c.inSem != null && <span>InSem: {c.inSem}/{c.inSemMax}</span>}
-                              {c.unitTest2 != null && <span>UT2: {c.unitTest2}/{c.unitTest2Max}</span>}
-                              {c.termWork != null && <span>TW: {c.termWork}/{c.termWorkMax}</span>}
-                              {c.prelim != null && <span>Prelim: {c.prelim}/{c.prelimMax}</span>}
-                              {c.unitTest1 == null && c.inSem == null && <span>Pending Evaluation</span>}
+                              <span>No active assessments</span>
                             </div>
                           )}
                         </td>
@@ -500,7 +478,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                         </td>
                         <td className="p-3.5 text-center font-bold">
                           {c.overallPercentage != null ? (
-                            <span className={c.overallPercentage < 50.0 ? 'text-jit-red' : (c.overallPercentage < 70.0 ? 'text-amber-600' : 'text-academic-green-dark')}>
+                            <span className={c.grade === 'F' || c.grade === 'AB' ? 'text-jit-red' : (c.remedialDrillRequired ? 'text-amber-600' : 'text-academic-green-dark')}>
                               {c.overallPercentage}%
                             </span>
                           ) : (
@@ -536,7 +514,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
                             <div className="flex flex-col gap-1 items-start">
                               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1.5 py-0.5 rounded">
                                 <AlertTriangle className="w-3 h-3" />
-                                <span>Remedial Gap: &lt; 70%</span>
+                                <span>Remediation required</span>
                               </span>
                               <button
                                 type="button"
@@ -578,7 +556,7 @@ export const AcademicHistoryView: React.FC<AcademicHistoryViewProps> = ({ onNavi
               </span>
               <button
                 type="button"
-                onClick={loadData}
+                onClick={() => { setIsLoading(true); void loadData(); }}
                 className="text-jit-red font-semibold hover:underline cursor-pointer"
               >
                 ↻ Refresh Live Scores

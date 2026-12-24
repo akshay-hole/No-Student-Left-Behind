@@ -3,10 +3,13 @@ package com.no_student_left_behind.backend.controller;
 import com.no_student_left_behind.backend.dto.CreateSubjectRequest;
 import com.no_student_left_behind.backend.dto.SubjectResponseDto;
 import com.no_student_left_behind.backend.dto.SyllabusTopicDto;
+import com.no_student_left_behind.backend.service.CatalogScopeService;
 import com.no_student_left_behind.backend.service.SubjectService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -18,28 +21,56 @@ public class SubjectController {
 
     private final SubjectService subjectService;
     private final com.no_student_left_behind.backend.service.DepartmentScopeService departmentScopeService;
+    private final CatalogScopeService catalogScopeService;
 
+    /**
+     * Subjects the caller may see: everything for ADMIN, only their own departments for a
+     * department admin (a Computer Engineering admin never gets Information Technology subjects),
+     * own department plus allocated subjects for faculty, own branch for students.
+     */
     @GetMapping
     public ResponseEntity<List<SubjectResponseDto>> getAllSubjects(
             @RequestParam(required = false) Integer semesterNumber,
-            @RequestParam(required = false) String department
+            @RequestParam(required = false) String department,
+            @AuthenticationPrincipal UserDetails caller
     ) {
+        CatalogScopeService.View view = catalogScopeService.viewFor(caller);
+        boolean byDepartment = department != null && !department.isBlank();
+        List<SubjectResponseDto> subjects;
         if (semesterNumber != null) {
-            return ResponseEntity.ok(subjectService.getSubjectsBySemester(semesterNumber));
+            subjects = subjectService.getSubjectsBySemester(semesterNumber);
+            if (byDepartment) {
+                String wanted = CatalogScopeService.normalize(department);
+                subjects = subjects.stream()
+                        .filter(s -> wanted.equals(CatalogScopeService.normalize(s.getDepartment())))
+                        .toList();
+            }
+        } else if (byDepartment) {
+            subjects = subjectService.getSubjectsByDepartment(department.trim());
+        } else {
+            subjects = subjectService.getAllSubjects();
         }
-        if (department != null && !department.isBlank()) {
-            return ResponseEntity.ok(subjectService.getSubjectsByDepartment(department));
-        }
-        return ResponseEntity.ok(subjectService.getAllSubjects());
+        return ResponseEntity.ok(catalogScopeService.filterListed(
+                view, subjects, SubjectResponseDto::getId, SubjectResponseDto::getDepartment));
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<SubjectResponseDto> getSubjectById(@PathVariable Long id) {
-        return ResponseEntity.ok(subjectService.getSubjectById(id));
+    public ResponseEntity<SubjectResponseDto> getSubjectById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails caller
+    ) {
+        SubjectResponseDto subject = subjectService.getSubjectById(id);
+        catalogScopeService.requireOpen(catalogScopeService.viewFor(caller), subject.getId(), subject.getDepartment());
+        return ResponseEntity.ok(subject);
     }
 
     @GetMapping("/{id}/topics")
-    public ResponseEntity<List<SyllabusTopicDto>> getSubjectTopics(@PathVariable Long id) {
+    public ResponseEntity<List<SyllabusTopicDto>> getSubjectTopics(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails caller
+    ) {
+        SubjectResponseDto subject = subjectService.getSubjectById(id);
+        catalogScopeService.requireOpen(catalogScopeService.viewFor(caller), subject.getId(), subject.getDepartment());
         return ResponseEntity.ok(subjectService.getSubjectTopics(id));
     }
 

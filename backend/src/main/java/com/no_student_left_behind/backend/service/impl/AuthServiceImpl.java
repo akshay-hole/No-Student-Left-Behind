@@ -32,6 +32,7 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
+    private final com.no_student_left_behind.backend.repository.SubjectEnrollmentRepository enrollments;
 
     private final AuthenticationManager authenticationManager;
     private final UserRepository userRepository;
@@ -151,6 +152,7 @@ public class AuthServiceImpl implements AuthService {
                 .build();
 
         profile = studentProfileRepository.save(profile);
+        enrollments.enrollRequired(profile.getBranch(), profile.getCurrentSemester());
 
         String jwt = tokenProvider.generateTokenFromUsername(user.getUsername());
 

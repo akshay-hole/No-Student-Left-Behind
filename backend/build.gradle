@@ -1,66 +1,83 @@
-plugins {
-	id 'java'
-	id 'org.springframework.boot' version '3.3.4'
-	id 'io.spring.dependency-management' version '1.1.6'
-}
-
-group = 'com.no-student-left-behind'
-version = '0.0.1-SNAPSHOT'
-
-java {
-	toolchain {
-		languageVersion = JavaLanguageVersion.of(21)
-	}
-}
-
-configurations {
-	compileOnly {
-		extendsFrom annotationProcessor
-	}
-}
-
-repositories {
-	mavenCentral()
-}
-
-dependencies {
-	// Web & REST
-	implementation 'org.springframework.boot:spring-boot-starter-web'
-	
-	// Spring Data JPA & Hibernate (using Hibernate DDL Auto, NO Flyway)
-	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
-	
-	// Security & JWT
-	implementation 'org.springframework.boot:spring-boot-starter-security'
-	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
-	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
-	
-	// Validation
-	implementation 'org.springframework.boot:spring-boot-starter-validation'
-	
-	// Database Drivers: PostgreSQL + H2 in-memory fallback for instant dev execution
-	runtimeOnly 'org.postgresql:postgresql'
-	runtimeOnly 'com.h2database:h2'
-	
-	// Lombok
-	compileOnly 'org.projectlombok:lombok'
-	annotationProcessor 'org.projectlombok:lombok'
-	
-	// Testing
-	testImplementation 'org.springframework.boot:spring-boot-starter-test'
-	testImplementation 'org.springframework.security:spring-security-test'
-	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
-}
-
-tasks.named('test') {
-	useJUnitPlatform()
-	File hostsFile = file('test_hosts')
-	if (hostsFile.exists()) {
-		systemProperty 'jdk.net.hosts.file', hostsFile.absolutePath
-	}
-}
-
-tasks.named('bootRun') {
-	systemProperty 'java.net.preferIPv4Stack', 'true'
-}
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '3.3.4'
+	id 'io.spring.dependency-management' version '1.1.6'
+}
+
+group = 'com.no-student-left-behind'
+version = '0.0.1-SNAPSHOT'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+configurations {
+	compileOnly {
+		extendsFrom annotationProcessor
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+dependencies {
+	// Web & REST
+	implementation 'org.springframework.boot:spring-boot-starter-web'
+
+	// Spring Data JPA & Hibernate (using Hibernate DDL Auto, NO Flyway)
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+
+	// Security & JWT
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'io.jsonwebtoken:jjwt-api:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-impl:0.12.6'
+	runtimeOnly 'io.jsonwebtoken:jjwt-jackson:0.12.6'
+
+	// Validation
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+
+	// Database Drivers: PostgreSQL + H2 in-memory fallback for instant dev execution
+	runtimeOnly 'org.postgresql:postgresql'
+	runtimeOnly 'com.h2database:h2'
+
+	// Lombok
+	compileOnly 'org.projectlombok:lombok'
+	annotationProcessor 'org.projectlombok:lombok'
+
+	// Testing
+	testImplementation 'org.springframework.boot:spring-boot-starter-test'
+	testImplementation 'org.springframework.security:spring-security-test'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+
+    // Use only an isolated test database. Never inherit application credentials or .env.
+    def testUrl = System.getenv('NSLB_TEST_URL') ?: 'jdbc:h2:mem:nslb;MODE=PostgreSQL;DB_CLOSE_DELAY=-1'
+    if (!(testUrl.startsWith('jdbc:h2:mem:') || testUrl ==~ /jdbc:postgresql:\/\/(localhost|127\.0\.0\.1):[0-9]+\/nslb_test/)) {
+        throw new GradleException('Tests require a disposable local nslb_test database.')
+    }
+    inputs.property 'testDatabase', testUrl
+    def h2 = testUrl.startsWith('jdbc:h2:')
+    environment 'SPRING_DATASOURCE_URL', testUrl
+    environment 'SPRING_DATASOURCE_USERNAME', System.getenv('NSLB_TEST_USER') ?: 'sa'
+    environment 'SPRING_DATASOURCE_PASSWORD', System.getenv('NSLB_TEST_PASSWORD') ?: 'test'
+    environment 'SPRING_DATASOURCE_DRIVER_CLASS_NAME', h2 ? 'org.h2.Driver' : 'org.postgresql.Driver'
+    def dialect = h2 ? 'org.hibernate.dialect.H2Dialect' : 'org.hibernate.dialect.PostgreSQLDialect'
+    environment 'SPRING_JPA_DATABASE_PLATFORM', dialect
+    environment 'SPRING_JPA_PROPERTIES_HIBERNATE_DIALECT', dialect
+    environment 'SPRING_JPA_HIBERNATE_DDL_AUTO', 'create-drop'
+    environment 'SPRING_PROFILES_ACTIVE', 'demo'
+    environment 'APP_SEED_ENABLED', 'true'
+    environment 'APP_SEED_FORCE_RESET', 'false'
+    environment 'GEMINI_API_KEY', ' '
+    environment 'GROQ_API_KEY', ' '
+}
+
+tasks.named('bootRun') {
+	systemProperty 'java.net.preferIPv4Stack', 'true'
+}

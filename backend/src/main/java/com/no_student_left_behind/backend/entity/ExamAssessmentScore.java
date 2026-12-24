@@ -38,7 +38,7 @@ public class ExamAssessmentScore {
     private FacultyProfile evaluator;
 
     @Column(name = "exam_type", nullable = false, length = 50)
-    private String examType; // 'UNIT_TEST_1', 'IN_SEM', 'UNIT_TEST_2', 'TERM_WORK', 'PRELIM'
+    private String examType; // Published assessment component code.
 
     @Column(name = "max_marks", nullable = false)
     private Double maxMarks;

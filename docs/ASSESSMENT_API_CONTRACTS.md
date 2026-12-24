@@ -136,100 +136,28 @@
 
 ---
 
-## 4. Dynamic Assessment Schemes & Component Weightages
+## 4. Assessment schemes and components
 
-### 4.1 Get Published Scheme for Course
-- **Endpoint:** `GET /api/v1/assessments/schemes/published?subjectId={id}`
-- **Access:** `ROLE_ADMIN`, `ROLE_DEPT_ADMIN`, `ROLE_FACULTY`, `ROLE_STUDENT`
-- **Response:**
-```json
-{
-  "schemeId": 10,
-  "subjectId": 51,
-  "subjectCode": "CS501",
-  "subjectName": "Operating Systems",
-  "calculationMethod": "RAW_SUM",
-  "totalMaxMarks": 100.0,
-  "passingPercentage": 40.0,
-  "components": [
-    {
-      "id": 1,
-      "componentCode": "UNIT_TEST_1",
-      "displayName": "Unit Test 1 (UT-1)",
-      "category": "THEORY_INTERNAL",
-      "maxRawMarks": 25.0,
-      "weightagePercent": 15.0,
-      "passingMarks": 12.5,
-      "isMandatory": true
-    },
-    {
-      "id": 2,
-      "componentCode": "IN_SEM",
-      "displayName": "In-Semester Examination (In-Sem)",
-      "category": "THEORY_INTERNAL",
-      "maxRawMarks": 30.0,
-      "weightagePercent": 30.0,
-      "passingMarks": 12.0,
-      "isMandatory": true
-    },
-    {
-      "id": 3,
-      "componentCode": "UNIT_TEST_2",
-      "displayName": "Unit Test 2 (UT-2)",
-      "category": "THEORY_INTERNAL",
-      "maxRawMarks": 25.0,
-      "weightagePercent": 15.0,
-      "passingMarks": 12.5,
-      "isMandatory": true
-    },
-    {
-      "id": 4,
-      "componentCode": "PRACTICAL",
-      "displayName": "Practical Lab Examination",
-      "category": "PRACTICAL_VIVA",
-      "maxRawMarks": 25.0,
-      "weightagePercent": 20.0,
-      "passingMarks": 12.5,
-      "isMandatory": true
-    },
-    {
-      "id": 5,
-      "componentCode": "ORAL_VIVA",
-      "displayName": "Oral / Viva Voce Examination",
-      "category": "PRACTICAL_VIVA",
-      "maxRawMarks": 25.0,
-      "weightagePercent": 20.0,
-      "passingMarks": 12.5,
-      "isMandatory": true
-    }
-  ]
-}
-```
+Administrators and department administrators can configure subjects within their authorized scope. The published scheme is available to authorized readers. Paths below are relative to `/api/v1`.
 
-### 4.2 Create or Customize Assessment Component
-- **Endpoint:** `POST /api/v1/assessments/schemes/{schemeId}/components`
-- **Access:** `ROLE_ADMIN`, `ROLE_DEPT_ADMIN` (assigned department only)
-- **Request Body:**
-```json
-{
-  "componentCode": "ORAL_VIVA",
-  "displayName": "Oral / Viva Voce Examination",
-  "category": "PRACTICAL_VIVA",
-  "maxRawMarks": 25.0,
-  "weightagePercent": 20.0,
-  "passingMarks": 12.5,
-  "isMandatory": true
-}
-```
+| Operation | Path | Behavior |
+| --- | --- | --- |
+| GET | `/assessments/schemes/published?subjectId={id}` | Returns the published scheme with ordered component definitions. Use active entries only for grading and entry. |
+| POST | `/assessments/schemes` | Creates an empty scheme for a subject. |
+| POST | `/assessments/schemes/{schemeId}/components` | Adds a component. |
+| PUT | `/assessments/components/{id}` | Changes the name, category, marks, weight, mandatory flag or active state. The code stays fixed. |
+| DELETE | `/assessments/components/{id}` | Deactivates the component. Stored marks remain in the database. |
 
-### 4.3 Update Assessment Component Weightage
-- **Endpoint:** `PUT /api/v1/assessments/components/{id}`
-- **Access:** `ROLE_ADMIN`, `ROLE_DEPT_ADMIN` (assigned department only)
-- **Request Body:**
-```json
-{
-  "displayName": "Oral / Viva Voce Examination",
-  "maxRawMarks": 30.0,
-  "passingMarks": 15.0
-}
-```
+### Scheme input
+
+Supply `subjectId`, `schemeName`, `academicYear`, `calculationMethod`, `overallPassingPercentage` and `remediationThresholdPercentage`. The two percentages must be between 0 and 100. The supported calculation methods are `RAW_SUM` and `WEIGHTED_PERCENTAGE`. The total comes from active components. A new scheme defaults to published.
+
+### Component input
+
+Supply `componentCode`, `displayName`, `category`, `maxRawMarks`, `weightagePercent`, `passingMarks` and `isMandatory`. Component codes are normalized to uppercase and limited to 50 characters. The maximum must be positive and passing marks must be between zero and the maximum.
+
+### Faculty and student clients
+
+Send the selected component code as `examType` for marks, exam tracker and test-linked assignments. Mark entry derives the maximum from the published component. An optional `maxMarks` that differs from the stored maximum causes the request to fail. Reload the scheme before retrying.
+
+Read the `components` array on each grade-sheet row or transcript course. Fixed exam fields have been removed. See [grading rules and existing data](ASSESSMENT_RULES_AND_GRADE_CALCULATION.md).

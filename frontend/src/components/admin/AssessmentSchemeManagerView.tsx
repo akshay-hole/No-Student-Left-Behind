@@ -4,7 +4,6 @@ import {
   Plus, 
   Edit2, 
   Trash2, 
-  CheckCircle2, 
   AlertCircle, 
   X, 
   Save, 
@@ -12,6 +11,9 @@ import {
 } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
 import type { SubjectItem } from './CurriculumManagementView';
+import { notify } from '../ui/notify';
+import { useConfirm } from '../ui/ConfirmDialog';
+import { SkeletonList } from '../ui/Skeleton';
 
 interface AssessmentComponentItem {
   id: number;
@@ -45,11 +47,13 @@ interface AssessmentSchemeData {
 }
 
 export const AssessmentSchemeManagerView: React.FC = () => {
+  const confirm = useConfirm();
   const [subjects, setSubjects] = useState<SubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [scheme, setScheme] = useState<AssessmentSchemeData | null>(null);
+  const [schemeError, setSchemeError] = useState('');
+  const [creating, setCreating] = useState(false);
   const [isLoadingScheme, setIsLoadingScheme] = useState(false);
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
 
   // Component Modal
   const [isComponentModalOpen, setIsComponentModalOpen] = useState(false);
@@ -57,17 +61,14 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   const [compCode, setCompCode] = useState('');
   const [compDisplayName, setCompDisplayName] = useState('');
   const [compCategory, setCompCategory] = useState('THEORY_INTERNAL');
-  const [compMaxMarks, setCompMaxMarks] = useState<number>(25);
-  const [compWeightage, setCompWeightage] = useState<number>(20);
-  const [compPassingMarks, setCompPassingMarks] = useState<number>(10);
+  const [compMaxMarks, setCompMaxMarks] = useState<number | ''>('');
+  const [compWeightage, setCompWeightage] = useState<number | ''>('');
+  const [compPassingMarks, setCompPassingMarks] = useState<number | ''>('');
   const [compIsMandatory, setCompIsMandatory] = useState(true);
   const [compError, setCompError] = useState('');
   const [isSubmittingComp, setIsSubmittingComp] = useState(false);
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3000);
-  };
+  const showToast = notify;
 
   // 1. Fetch available subjects
   useEffect(() => {
@@ -87,16 +88,21 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   }, []);
 
   // 2. Fetch published scheme when selectedSubjectId changes
+  const latestSchemeRequest = React.useRef(0);
   const fetchScheme = async (subjectId: number) => {
+    const request = ++latestSchemeRequest.current;
+    setSchemeError('');
+    setScheme(null);
     setIsLoadingScheme(true);
     try {
       const res = await apiClient.get<AssessmentSchemeData>(`/assessments/schemes/published?subjectId=${subjectId}`);
-      setScheme(res.data);
+      if (request === latestSchemeRequest.current) setScheme(res.data);
     } catch (e) {
+      if (request !== latestSchemeRequest.current) return;
       console.warn('Failed to load scheme:', e);
       setScheme(null);
     } finally {
-      setIsLoadingScheme(false);
+      if (request === latestSchemeRequest.current) setIsLoadingScheme(false);
     }
   };
 
@@ -108,12 +114,12 @@ export const AssessmentSchemeManagerView: React.FC = () => {
 
   const openAddComponent = () => {
     setEditingComponent(null);
-    setCompCode('CUSTOM_EXAM');
-    setCompDisplayName('Custom Practical / Examination');
+    setCompCode('');
+    setCompDisplayName('');
     setCompCategory('THEORY_INTERNAL');
-    setCompMaxMarks(25);
-    setCompWeightage(20);
-    setCompPassingMarks(10);
+    setCompMaxMarks('');
+    setCompWeightage('');
+    setCompPassingMarks('');
     setCompIsMandatory(true);
     setCompError('');
     setIsComponentModalOpen(true);
@@ -188,7 +194,13 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   };
 
   const handleDeleteComponent = async (componentId: number, name: string) => {
-    if (!window.confirm(`Are you sure you want to delete component "${name}"?`)) return;
+    const ok = await confirm({
+      title: `Delete component "${name}"?`,
+      description: 'It is removed from this assessment scheme. This cannot be undone.',
+      confirmLabel: 'Delete component',
+      tone: 'danger',
+    });
+    if (!ok) return;
 
     try {
       await apiClient.delete(`/assessments/components/${componentId}`);
@@ -199,24 +211,29 @@ export const AssessmentSchemeManagerView: React.FC = () => {
     }
   };
 
-  const handleCreateSchemeForSubject = async () => {
-    if (!selectedSubjectId) return;
+  const handleCreateSchemeForSubject = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    if (!selectedSubjectId || creating) return;
+    setCreating(true);
+    setSchemeError('');
     try {
       const currentSub = subjects.find(s => s.id === selectedSubjectId);
       await apiClient.post('/assessments/schemes', {
         subjectId: selectedSubjectId,
         schemeName: `${currentSub?.code || 'Course'} Autonomous Assessment Scheme`,
-        academicYear: 'AY 2025-2026',
-        calculationMethod: 'RAW_SUM',
-        totalMaxMarks: 100.0,
-        overallPassingPercentage: 40.0,
-        remediationThresholdPercentage: 50.0
+        calculationMethod: fields.get('method'),
+        academicYear: fields.get('year'),
+        overallPassingPercentage: Number(fields.get('passing')),
+        remediationThresholdPercentage: Number(fields.get('remediation')),
       });
 
-      showToast('Created and published new assessment scheme.');
+      showToast('Scheme created. Add the assessments for this course.');
       fetchScheme(selectedSubjectId);
     } catch (e) {
-      console.warn('Failed to create scheme:', e);
+      setSchemeError(getApiErrorMessage(e, 'Unable to create this assessment scheme.'));
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -227,12 +244,6 @@ export const AssessmentSchemeManagerView: React.FC = () => {
   return (
     <div className="space-y-4">
       {/* Toast Notification */}
-      {toastMessage && (
-        <div className="fixed bottom-5 right-5 z-50 bg-[#1E1F20] text-white text-xs px-4 py-2.5 rounded-xl shadow-xl flex items-center gap-2 animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header & Course Selector */}
       <div className="bg-white rounded-2xl border border-[#E2E2DE] p-5 shadow-card space-y-4">
@@ -240,10 +251,10 @@ export const AssessmentSchemeManagerView: React.FC = () => {
           <div>
             <h2 className="text-base font-bold text-[#1E1F20] font-heading flex items-center gap-2">
               <Calculator className="w-5 h-5 text-jit-red" />
-              <span>Dynamic Assessment Scheme & Component Weightage Engine</span>
+              <span>Assessment schemes</span>
             </h2>
             <p className="text-xs text-[#737775] mt-0.5">
-              Configurable evaluation components (UT1, UT2, UT3, In-Sem, Practical, Oral/Viva, Term Work) and passing rules
+              Manage assessment names, maximum marks, weights and passing rules for each subject.
             </p>
           </div>
 
@@ -266,6 +277,7 @@ export const AssessmentSchemeManagerView: React.FC = () => {
           <div className="flex items-center gap-2 w-full sm:w-auto">
             <label className="text-xs font-bold text-[#454746] whitespace-nowrap">Selected Course:</label>
             <select
+              disabled={creating}
               value={selectedSubjectId || ''}
               onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
               className="bg-[#F7F7F4] text-xs font-semibold text-[#1E1F20] px-3 py-1.5 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none cursor-pointer max-w-md truncate"
@@ -294,24 +306,37 @@ export const AssessmentSchemeManagerView: React.FC = () => {
 
       {/* Scheme Details or Empty Prompt */}
       {isLoadingScheme ? (
-        <div className="py-16 text-center text-xs text-[#737775] bg-white rounded-2xl border border-[#E2E2DE]">
-          <div className="w-6 h-6 border-2 border-jit-red border-t-transparent rounded-full animate-spin mx-auto mb-2" />
-          <span>Loading published assessment scheme...</span>
-        </div>
+        <SkeletonList rows={4} label="Loading the assessment scheme" />
       ) : !scheme ? (
         <div className="p-8 text-center bg-white rounded-2xl border border-dashed border-[#E2E2DE] space-y-3">
           <AlertCircle className="w-8 h-8 text-amber-500 mx-auto" />
           <h3 className="text-sm font-bold text-[#1E1F20]">No Published Assessment Scheme</h3>
           <p className="text-xs text-[#737775] max-w-md mx-auto">
-            This subject currently does not have a published evaluation scheme. To allow faculty marks recording, generate the scheme foundation.
+                Create an empty scheme, then add the assessments for this subject.
           </p>
-          <button
-            type="button"
-            onClick={handleCreateSchemeForSubject}
-            className="px-4 py-2 bg-jit-red text-white text-xs font-bold rounded-xl shadow-xs hover:bg-jit-red-hover transition-colors cursor-pointer"
-          >
-            Initialize Standard Assessment Scheme
-          </button>
+          <form key={selectedSubjectId} onSubmit={handleCreateSchemeForSubject} className="mx-auto max-w-lg space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 text-left text-xs">
+              <label>Academic year
+                <input name="year" required maxLength={20} className="mt-1 w-full border rounded-lg p-2" />
+              </label>
+              <label>Calculation
+                <select name="method" className="mt-1 w-full border rounded-lg p-2">
+                  <option value="RAW_SUM">Sum of marks</option>
+                  <option value="WEIGHTED_PERCENTAGE">Weighted percentage</option>
+                </select>
+              </label>
+              <label>Overall passing percentage
+                <input name="passing" required type="number" min="0" max="100" step="0.01" className="mt-1 w-full border rounded-lg p-2" />
+              </label>
+              <label>Remediation threshold (%)
+                <input name="remediation" required type="number" min="0" max="100" step="0.01" className="mt-1 w-full border rounded-lg p-2" />
+              </label>
+            </div>
+            {schemeError && <p role="alert" className="text-sm text-jit-red">{schemeError}</p>}
+            <button type="submit" disabled={!selectedSubjectId || creating} className="px-4 py-2 bg-jit-red text-white text-xs font-bold rounded-xl">
+              Create assessment scheme
+            </button>
+          </form>
         </div>
       ) : (
         <div className="space-y-4">
@@ -380,7 +405,12 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E2E2DE]">
-                  {activeComponents.map((comp, idx) => (
+                  {activeComponents.length === 0 && (
+                  <tr><td colSpan={9} className="p-6 text-center text-[#737775]">
+                    Use Add Component to define the first assessment for this subject.
+                  </td></tr>
+                )}
+                {activeComponents.map((comp, idx) => (
                     <tr key={comp.id} className="hover:bg-[#F7F7F4]/50 transition-colors">
                       <td className="py-3 px-4 text-center text-[#737775] font-mono">{idx + 1}</td>
                       <td className="py-3 px-4 font-mono font-bold text-jit-red">{comp.componentCode}</td>
@@ -441,7 +471,7 @@ export const AssessmentSchemeManagerView: React.FC = () => {
 
       {/* Add / Edit Assessment Component Modal */}
       {isComponentModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs nslb-overlay animate-in fade-in duration-200">
           <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E2E2DE] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
             <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/80">
               <div className="flex items-center gap-3">
@@ -458,6 +488,7 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                 </div>
               </div>
               <button
+            aria-label="Close"
                 type="button"
                 onClick={() => setIsComponentModalOpen(false)}
                 className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"
@@ -485,7 +516,7 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                     disabled={!!editingComponent}
                     value={compCode}
                     onChange={(e) => setCompCode(e.target.value.toUpperCase())}
-                    placeholder="e.g. UNIT_TEST_3, ORAL_VIVA"
+                    maxLength={50} placeholder="Unique assessment code"
                     className="w-full text-xs font-mono font-bold bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none uppercase disabled:bg-[#F7F7F4]"
                   />
                 </div>
@@ -499,10 +530,10 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                     onChange={(e) => setCompCategory(e.target.value)}
                     className="w-full text-xs bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
                   >
-                    <option value="THEORY_INTERNAL">THEORY_INTERNAL</option>
-                    <option value="PRACTICAL_VIVA">PRACTICAL_VIVA</option>
-                    <option value="TERM_WORK">TERM_WORK</option>
-                    <option value="SUMMATIVE">SUMMATIVE / PRELIM</option>
+                    <option value="THEORY_INTERNAL">Theory</option>
+                    <option value="PRACTICAL_VIVA">Practical or viva</option>
+                    <option value="TERM_WORK">Term work</option>
+                    <option value="SUMMATIVE">Summative</option>
                   </select>
                 </div>
               </div>
@@ -516,7 +547,7 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                   required
                   value={compDisplayName}
                   onChange={(e) => setCompDisplayName(e.target.value)}
-                  placeholder="e.g. Unit Test 3 / Practical Lab Examination"
+                    placeholder="Assessment name"
                   className="w-full text-xs bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
                 />
               </div>
@@ -529,11 +560,10 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                   <input
                     type="number"
                     min="1"
-                    max="200"
-                    step="0.5"
+                    step="0.01"
                     required
                     value={compMaxMarks}
-                    onChange={(e) => setCompMaxMarks(Number(e.target.value))}
+                    onChange={(e) => setCompMaxMarks(e.target.value === '' ? '' : Number(e.target.value))}
                     className="w-full text-xs bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
                   />
                 </div>
@@ -544,12 +574,12 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                   </label>
                   <input
                     type="number"
-                    min="1"
+                    min="0"
                     max="100"
-                    step="0.5"
+                    step="0.01"
                     required
                     value={compWeightage}
-                    onChange={(e) => setCompWeightage(Number(e.target.value))}
+                    onChange={(e) => setCompWeightage(e.target.value === '' ? '' : Number(e.target.value))}
                     className="w-full text-xs bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
                   />
                 </div>
@@ -561,11 +591,11 @@ export const AssessmentSchemeManagerView: React.FC = () => {
                   <input
                     type="number"
                     min="0"
-                    max="100"
-                    step="0.5"
+                    max={compMaxMarks || undefined}
+                    step="0.01"
                     required
                     value={compPassingMarks}
-                    onChange={(e) => setCompPassingMarks(Number(e.target.value))}
+                    onChange={(e) => setCompPassingMarks(e.target.value === '' ? '' : Number(e.target.value))}
                     className="w-full text-xs bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
                   />
                 </div>

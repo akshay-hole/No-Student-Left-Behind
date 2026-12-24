@@ -9,13 +9,13 @@ import {
   Search, 
   ArrowUpRight,
   TrendingDown,
-  Sparkles,
-  Loader2
-} from 'lucide-react';
+  Sparkles } from 'lucide-react';
 import { getApiErrorMessage } from '../../services/apiClient';
 import { fetchFacultyInsights, toAlert, openRemedialTracker, openStudentTrajectory, type FacultyInsights } from '../../services/facultyInsights';
 import { LogInterventionModal } from './LogInterventionModal';
 import type { AtRiskStudentAlert } from '../../services/mockFacultyData';
+import { notify } from '../ui/notify';
+import { SkeletonList } from '../ui/Skeleton';
 
 interface FacultyInterventionsViewProps {
   onSelectStudent?: (studentId: string) => void;
@@ -24,7 +24,6 @@ interface FacultyInterventionsViewProps {
 export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> = ({ onSelectStudent }) => {
   const [filterSeverity, setFilterSeverity] = useState<'All' | 'Critical' | 'Warning'>('All');
   const [searchQuery, setSearchQuery] = useState('');
-  const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [allAlerts, setAllAlerts] = useState<AtRiskStudentAlert[]>([]);
   const [insights, setInsights] = useState<FacultyInsights | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -53,10 +52,7 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
   const t = insights?.thresholds;
   const m = insights?.metrics;
 
-  const showToast = (msg: string) => {
-    setToastMessage(msg);
-    setTimeout(() => setToastMessage(null), 3500);
-  };
+  const showToast = notify;
 
   const filteredAlerts = allAlerts.filter((a) => {
     const matchesSev = filterSeverity === 'All' || a.severity === filterSeverity;
@@ -70,12 +66,6 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8 font-sans animate-in fade-in">
       {/* Toast */}
-      {toastMessage && (
-        <div className="fixed bottom-6 right-6 z-50 bg-[#1E1F20] text-white px-4 py-3 rounded-xl shadow-lg text-xs flex items-center gap-2 border border-[#454746] animate-in fade-in slide-in-from-bottom-2">
-          <CheckCircle2 className="w-4 h-4 text-academic-green" />
-          <span>{toastMessage}</span>
-        </div>
-      )}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -194,10 +184,7 @@ export const FacultyInterventionsView: React.FC<FacultyInterventionsViewProps> =
       {/* Detailed Intervention Cards */}
       <div className="space-y-4">
         {isLoading ? (
-          <div className="bg-white rounded-2xl p-12 text-center border border-[#E2E2DE]">
-            <Loader2 className="w-8 h-8 text-jit-red animate-spin mx-auto mb-2" />
-            <p className="text-xs text-[#737775]">Loading live cohort intervention alerts...</p>
-          </div>
+          <SkeletonList rows={5} label="Loading intervention alerts" />
         ) : filteredAlerts.length === 0 ? (
           <div className="bg-white rounded-2xl p-12 text-center border border-[#E2E2DE]">
             <CheckCircle2 className="w-10 h-10 text-academic-green mx-auto mb-2" />

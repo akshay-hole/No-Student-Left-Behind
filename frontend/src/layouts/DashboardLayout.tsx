@@ -3,29 +3,32 @@ import { Navbar } from '../components/layout/Navbar';
 import { Sidebar } from '../components/layout/Sidebar';
 import type { NavTab } from '../components/layout/Sidebar';
 import { createEmptyDashboardData } from '../services/mockOptionBData';
-import { DashboardPage } from '../pages/DashboardPage';
-import { FacultyDashboardPage } from '../pages/FacultyDashboardPage';
-import { AdminDashboardPage } from '../pages/AdminDashboardPage';
+const DashboardPage = React.lazy(() => import('../pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
+const FacultyDashboardPage = React.lazy(() => import('../pages/FacultyDashboardPage').then(m => ({ default: m.FacultyDashboardPage })));
+const AdminDashboardPage = React.lazy(() => import('../pages/AdminDashboardPage').then(m => ({ default: m.AdminDashboardPage })));
 import { LoginPage } from '../pages/LoginPage';
-import { DiagnosticsView } from '../components/views/DiagnosticsView';
-import { FacultyDiagnosticsView } from '../components/faculty/FacultyDiagnosticsView';
-import { FacultyInterventionsView } from '../components/faculty/FacultyInterventionsView';
-import { FacultyGradesView } from '../components/faculty/FacultyGradesView';
-import { FacultyLongitudinalView } from '../components/faculty/FacultyLongitudinalView';
-import { FacultyExamTrackerView } from '../components/faculty/FacultyExamTrackerView';
-import { TasksView } from '../components/views/TasksView';
-import { ProgressView } from '../components/views/ProgressView';
-import { ReassessmentView } from '../components/views/ReassessmentView';
-import { LearningHubView } from '../components/views/LearningHubView';
-import { CareerGuidanceView } from '../components/views/CareerGuidanceView';
-import { AcademicHistoryView } from '../components/views/AcademicHistoryView';
-import { StudentExamAssessmentsView } from '../components/student/StudentExamAssessmentsView';
+const DiagnosticsView = React.lazy(() => import('../components/views/DiagnosticsView').then(m => ({ default: m.DiagnosticsView })));
+const FacultyDiagnosticsView = React.lazy(() => import('../components/faculty/FacultyDiagnosticsView').then(m => ({ default: m.FacultyDiagnosticsView })));
+const FacultyInterventionsView = React.lazy(() => import('../components/faculty/FacultyInterventionsView').then(m => ({ default: m.FacultyInterventionsView })));
+const FacultyGradesView = React.lazy(() => import('../components/faculty/FacultyGradesView').then(m => ({ default: m.FacultyGradesView })));
+const FacultyLongitudinalView = React.lazy(() => import('../components/faculty/FacultyLongitudinalView').then(m => ({ default: m.FacultyLongitudinalView })));
+const FacultyExamTrackerView = React.lazy(() => import('../components/faculty/FacultyExamTrackerView').then(m => ({ default: m.FacultyExamTrackerView })));
+const TasksView = React.lazy(() => import('../components/views/TasksView').then(m => ({ default: m.TasksView })));
+const ProgressView = React.lazy(() => import('../components/views/ProgressView').then(m => ({ default: m.ProgressView })));
+const ReassessmentView = React.lazy(() => import('../components/views/ReassessmentView').then(m => ({ default: m.ReassessmentView })));
+const LearningHubView = React.lazy(() => import('../components/views/LearningHubView').then(m => ({ default: m.LearningHubView })));
+const CareerGuidanceView = React.lazy(() => import('../components/views/CareerGuidanceView').then(m => ({ default: m.CareerGuidanceView })));
+const AcademicHistoryView = React.lazy(() => import('../components/views/AcademicHistoryView').then(m => ({ default: m.AcademicHistoryView })));
+const StudentExamAssessmentsView = React.lazy(() => import('../components/student/StudentExamAssessmentsView').then(m => ({ default: m.StudentExamAssessmentsView })));
 import { useAuth } from '../context/AuthContext';
-import { FacultyAttendanceView } from '../components/faculty/FacultyAttendanceView';
-import { StudentAttendanceView } from '../components/student/StudentAttendanceView';
-import { QuestionBankView } from '../components/faculty/QuestionBankView';
-import { OpportunityCatalogView } from '../components/faculty/OpportunityCatalogView';
+const FacultyAttendanceView = React.lazy(() => import('../components/faculty/FacultyAttendanceView').then(m => ({ default: m.FacultyAttendanceView })));
+const StudentAttendanceView = React.lazy(() => import('../components/student/StudentAttendanceView').then(m => ({ default: m.StudentAttendanceView })));
+const QuestionBankView = React.lazy(() => import('../components/faculty/QuestionBankView').then(m => ({ default: m.QuestionBankView })));
+const OpportunityCatalogView = React.lazy(() => import('../components/faculty/OpportunityCatalogView').then(m => ({ default: m.OpportunityCatalogView })));
 import { ChangePasswordModal } from '../components/layout/ChangePasswordModal';
+import { PageTransition } from '../components/ui/PageTransition';
+import { ScrollToTopButton } from '../components/ui/ScrollToTopButton';
+import { toast } from 'sonner';
 
 export const TAB_TO_PATH: Record<NavTab, string> = {
   // Student views
@@ -83,13 +86,17 @@ export const DashboardLayout: React.FC = () => {
           if (stored) {
             try {
               const u = JSON.parse(stored);
+              const firstName = String(u.name || '').trim().split(/\s+/)[0];
+              toast.success(firstName ? `Welcome back, ${firstName}` : 'Signed in', {
+                description: 'Tip: press Ctrl K (⌘K on Mac) to jump to any page.',
+              });
               const path = u.role === 'ADMIN' || u.role === 'DEPT_ADMIN'
                 ? '/admin/overview'
                 : u.role === 'FACULTY'
                 ? '/faculty/students'
                 : '/student/dashboard';
               window.history.pushState({}, '', path);
-            } catch (ignored) {}
+            } catch { /* Storage may be unavailable. */ }
           }
         }}
       />
@@ -291,6 +298,7 @@ const AuthenticatedLayout: React.FC = () => {
           handleSelectTab(tab);
           mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
         }}
+        currentTab={currentTab}
       />
 
       <div className="flex-1 flex min-h-0 overflow-hidden">
@@ -309,8 +317,11 @@ const AuthenticatedLayout: React.FC = () => {
         />
 
         <main ref={mainRef} className="flex-1 h-full p-4 md:p-6 lg:p-7 overflow-y-auto">
-          {renderActiveView()}
+          <React.Suspense fallback={<div className="p-6 text-sm" role="status">Loading page…</div>}>
+            <PageTransition transitionKey={currentTab}>{renderActiveView()}</PageTransition>
+          </React.Suspense>
         </main>
+        <ScrollToTopButton scrollRef={mainRef} />
       </div>
 
       {/* Accounts created by staff or CSV import must replace their temporary password first. */}

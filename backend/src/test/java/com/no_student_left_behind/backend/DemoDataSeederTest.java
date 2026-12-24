@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
 
+@org.springframework.test.context.jdbc.Sql("/assessment-fixtures.sql")
 @SpringBootTest
 @AutoConfigureMockMvc
 public class DemoDataSeederTest {
@@ -121,7 +122,7 @@ public class DemoDataSeederTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.totalDemoStudents").value(200))
-                .andExpect(jsonPath("$.isDryRun").value(true));
+                .andExpect(jsonPath("$.dryRun").value(true));
 
         // Verify endpoint as Admin
         mockMvc.perform(get("/api/v1/admin/demo-seeder/verify")

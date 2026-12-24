@@ -13,10 +13,12 @@ import com.no_student_left_behind.backend.controller.QuestionBankController;
 import com.no_student_left_behind.backend.controller.RecommendationController;
 import com.no_student_left_behind.backend.entity.FacultyProfile;
 import com.no_student_left_behind.backend.entity.StudentProfile;
+import com.no_student_left_behind.backend.repository.DepartmentRepository;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
 import com.no_student_left_behind.backend.repository.FacultySubjectAssignmentRepository;
 import com.no_student_left_behind.backend.repository.MentorshipNoteRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
+import com.no_student_left_behind.backend.repository.SubjectRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.AccountService;
 import com.no_student_left_behind.backend.service.AdminService;
@@ -24,6 +26,7 @@ import com.no_student_left_behind.backend.service.AttendanceService;
 import com.no_student_left_behind.backend.service.StudentImportService;
 import com.no_student_left_behind.backend.service.AiService;
 import com.no_student_left_behind.backend.service.AuditLogService;
+import com.no_student_left_behind.backend.service.CatalogScopeService;
 import com.no_student_left_behind.backend.service.DataInitializerService;
 import com.no_student_left_behind.backend.service.DemoDataSeederService;
 import com.no_student_left_behind.backend.service.DepartmentScopeService;
@@ -62,7 +65,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(controllers = {AiController.class, AdminController.class, DepartmentController.class, FacultyController.class,
         QuestionBankController.class, OpportunityCatalogController.class, RecommendationController.class,
         AttendanceController.class, StudentImportController.class, AccountController.class})
-@Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, StudentSecurityService.class})
+@Import({SecurityConfig.class, JwtAuthenticationEntryPoint.class, StudentSecurityService.class, CatalogScopeService.class})
 class SecurityRulesWebTest {
 
     @Autowired private MockMvc mvc;
@@ -95,6 +98,8 @@ class SecurityRulesWebTest {
     @MockBean private AttendanceService attendanceService;
     @MockBean private StudentImportService studentImportService;
     @MockBean private AccountService accountService;
+    @MockBean private DepartmentRepository departmentRepository;
+    @MockBean private SubjectRepository subjectRepository;
 
     private final StudentProfile alice = StudentProfile.builder().id(1L).branch("Computer Engineering").build();
     private final StudentProfile bob = StudentProfile.builder().id(2L).branch("Mechanical Engineering").build();

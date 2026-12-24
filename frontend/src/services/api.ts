@@ -64,8 +64,8 @@ export const apiService = {
     return res.data;
   },
 
-  getFacultyExamTracker: async (subjectId: number, examType: string = 'UNIT_TEST_1', statusFilter: string = 'ALL'): Promise<any[]> => {
-    const res = await apiClient.get(`/faculty/exam-tracker?subjectId=${subjectId}&examType=${examType}&statusFilter=${statusFilter}`);
+  getFacultyExamTracker: async (subjectId: number, examType: string, statusFilter: string = 'ALL'): Promise<any[]> => {
+    const res = await apiClient.get('/faculty/exam-tracker', { params: { subjectId, examType, statusFilter } });
     return res.data;
   },
 
@@ -83,7 +83,7 @@ export const apiService = {
       remarks,
       studentProfileId: meta?.studentProfileId,
       subjectId: meta?.subjectId,
-      examType: meta?.examType || 'UNIT_TEST_1'
+      examType: meta?.examType
     });
     return res.data;
   },

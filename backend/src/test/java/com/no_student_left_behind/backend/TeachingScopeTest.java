@@ -2,6 +2,13 @@ package com.no_student_left_behind.backend;
 
 import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
 import com.no_student_left_behind.backend.dto.AssignSubjectRequest;
+import com.no_student_left_behind.backend.dto.CreateAssessmentSchemeRequest;
+import com.no_student_left_behind.backend.dto.CreateAssessmentComponentRequest;
+import com.no_student_left_behind.backend.service.impl.AssessmentSchemeServiceImpl;
+import com.no_student_left_behind.backend.dto.SemesterAcademicRecordDto;
+import com.no_student_left_behind.backend.dto.StudentLongitudinalHistoryDto;
+import com.no_student_left_behind.backend.dto.StudentCourseMarksDto;
+import com.no_student_left_behind.backend.service.AttendanceService;
 import com.no_student_left_behind.backend.dto.FacultyCohortStudentDto;
 import com.no_student_left_behind.backend.dto.FacultySubjectAssignmentDto;
 import com.no_student_left_behind.backend.dto.RecordMarksRequest;
@@ -50,7 +57,7 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
+@Import({AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
         FacultyAssignmentServiceImpl.class, FacultyServiceImpl.class, InstitutionalPolicyProperties.class})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:nslb_teaching_scope;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -62,6 +69,8 @@ import static org.mockito.Mockito.when;
 })
 class TeachingScopeTest {
 
+    @Autowired private AttendanceService attendance;
+    @Autowired private AssessmentSchemeServiceImpl schemes;
     @Autowired private TeachingAllocationServiceImpl allocation;
     @Autowired private FacultyAssignmentServiceImpl assignments;
     @Autowired private FacultyServiceImpl facultyService;
@@ -105,6 +114,12 @@ class TeachingScopeTest {
         dbms = em.persist(Subject.builder().semester(sem5).code("CS502").name("Database Systems").department("Computer Engineering").build());
         thermo = em.persist(Subject.builder().semester(sem5).code("ME501").name("Thermodynamics").department("Mechanical Engineering").build());
 
+        var scheme = em.persist(AssessmentScheme.builder().subject(os).schemeName("Midterm").build());
+        var component = em.persist(AssessmentComponent.builder().scheme(scheme).displayName("Test")
+                .componentCode("UNIT_TEST_1").maxRawMarks(java.math.BigDecimal.valueOf(20))
+                .weightagePercent(java.math.BigDecimal.valueOf(100))
+                .passingMarks(java.math.BigDecimal.valueOf(8)).build());
+        scheme.getComponents().add(component);
         osUnit1 = em.persist(SyllabusTopic.builder().subject(os).unitNumber(1).title("Process Scheduling").build());
         dbmsUnit1 = em.persist(SyllabusTopic.builder().subject(dbms).unitNumber(1).title("Normalization").build());
 
@@ -317,4 +332,109 @@ class TeachingScopeTest {
         assertTrue(facultyService.getCohortStudents(null).isEmpty());
         assertEquals(4, facultyService.getAllCohortStudents().size());
     }
+
+    @Test
+    void repeatedLowMarkOnlyCreatesOneDrill() {
+        var request = marks(os, osUnit1, a1);
+        request.getEntries().getFirst().setObtainedMarks(5d);
+        allocation.recordExamMarks(request, prof);
+        allocation.recordExamMarks(request, prof);
+        assertEquals(1, tasks.count());
+    }
+
+
+    @Autowired private com.no_student_left_behind.backend.repository.SubjectEnrollmentRepository enrollments;
+
+    @Test
+    void requiredEnrollmentRepairsPartialRostersOnceAndPreservesHistory() {
+        var elective = em.persist(Subject.builder().semester(os.getSemester()).category("ELECTIVE")
+                .code("CS503").name("Robotics").department("Computer Engineering").build());
+        enrollments.enrollRequired("Computer Engineering", 5);
+        enrollments.enrollRequired("Computer Engineering", 5);
+        assertEquals(3, enrollments.findBySubjectId(os.getId()).size());
+        assertEquals(3, enrollments.findBySubjectId(dbms.getId()).size());
+        assertTrue(enrollments.findBySubjectId(elective.getId()).isEmpty());
+        var actor = new AttendanceService.Actor("admin", true, false, null);
+        assertEquals(2, ((List<?>) attendance.getRegister(actor, os.getId(), "A", null, null).get("students")).size());
+        a1.setCurrentSemester(6);
+        assertEquals(1, ((List<?>) attendance.getRegister(actor, os.getId(), "A", null, null).get("students")).size());
+        assertEquals(List.of("R-a2"), rolls(allocation.getStudentsBySubject(os.getId(), prof)));
+        assertTrue(enrollments.findByStudentProfileIdAndSubjectId(a1.getId(), os.getId()).isPresent());
+    }
+
+    @Test
+    void classAverageExcludesPendingStudents() {
+
+        em.persist(ExamAssessmentScore.builder().studentProfile(a1).subject(os).topic(osUnit1).examType("UNIT_TEST_1")
+                .status("SUBMITTED").maxMarks(20d).obtainedMarks(9d).percentage(45d).build());
+        em.flush();
+        var sheet = allocation.getCourseGradeSheet(os.getId(), prof);
+        assertEquals(2, sheet.getTotalStudents());
+        assertEquals(1, sheet.getEvaluatedStudents());
+        assertEquals(45d, sheet.getClassAverage());
+        assertEquals("C", sheet.getRows().getFirst().getGrade());
+        assertEquals("Cleared CIE", sheet.getRows().getFirst().getStanding());
+    }
+
+
+    @Test
+    void careerEvidenceKeepsRecordedZeroAndPriorTermsOnlyThroughCurrentSemester() {
+        var previous = StudentCourseMarksDto.builder().assessmentStatus("RECORDED").overallPercentage(87d).build();
+        var current = StudentCourseMarksDto.builder().assessmentStatus("RECORDED").overallPercentage(0d).build();
+        var pending = StudentCourseMarksDto.builder().assessmentStatus("PENDING").build();
+        var history = StudentLongitudinalHistoryDto.builder().currentSemester(5).semesters(List.of(
+                SemesterAcademicRecordDto.builder().semesterNumber(4).courses(List.of(previous)).build(),
+                SemesterAcademicRecordDto.builder().semesterNumber(5).courses(List.of(current, pending)).build(),
+                SemesterAcademicRecordDto.builder().semesterNumber(6).courses(List.of(previous)).build())).build();
+        when(studentAcademicService.getLongitudinalHistory("a1", null)).thenReturn(history);
+        assertEquals(List.of(previous, current), allocation.getCareerTranscript("a1", null).getCourses());
+    }
+
+
+    @Test
+    void publishedComponentControlsMarkEntryAndTracker() {
+        var scheme = em.persist(AssessmentScheme.builder().subject(os).schemeName("Studio").build());
+        var component = em.persist(AssessmentComponent.builder().scheme(scheme).displayName("Design review")
+                .componentCode("STUDIO_REVIEW").maxRawMarks(java.math.BigDecimal.valueOf(37))
+                .weightagePercent(java.math.BigDecimal.valueOf(100)).passingMarks(java.math.BigDecimal.TEN).build());
+        scheme.getComponents().add(component);
+        em.flush();
+        var request = marks(os, osUnit1, a1);
+        assertThrows(IllegalArgumentException.class, () -> allocation.recordExamMarks(request, prof));
+        request.setExamType("STUDIO_REVIEW");
+        assertThrows(IllegalArgumentException.class, () -> allocation.recordExamMarks(request, prof));
+        request.setMaxMarks(null);
+        allocation.recordExamMarks(request, prof);
+        var row = allocation.getCourseGradeSheet(os.getId(), prof).getRows().getFirst();
+        assertEquals(37d, row.getMaxTotal());
+        assertEquals("Design review", row.getComponents().getFirst().getDisplayName());
+        enrollments.enrollRequired("Computer Engineering", 5);
+        var tracker = assignments.getExamTracker(os.getId(), "STUDIO_REVIEW", null, prof);
+        assertEquals("Design review", tracker.getFirst().getAssessmentComponentName());
+        assertEquals(37d, tracker.getFirst().getMaxMarks());
+    }
+
+
+    @Test
+    void newSchemeStartsEmptyAndTracksActiveMarksInTheDatabase() {
+        var scheme = schemes.createScheme(CreateAssessmentSchemeRequest.builder()
+                .subjectId(dbms.getId()).schemeName("Studio").academicYear("2026-27")
+                .overallPassingPercentage(java.math.BigDecimal.valueOf(45))
+                .remediationThresholdPercentage(java.math.BigDecimal.valueOf(67)).build(), "admin");
+        assertTrue(scheme.getComponents().isEmpty());
+        assertEquals(0, scheme.getTotalMaxMarks().signum());
+        var request = CreateAssessmentComponentRequest.builder().componentCode("portfolio")
+                .displayName("Portfolio").category("SUMMATIVE").maxRawMarks(java.math.BigDecimal.valueOf(43))
+                .weightagePercent(java.math.BigDecimal.valueOf(100)).passingMarks(java.math.BigDecimal.valueOf(18)).build();
+        var component = schemes.addComponent(scheme.getId(), request, "admin");
+        em.flush();
+        em.clear();
+        assertEquals(43d, em.find(AssessmentScheme.class, scheme.getId()).getTotalMaxMarks().doubleValue());
+        assertEquals("PORTFOLIO", schemes.getPublishedSchemeForSubject(dbms.getId()).getComponents().getFirst().getComponentCode());
+        schemes.deleteComponent(component.getId(), "admin");
+        em.flush();
+        em.clear();
+        assertEquals(0, em.find(AssessmentScheme.class, scheme.getId()).getTotalMaxMarks().signum());
+    }
+
 }

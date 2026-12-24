@@ -1,12 +1,15 @@
 package com.no_student_left_behind.backend.controller;
 
 import com.no_student_left_behind.backend.dto.*;
+import com.no_student_left_behind.backend.service.CatalogScopeService;
 import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import com.no_student_left_behind.backend.service.DepartmentService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
@@ -20,10 +23,13 @@ public class DepartmentController {
 
     private final DepartmentService departmentService;
     private final DepartmentScopeService departmentScopeService;
+    private final CatalogScopeService catalogScopeService;
 
+    /** A department admin gets only their own departments; everyone else gets the full directory. */
     @GetMapping
-    public ResponseEntity<List<DepartmentResponse>> getAllDepartments() {
-        return ResponseEntity.ok(departmentService.getAllDepartments());
+    public ResponseEntity<List<DepartmentResponse>> getAllDepartments(@AuthenticationPrincipal UserDetails caller) {
+        return ResponseEntity.ok(catalogScopeService.filterDepartments(
+                catalogScopeService.viewFor(caller), departmentService.getAllDepartments(), DepartmentResponse::getId));
     }
 
     @PostMapping

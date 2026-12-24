@@ -1,5 +1,7 @@
 import React from 'react';
 import { GraduationCap, Users, Activity, Archive } from 'lucide-react';
+import { AnimatedNumber } from '../ui/AnimatedNumber';
+import { AnimatedBar } from '../ui/AnimatedBar';
 
 interface AdminMetricCardsProps {
   totalStudents: number;
@@ -28,7 +30,7 @@ export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {totalStudents.toLocaleString()}
+            <AnimatedNumber value={totalStudents} />
           </span>
           <span className="text-xs text-[#737775]">Enrolled (FE – BE)</span>
         </div>
@@ -48,7 +50,7 @@ export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {activeFaculty}
+            <AnimatedNumber value={activeFaculty} />
           </span>
           <span className="text-xs text-[#737775]">Certified Educators</span>
         </div>
@@ -67,17 +69,14 @@ export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#1E1F20] font-heading">
-            {diagnosticCompletionRate != null ? `${diagnosticCompletionRate}%` : '—'}
+            {diagnosticCompletionRate != null ? <AnimatedNumber value={diagnosticCompletionRate} suffix="%" /> : '—'}
           </span>
           <span className="text-xs text-[#737775]">
             {diagnosticTakenCount != null ? `${diagnosticTakenCount} of ${totalStudents} students` : 'No data yet'}
           </span>
         </div>
         <div className="w-full bg-[#E5E5E2] rounded-full h-1.5 overflow-hidden">
-          <div
-            className="bg-academic-green h-full rounded-full transition-all duration-500"
-            style={{ width: `${diagnosticCompletionRate ?? 0}%` }}
-          />
+          <AnimatedBar percent={diagnosticCompletionRate} className="bg-academic-green h-full rounded-full" />
         </div>
       </div>
 
@@ -91,7 +90,7 @@ export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
         </div>
         <div className="flex items-baseline gap-2 mb-2">
           <span className="text-2xl font-bold text-[#454746] font-heading">
-            {deactivatedAccounts}
+            <AnimatedNumber value={deactivatedAccounts} />
           </span>
           <span className="text-xs text-[#737775]">Soft-Deactivated</span>
         </div>

@@ -16,7 +16,7 @@ export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-in fade-in">
+    <div className="fixed inset-0 z-50 overflow-hidden bg-black/40 backdrop-blur-xs flex justify-end animate-in fade-in nslb-overlay">
       <div className="w-full max-w-xl bg-white h-full shadow-2xl flex flex-col justify-between border-l border-[#E2E2DE] animate-in slide-in-from-right duration-200">
         
         {/* Drawer Header */}
@@ -35,6 +35,7 @@ export const AuditLogDrawer: React.FC<AuditLogDrawerProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors"
           >

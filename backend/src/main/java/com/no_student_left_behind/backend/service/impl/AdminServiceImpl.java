@@ -7,12 +7,14 @@ import com.no_student_left_behind.backend.dto.RegisterRequest;
 import com.no_student_left_behind.backend.dto.UpdateUserRequest;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.DepartmentAdminAssignmentRepository;
+import com.no_student_left_behind.backend.repository.DepartmentRepository;
 import com.no_student_left_behind.backend.repository.FacultyProfileRepository;
 import com.no_student_left_behind.backend.repository.RoleRepository;
 import com.no_student_left_behind.backend.repository.StudentProfileRepository;
 import com.no_student_left_behind.backend.repository.UserRepository;
 import com.no_student_left_behind.backend.service.AdminService;
 import com.no_student_left_behind.backend.service.AuditLogService;
+import com.no_student_left_behind.backend.service.CatalogScopeService;
 import com.no_student_left_behind.backend.service.DepartmentScopeService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -29,12 +31,14 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class AdminServiceImpl implements AdminService {
+    private final com.no_student_left_behind.backend.repository.SubjectEnrollmentRepository enrollments;
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
     private final FacultyProfileRepository facultyProfileRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
+    private final DepartmentRepository departmentRepository;
     private final PasswordEncoder passwordEncoder;
     private final DepartmentScopeService departmentScopeService;
     private final AuditLogService auditLogService;
@@ -59,7 +63,7 @@ public class AdminServiceImpl implements AdminService {
             log.info("isSuperAdmin={}", isSuperAdmin);
 
             if (!isSuperAdmin) {
-                List<String> authDepts = departmentScopeService.getUserAuthorizedDepartmentNames(username);
+                Set<String> authDepts = departmentKeys(departmentScopeService.getUserAuthorizedDepartmentNames(username));
                 log.info("authDepts={}", authDepts);
                 if (!authDepts.isEmpty()) {
                     List<StudentProfile> deptStudents = studentProfileRepository.findAllWithUser().stream()
@@ -88,6 +92,13 @@ public class AdminServiceImpl implements AdminService {
                             .deactivatedAccounts(deactivatedCount)
                             .build();
                 }
+                // No active department assignment: show nothing, never the institution-wide totals.
+                return AdminDashboardDto.builder()
+                        .totalStudents(0L)
+                        .activeFaculty(0L)
+                        .totalUsers(0L)
+                        .deactivatedAccounts(0L)
+                        .build();
             }
         }
 
@@ -130,15 +141,15 @@ public class AdminServiceImpl implements AdminService {
                 .filter(a -> "ACTIVE".equalsIgnoreCase(a.getStatus()) && a.getUser() != null)
                 .collect(Collectors.groupingBy(a -> a.getUser().getId()));
 
-        List<String> authorizedDeptNames = (username != null) 
-                ? departmentScopeService.getUserAuthorizedDepartmentNames(username) 
-                : List.of();
+        Set<String> authorizedDeptNames = departmentKeys(username != null
+                ? departmentScopeService.getUserAuthorizedDepartmentNames(username)
+                : List.of());
 
         boolean isSuperAdmin = true;
         if (username != null) {
             Optional<User> actingUser = userRepository.findByUsernameWithRoles(username);
             isSuperAdmin = actingUser.map(u -> u.getRoles().stream()
-                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(true);
+                    .anyMatch(r -> r.getName() == RoleName.ROLE_ADMIN)).orElse(false);
         }
 
         for (User user : users) {
@@ -322,16 +333,29 @@ public class AdminServiceImpl implements AdminService {
                 .build();
     }
 
-    private boolean isDepartmentMatch(String userDept, List<String> authorizedDeptNames) {
-        if (userDept == null || authorizedDeptNames == null || authorizedDeptNames.isEmpty()) return false;
-        for (String auth : authorizedDeptNames) {
-            if (auth.equalsIgnoreCase(userDept) 
-                    || userDept.toLowerCase().contains(auth.toLowerCase()) 
-                    || auth.toLowerCase().contains(userDept.toLowerCase())) {
-                return true;
+    /**
+     * Exact (trimmed, case-insensitive) match against the authorised departments' names and codes.
+     * Substring matching could mix departments, e.g. "Engineering" inside "Computer Engineering".
+     */
+    private boolean isDepartmentMatch(String userDept, Set<String> authorizedDeptKeys) {
+        return userDept != null && !userDept.isBlank()
+                && authorizedDeptKeys.contains(CatalogScopeService.normalize(userDept));
+    }
+
+    /** Normalised names and codes of the named departments. */
+    private Set<String> departmentKeys(List<String> departmentNames) {
+        Set<String> names = departmentNames.stream()
+                .map(CatalogScopeService::normalize)
+                .filter(n -> !n.isEmpty())
+                .collect(Collectors.toSet());
+        Set<String> keys = new HashSet<>(names);
+        if (names.isEmpty()) return keys;
+        for (Department d : departmentRepository.findAll()) {
+            if (names.contains(CatalogScopeService.normalize(d.getName())) && d.getCode() != null && !d.getCode().isBlank()) {
+                keys.add(CatalogScopeService.normalize(d.getCode()));
             }
         }
-        return false;
+        return keys;
     }
 
     @Override
@@ -473,6 +497,7 @@ public class AdminServiceImpl implements AdminService {
                 .build();
 
         profile = studentProfileRepository.save(profile);
+        enrollments.enrollRequired(profile.getBranch(), profile.getCurrentSemester());
 
         String stuFullName = (user.getFirstName() + (user.getLastName() != null ? " " + user.getLastName() : "")).trim();
         auditLogService.record(
@@ -665,6 +690,7 @@ public class AdminServiceImpl implements AdminService {
                 student.setCurrentYearCode(request.getCurrentYearCode().trim());
             }
             student = studentProfileRepository.save(student);
+            enrollments.enrollRequired(student.getBranch(), student.getCurrentSemester());
             department = student.getBranch();
             identifier = student.getRollNumber();
             currentSemester = student.getCurrentSemester();

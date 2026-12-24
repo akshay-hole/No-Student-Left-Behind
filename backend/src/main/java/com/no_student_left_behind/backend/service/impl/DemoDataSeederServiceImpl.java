@@ -24,6 +24,9 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 @Slf4j
 public class DemoDataSeederServiceImpl implements DemoDataSeederService {
+    private final org.springframework.core.env.Environment environment;
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
 
     private final UserRepository userRepository;
     private final RoleRepository roleRepository;
@@ -36,7 +39,6 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
     private final AcademicRecordRepository academicRecordRepository;
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
     private final AssessmentSchemeRepository assessmentSchemeRepository;
-    private final AssessmentComponentRepository assessmentComponentRepository;
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
     private final FacultyProfileRepository facultyProfileRepository;
     private final DiagnosticQuestionRepository diagnosticQuestionRepository;
@@ -75,6 +77,9 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
     @Override
     @Transactional
     public DemoSeedResultDto executeDemoSeed(boolean dryRun) {
+        if (!dryRun && !(environment.matchesProfiles("demo") && environment.getProperty("app.seed.enabled", Boolean.class, false))) {
+            throw new org.springframework.security.access.AccessDeniedException("Demo data is disabled.");
+        }
         return executeDemoSeedInternal(dryRun);
     }
 
@@ -108,10 +113,6 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                 throw new IllegalStateException("Prerequisite missing: No subjects configured for semester " + sem + " in " + DEFAULT_DEPARTMENT);
             }
 
-            // Ensure each subject has a published assessment scheme with components
-            for (Subject sub : subs) {
-                ensurePublishedScheme(sub, dryRun);
-            }
             subjectsBySem.put(sem, subs);
         }
 
@@ -126,6 +127,7 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                 if (f == null) {
                     f = facultyProfileRepository.findAll().stream().findFirst().orElse(null);
                 }
+                if (f != null) org.hibernate.Hibernate.initialize(f.getUser());
                 facultyBySubject.put(s.getId(), f);
             }
         }
@@ -183,13 +185,13 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                         recordCount++;
 
                         for (Subject sub : sSubs) {
-                            AssessmentScheme scheme = assessmentSchemeRepository.findFirstBySubjectIdAndStatus(sub.getId(), "PUBLISHED").orElse(null);
-                            int compCount = (scheme != null && scheme.getComponents() != null) ? scheme.getComponents().size() : 6;
+                            AssessmentScheme scheme = assessmentSchemeRepository.findFirstBySubjectIdAndStatusOrderByIdDesc(sub.getId(), "PUBLISHED").orElse(null);
+                            int compCount = scheme == null ? 0 : scheme.activeComponents().size();
                             if (s < currentSem) {
                                 examMarksCount += compCount;
                             } else {
-                                examMarksCount += 2; // UT1 + InSem
-                                if (baseProficiency < 0.70) {
+                                examMarksCount += Math.min(2, compCount);
+                                if (compCount > 0 && baseProficiency < CourseGrading.threshold(scheme, policyProperties) / 100) {
                                     remedialTaskCount++;
                                 }
                             }
@@ -266,17 +268,18 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
 
                         // Populate historical assessment scores for all published components
                         AssessmentScheme scheme = assessmentSchemeRepository
-                                .findFirstBySubjectIdAndStatus(sub.getId(), "PUBLISHED").orElse(null);
-                        List<AssessmentComponent> components = (scheme != null && scheme.getComponents() != null)
-                                ? scheme.getComponents()
-                                : Collections.emptyList();
+                                .findFirstBySubjectIdAndStatusOrderByIdDesc(sub.getId(), "PUBLISHED").orElse(null);
+                        List<AssessmentComponent> components = scheme == null ? List.of() : scheme.activeComponents();
+                        if (components.isEmpty()) {
+                            subjectEnrollmentRepository.save(enrollment);
+                            continue;
+                        }
 
-                        double subjectTotalObt = 0.0;
-                        double subjectTotalMax = 0.0;
+                        List<ExamAssessmentScore> recorded = new ArrayList<>();
 
                         for (AssessmentComponent comp : components) {
                             examMarksCount++;
-                            double maxMarks = comp.getMaxRawMarks() != null ? comp.getMaxRawMarks().doubleValue() : 25.0;
+                            double maxMarks = comp.getMaxRawMarks().doubleValue();
                             double delta = ((seed + comp.getId()) % 9 - 4) * 0.02;
                             double compRatio = Math.min(0.96, Math.max(0.35, baseProficiency + delta));
                             double obtMarks = Math.round(maxMarks * compRatio * 10.0) / 10.0;
@@ -294,6 +297,7 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                                             .examType(comp.getComponentCode())
                                             .build());
 
+                            score.setAcademicYear(scheme.getAcademicYear());
                             score.setMaxMarks(maxMarks);
                             score.setObtainedMarks(obtMarks);
                             score.setPercentage(pct);
@@ -304,15 +308,17 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                             score.setIsExempt(false);
                             examAssessmentScoreRepository.save(score);
 
-                            subjectTotalObt += obtMarks;
-                            subjectTotalMax += maxMarks;
+                            recorded.add(score);
                         }
 
-                        double subPct = subjectTotalMax > 0 ? (subjectTotalObt / subjectTotalMax) * 100.0 : 0.0;
-                        String letterGrade = calculateLetterGrade(subPct);
-                        double gradePoint = calculateGradePoint(subPct);
-
-                        enrollment.setTotalScore(Math.round(subjectTotalObt * 10.0) / 10.0);
+                        var result = CourseGrading.evaluate(sub, recorded, scheme, policyProperties);
+                        if (result.getGradePoint() == null) {
+                            subjectEnrollmentRepository.save(enrollment);
+                            continue;
+                        }
+                        String letterGrade = result.getGrade();
+                        double gradePoint = result.getGradePoint();
+                        enrollment.setTotalScore(result.getTotalObtained());
                         enrollment.setOfficialGrade(letterGrade);
                         subjectEnrollmentRepository.save(enrollment);
 
@@ -344,11 +350,13 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                                     .semester(sem)
                                     .build());
 
-                    rec.setTermSgpa(semSgpa);
-                    rec.setCumulativeCgpa(cumCgpa);
+                    rec.setTermSgpa(semCredits.signum() > 0 ? semSgpa : null);
+                    rec.setCumulativeCgpa(cumulativeCredits.signum() > 0 ? cumCgpa : null);
                     rec.setAttendancePercentage(avgAtt);
-                    rec.setStatus(hasBacklog ? "ATKT" : "CLEARED");
-                    rec.setRemarks(hasBacklog ? "Term backlogs identified." : "Academic term cleared successfully with good standing.");
+                    boolean evaluated = semCredits.signum() > 0;
+                    rec.setStatus(!evaluated ? "IN_PROGRESS" : hasBacklog ? "ATKT" : "CLEARED");
+                    rec.setRemarks(!evaluated ? "Awaiting assessment configuration." :
+                            hasBacklog ? "Term backlogs identified." : "Academic term cleared.");
                     academicRecordRepository.save(rec);
                 }
 
@@ -370,25 +378,21 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                                     .subject(sub)
                                     .build());
                     enrollment.setAttendancePercentage(attPct);
-                    enrollment.setOfficialGrade("IN_PROGRESS");
+                    enrollment.setOfficialGrade(null); // Term status belongs to AcademicRecord.
                     subjectEnrollmentRepository.save(enrollment);
 
-                    // Current semester: Record early exams (UT1 and InSem)
+                    // Simulate the earliest configured assessments in the current semester.
                     AssessmentScheme scheme = assessmentSchemeRepository
-                            .findFirstBySubjectIdAndStatus(sub.getId(), "PUBLISHED").orElse(null);
-                    List<AssessmentComponent> components = (scheme != null && scheme.getComponents() != null)
-                            ? scheme.getComponents()
-                            : Collections.emptyList();
+                            .findFirstBySubjectIdAndStatusOrderByIdDesc(sub.getId(), "PUBLISHED").orElse(null);
+                    List<AssessmentComponent> components = scheme == null ? List.of() : scheme.activeComponents();
 
                     FacultyProfile evaluator = facultyBySubject.get(sub.getId());
 
-                    for (AssessmentComponent comp : components) {
-                        String code = comp.getComponentCode();
-                        boolean isConducted = "UNIT_TEST_1".equalsIgnoreCase(code) || "IN_SEM".equalsIgnoreCase(code);
-
-                        if (isConducted) {
+                    for (int index = 0; index < Math.min(2, components.size()); index++) {
+                            AssessmentComponent comp = components.get(index);
+                            String code = comp.getComponentCode();
                             examMarksCount++;
-                            double maxMarks = comp.getMaxRawMarks() != null ? comp.getMaxRawMarks().doubleValue() : 25.0;
+                            double maxMarks = comp.getMaxRawMarks().doubleValue();
                             double delta = ((seed + comp.getId()) % 9 - 4) * 0.02;
                             double compRatio = Math.min(0.96, Math.max(0.38, baseProficiency + delta));
                             double obtMarks = Math.round(maxMarks * compRatio * 10.0) / 10.0;
@@ -404,22 +408,21 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
                                             .examType(code)
                                             .build());
 
+                            score.setAcademicYear(scheme.getAcademicYear());
                             score.setMaxMarks(maxMarks);
                             score.setObtainedMarks(obtMarks);
                             score.setPercentage(pct);
                             score.setEvaluator(evaluator);
-                            score.setExamDate(LocalDate.now().minusWeeks("UNIT_TEST_1".equalsIgnoreCase(code) ? 4 : 2));
+                            score.setExamDate(LocalDate.now().minusWeeks(4 - 2L * index));
                             score.setStatus("SUBMITTED");
                             score.setIsAbsent(false);
                             score.setIsExempt(false);
                             examAssessmentScoreRepository.save(score);
 
-                            // Trigger subject-level remedial assignment if < 70%
-                            if (pct < policyProperties.getGapRemediationThresholdPercentage()) {
+                            if (pct < CourseGrading.threshold(scheme, policyProperties)) {
                                 remedialTaskCount++;
                                 createOrSyncRemedialTask(finalProfile, sub, code, pct, evaluator, idx);
                             }
-                        }
                     }
                 }
 
@@ -446,6 +449,8 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
 
                 finalProfile.setCurrentCgpa(finalCgpa);
                 studentProfileRepository.save(finalProfile);
+                entityManager.flush();
+                entityManager.clear();
             }
         }
 
@@ -537,6 +542,7 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
 
         // Realistic task status distribution:
         // 50% PENDING, 25% SUBMITTED_FOR_REVIEW, 25% COMPLETED_VERIFIED
+        if (Boolean.TRUE.equals(task.getIsPhysicallyVerified())) return;
         if (studentIdx % 4 == 0) {
             task.setStatus("COMPLETED");
             task.setIsPhysicallyVerified(true);
@@ -570,102 +576,6 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
         assignedMicroTaskRepository.save(task);
     }
 
-    private void ensurePublishedScheme(Subject subject, boolean dryRun) {
-        if (dryRun) return;
-        if (assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED").isPresent()) {
-            return;
-        }
-
-        AssessmentScheme scheme = assessmentSchemeRepository.save(AssessmentScheme.builder()
-                .subject(subject)
-                .schemeName("Autonomous Academic Assessment Scheme 2024-25")
-                .academicYear("AY 2025-2026")
-                .calculationMethod("RAW_SUM")
-                .totalMaxMarks(BigDecimal.valueOf(100.00))
-                .overallPassingPercentage(BigDecimal.valueOf(40.00))
-                .remediationThresholdPercentage(BigDecimal.valueOf(70.00))
-                .status("PUBLISHED")
-                .publishedAt(LocalDateTime.now())
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("UNIT_TEST_1")
-                .displayName("Unit Test 1 (UT-1)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(BigDecimal.valueOf(25.00))
-                .weightagePercent(BigDecimal.valueOf(15.00))
-                .passingMarks(BigDecimal.valueOf(10.00))
-                .sequenceOrder(1)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("IN_SEM")
-                .displayName("In-Semester Examination (In-Sem)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(BigDecimal.valueOf(30.00))
-                .weightagePercent(BigDecimal.valueOf(30.00))
-                .passingMarks(BigDecimal.valueOf(12.00))
-                .sequenceOrder(2)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("UNIT_TEST_2")
-                .displayName("Unit Test 2 (UT-2)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(BigDecimal.valueOf(25.00))
-                .weightagePercent(BigDecimal.valueOf(15.00))
-                .passingMarks(BigDecimal.valueOf(10.00))
-                .sequenceOrder(3)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("PRACTICAL")
-                .displayName("Practical Lab Examination")
-                .category("PRACTICAL_VIVA")
-                .maxRawMarks(BigDecimal.valueOf(25.00))
-                .weightagePercent(BigDecimal.valueOf(20.00))
-                .passingMarks(BigDecimal.valueOf(10.00))
-                .sequenceOrder(4)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("ORAL_VIVA")
-                .displayName("Oral / Viva Voce Examination")
-                .category("PRACTICAL_VIVA")
-                .maxRawMarks(BigDecimal.valueOf(25.00))
-                .weightagePercent(BigDecimal.valueOf(20.00))
-                .passingMarks(BigDecimal.valueOf(10.00))
-                .sequenceOrder(5)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("TERM_WORK")
-                .displayName("Term Work (TW)")
-                .category("TERM_WORK")
-                .maxRawMarks(BigDecimal.valueOf(25.00))
-                .weightagePercent(BigDecimal.valueOf(20.00))
-                .passingMarks(BigDecimal.valueOf(10.00))
-                .sequenceOrder(6)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-    }
 
     @Override
     @Transactional(readOnly = true)
@@ -786,24 +696,5 @@ public class DemoDataSeederServiceImpl implements DemoDataSeederService {
         return 2022;
     }
 
-    private String calculateLetterGrade(double pct) {
-        if (pct >= 85.0) return "O";
-        if (pct >= 75.0) return "A+";
-        if (pct >= 65.0) return "A";
-        if (pct >= 55.0) return "B+";
-        if (pct >= 50.0) return "B";
-        if (pct >= 40.0) return "C";
-        return "F";
-    }
-
-    private double calculateGradePoint(double pct) {
-        if (pct >= 85.0) return 10.0;
-        if (pct >= 75.0) return 9.0;
-        if (pct >= 65.0) return 8.0;
-        if (pct >= 55.0) return 7.0;
-        if (pct >= 50.0) return 6.0;
-        if (pct >= 40.0) return 5.0;
-        return 0.0;
-    }
 }
 

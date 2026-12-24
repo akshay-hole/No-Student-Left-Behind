@@ -62,7 +62,7 @@ public class AssignedMicroTask {
     private String status = "PENDING"; // 'PENDING', 'SUBMITTED_FOR_REVIEW', 'COMPLETED'
 
     @Column(name = "exam_type", length = 50)
-    private String examType; // 'UNIT_TEST_1', 'IN_SEM', 'UNIT_TEST_2', 'PRELIM', etc.
+    private String examType; // Published assessment component code.
 
     @Column(name = "exam_score_percentage")
     private Double examScorePercentage;
@@ -97,4 +97,6 @@ public class AssignedMicroTask {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+    @Column(name = "drill_key", unique = true)
+    private String drillKey;
 }

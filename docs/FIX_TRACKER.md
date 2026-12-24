@@ -1,0 +1,40 @@
+# Project review fix tracker
+
+Updated 24 December 2026. This tracks the local changes for the project review and attendance follow-up. Deployment and live data changes are outside this verification.
+
+## Database-driven assessments · 24 December
+
+- [x] Use the existing assessment_schemes and assessment_components tables. Remove the fixed exam list, automatic component creation, example score overrides and fixed per-exam API fields. Keep sample assessment fixtures in test resources.
+- [x] Let administrators enter the year, method, thresholds, codes, names, maxima, weights and passing marks. Recompute the stored total on component changes.
+- [x] Load active components for faculty marks, tracking, assignments, grade sheets and student results. Reject missing, inactive or unknown components and conflicting maximum marks. Leave grades pending without configuration.
+- [x] Test empty schemes, inactive rows, the add and deactivate cycle, and a custom 37-mark assessment. Check the ordered frontend options with no fallback data.
+- [ ] Review any existing sample rows before rollout. No live records were deleted or migrated. Older marks require matching codes in the published scheme. See [configuration and compatibility](ASSESSMENT_RULES_AND_GRADE_CALCULATION.md) and [API changes](ASSESSMENT_API_CONTRACTS.md).
+
+## Project review fixes · 23 December
+
+- [x] **Protect existing records.** Disable Render seeding by default. Require both the demo profile and explicit seed flag. Skip automatic seeding when users exist. Guard forced resets and keep in-progress labels out of official grades.
+- [x] **Unify grading.** Share raw and weighted calculations across student history and faculty grade sheets. Count absence as zero, exclude exemptions and defer grades for pending mandatory work. Use configured component passing marks and course thresholds. Exclude unevaluated courses from class averages and evaluated credits. Show the evaluated count and export dynamic assessment components.
+- [x] **Align enrollment and attendance.** Enroll active students in published required courses on profile, import and catalog writes. Preserve explicit elective enrollments. Exclude previous cohorts from active teaching and attendance rosters while keeping their history. Provide opt-in repair for existing partial rosters.
+- [x] **Preserve saved state.** Submit changed marks only and retain pending, absent and exempt states. Reuse the drill keyed to the assessment when a low mark is saved again. Update dashboard tasks and metrics from the server after a successful write and report failed requests.
+- [x] **Use longitudinal evidence.** Include assessed subjects through the current semester in career inputs and cache fingerprints. Preserve recorded zero and return insufficient data for missing evidence. Show all enrolled terms in the history filter.
+- [x] **Repair verification.** Correct the original seven failures covering role and validation fixtures, history, enrollment, preview serialization and demo enrollment storage. Test repeated demo import, startup guards, calculations, class averages, enrollment repair, attendance, semester changes, repeat drills and career evidence. Configure CI for PostgreSQL, Java 21 and Node 24 with frontend tests, lint and build.
+- [x] **Reduce repeated work.** Scope academic reads by subject, batch grade-sheet score queries, remove duplicate initial grade-sheet loads and lazy-load dashboard pages.
+- [x] **Update documentation.** Correct the [README](../README.md), [setup guide](SETUP_AND_RUN_GUIDE.md), [grading rules](ASSESSMENT_RULES_AND_GRADE_CALCULATION.md) and environment example.
+
+## Local verification
+
+| Check | Result |
+| --- | --- |
+| Gradle test and bootJar with H2 | 225 passed, 0 failed, 0 skipped |
+| Gradle test and bootJar with isolated PostgreSQL 18.6 | 225 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
+| Frontend Node tests | 4 passed covering save failure, refresh ordering, changed marks and active assessment options |
+| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 483.33 kB minified and from 402.16 to 151.07 kB gzipped. |
+| Frontend lint | 0 errors, 39 warnings, down from 57 |
+| Git whitespace check | Passed for tracked changes |
+
+## Remaining checks and rollout
+
+- [ ] Review 35 React effect warnings and four Fast Refresh export warnings. No lint rules were disabled.
+- [ ] Verify the browser workflows with student, allocated faculty, department administrator and administrator accounts. Frontend tests exercise helpers. Hosted CI, live AI responses and production load have not been tested.
+- [ ] Before repairing a legacy database, confirm elective categories contain ELECTIVE and check institution-specific passing and remediation thresholds. Defaults are 40% and 70%. Follow the [one-time backfill instructions](SETUP_AND_RUN_GUIDE.md). No live data was modified.
+- [ ] Include the new and previously untracked source files, tests and fixtures when packaging the working tree. The local build uses them.

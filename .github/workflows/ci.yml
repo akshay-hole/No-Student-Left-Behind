@@ -10,6 +10,20 @@ jobs:
   backend-build:
     name: Build & Verify Backend
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: nslb
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: nslb_test
+        ports:
+          - 5432:5432
+        options: --health-cmd "pg_isready -U nslb -d nslb_test" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NSLB_TEST_URL: jdbc:postgresql://127.0.0.1:5432/nslb_test
+      NSLB_TEST_USER: nslb
+      NSLB_TEST_PASSWORD: test
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -24,9 +38,9 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x backend/gradlew
 
-      - name: Build Spring Boot Jar
+      - name: Test and build Spring Boot jar
         working-directory: backend
-        run: ./gradlew bootJar -x test --no-daemon
+        run: ./gradlew test bootJar --no-daemon
 
   frontend-build:
     name: Build & Verify Frontend
@@ -35,16 +49,22 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 24
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '24'
           cache: 'npm'
           cache-dependency-path: frontend/package-lock.json
 
       - name: Install Dependencies
         working-directory: frontend
         run: npm ci
+
+      - name: Test and lint
+        working-directory: frontend
+        run: |
+          npm test
+          npm run lint
 
       - name: Typecheck and Build Vite Bundle
         working-directory: frontend

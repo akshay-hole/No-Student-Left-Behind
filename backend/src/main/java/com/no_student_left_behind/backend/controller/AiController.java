@@ -69,7 +69,7 @@ public class AiController {
             throw new IllegalArgumentException("Student profile required.");
         }
         String studentUsername = profile.getUser() != null ? profile.getUser().getUsername() : null;
-        StudentTranscriptDto transcript = teachingAllocationService.getStudentTranscript(studentUsername, profile.getId());
+        StudentTranscriptDto transcript = teachingAllocationService.getCareerTranscript(studentUsername, profile.getId());
         return ResponseEntity.ok(aiService.generateCareerRecommendation(transcript, refresh));
     }
 }

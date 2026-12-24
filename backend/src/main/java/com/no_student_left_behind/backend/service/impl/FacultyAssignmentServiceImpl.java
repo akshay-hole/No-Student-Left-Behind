@@ -38,7 +38,6 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     private final SubjectEnrollmentRepository subjectEnrollmentRepository;
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
     private final AssessmentSchemeRepository assessmentSchemeRepository;
-    private final AssessmentComponentRepository assessmentComponentRepository;
     private final InstitutionalPolicyProperties policyProperties;
     private final TeachingScopeService teachingScopeService;
 
@@ -60,7 +59,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 ? request.getAssignmentType().toUpperCase()
                 : "TEST_LINKED";
 
-        String examType = "TEST_LINKED".equalsIgnoreCase(assignType) ? request.getExamType() : null;
+        String examType = "TEST_LINKED".equalsIgnoreCase(assignType)
+                ? assessmentSchemeRepository.requirePublished(subject.getId())
+                        .requireActiveComponent(request.getExamType()).getComponentCode() : null;
 
         // Ensure questions exist by querying database records
         List<String> questions = request.getQuestions();
@@ -109,10 +110,11 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
     /** Creates remedial tasks for low scorers - only for students on the uploader's roster. */
     private void syncRemedialAssignmentsForExam(Subject subject, String examType, FacultyAssignment assignment, Set<Long> roster) {
+        double limit = CourseGrading.threshold(assessmentSchemeRepository.requirePublished(subject.getId()), policyProperties);
         List<ExamAssessmentScore> scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subject.getId(), examType);
         for (ExamAssessmentScore score : scores) {
             if (score.getStudentProfile() == null || !roster.contains(score.getStudentProfile().getId())) continue;
-            if (score.getPercentage() != null && score.getPercentage() < policyProperties.getGapRemediationThresholdPercentage() && !Boolean.TRUE.equals(score.getIsExempt())) {
+            if (score.getPercentage() != null && score.getPercentage() < limit && isEvaluated(score)) {
                 StudentProfile student = score.getStudentProfile();
                 if (student == null) continue;
 
@@ -192,25 +194,10 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
         // No arbitrary branch fallback; scope strictly to enrolled students
 
-        // Retrieve dynamic assessment component max marks from subject's published AssessmentScheme if present
-        Double compMax = null;
-        String compDisplayName = null;
-        Optional<AssessmentScheme> publishedScheme = assessmentSchemeRepository
-                .findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED");
-        if (publishedScheme.isPresent() && publishedScheme.get().getComponents() != null) {
-            for (AssessmentComponent c : publishedScheme.get().getComponents()) {
-                if (c.getComponentCode().equalsIgnoreCase(examType)) {
-                    if (c.getMaxRawMarks() != null) {
-                        compMax = c.getMaxRawMarks().doubleValue();
-                    }
-                    compDisplayName = c.getDisplayName();
-                    break;
-                }
-            }
-        }
-        if (compDisplayName == null) {
-            compDisplayName = formatDisplayName(examType);
-        }
+        var publishedScheme = assessmentSchemeRepository.requirePublished(subjectId);
+        var component = publishedScheme.requireActiveComponent(examType);
+        examType = component.getComponentCode();
+        String compDisplayName = component.getDisplayName();
 
         // Get existing test assignments for this exam
         Optional<FacultyAssignment> testAssignmentOpt = facultyAssignmentRepository
@@ -230,13 +217,12 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             ExamAssessmentScore score = scoreMap.get(student.getId());
             AssignedMicroTask task = taskMap.get(student.getId());
 
-            Double maxMarks = (score != null && score.getMaxMarks() != null)
-                    ? score.getMaxMarks()
-                    : compMax;
-            Double obtMarks = score != null ? score.getObtainedMarks() : null;
-            Double percentage = score != null ? score.getPercentage() : null;
+            var assessment = CourseGrading.component(component, score);
+            Double maxMarks = assessment.getMaxMarks().doubleValue();
+            Double obtMarks = assessment.getObtainedMarks() == null ? null : assessment.getObtainedMarks().doubleValue();
+            Double percentage = assessment.getPercentage() == null ? null : assessment.getPercentage().doubleValue();
 
-            boolean scoredBelow70 = percentage != null && percentage < policyProperties.getGapRemediationThresholdPercentage();
+            boolean scoredBelow70 = percentage != null && percentage < CourseGrading.threshold(publishedScheme, policyProperties);
             String assignmentStatus = "NOT_ASSIGNED";
             Boolean isVerified = false;
             String verifiedByName = null;
@@ -406,7 +392,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             throw new IllegalArgumentException("Assignment task not found for ID: " + taskId);
         }
         if (task == null && studentProfileId != null && subjectId != null) {
-            String et = (examType != null && !examType.isBlank()) ? examType : "UNIT_TEST_1";
+            examType = assessmentSchemeRepository.requirePublished(subjectId)
+                    .requireActiveComponent(examType).getComponentCode();
+            String et = examType;
             task = assignedMicroTaskRepository.findByStudentProfileIdAndSubjectIdAndExamType(studentProfileId, subjectId, et)
                     .stream().findFirst().orElse(null);
         }
@@ -414,7 +402,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
             StudentProfile student = studentProfileRepository.findById(studentProfileId).orElse(null);
             Subject subject = subjectRepository.findById(subjectId).orElse(null);
             if (student != null && subject != null) {
-                String et = (examType != null && !examType.isBlank()) ? examType : "UNIT_TEST_1";
+                String et = examType;
                 Optional<FacultyAssignment> faOpt = facultyAssignmentRepository
                         .findFirstBySubjectIdAndExamTypeAndAssignmentType(subjectId, et, "TEST_LINKED");
                 task = AssignedMicroTask.builder()
@@ -523,19 +511,20 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 .collect(Collectors.toMap(s -> s.getSubject().getId() + "_" + s.getExamType().toUpperCase(), s -> s, (a, b) -> a));
 
         Map<String, AssignedMicroTask> taskMap = assignedMicroTaskRepository.findByStudentProfileId(student.getId()).stream()
-                .filter(t -> t.getSubject() != null)
+                .filter(t -> t.getSubject() != null && t.getDrillKey() == null && t.getExamType() != null)
                 .collect(Collectors.toMap(
-                        t -> t.getSubject().getId() + "_" + (t.getExamType() != null ? t.getExamType().toUpperCase() : "IN_SEM"),
+                        t -> t.getSubject().getId() + "_" + t.getExamType().toUpperCase(),
                         t -> t,
                         (a, b) -> a
                 ));
 
-        Map<String, FacultyAssignment> assignMap = facultyAssignmentRepository.findAll().stream()
+        var subjectIds = enrolledSubjects.stream().map(Subject::getId).toList();
+        Map<String, FacultyAssignment> assignMap = facultyAssignmentRepository.findBySubjectIdIn(subjectIds).stream()
                 .filter(fa -> fa.getSubject() != null && fa.getExamType() != null && "TEST_LINKED".equalsIgnoreCase(fa.getAssignmentType()))
                 .collect(Collectors.toMap(fa -> fa.getSubject().getId() + "_" + fa.getExamType().toUpperCase(), fa -> fa, (a, b) -> a));
 
         // Load published schemes for subjects
-        Map<Long, AssessmentScheme> publishedSchemeMap = assessmentSchemeRepository.findAll().stream()
+        Map<Long, AssessmentScheme> publishedSchemeMap = assessmentSchemeRepository.findPublishedForSubjects(subjectIds).stream()
                 .filter(s -> s.getSubject() != null && "PUBLISHED".equalsIgnoreCase(s.getStatus()))
                 .collect(Collectors.toMap(s -> s.getSubject().getId(), s -> s, (a, b) -> a));
 
@@ -551,44 +540,18 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
 
             // Determine dynamic components for this subject from published AssessmentScheme
             AssessmentScheme scheme = publishedSchemeMap.get(subject.getId());
-            List<ExamComponentDef> componentDefs = new ArrayList<>();
-
-            if (scheme != null && scheme.getComponents() != null && !scheme.getComponents().isEmpty()) {
-                scheme.getComponents().stream()
-                        .sorted(Comparator.comparing(c -> c.getSequenceOrder() != null ? c.getSequenceOrder() : 0))
-                        .forEach(c -> componentDefs.add(new ExamComponentDef(
-                                c.getComponentCode(),
-                                c.getDisplayName(),
-                                c.getMaxRawMarks() != null ? c.getMaxRawMarks().doubleValue() : null
-                        )));
-            }
-
-            // Include any scores recorded for exam types not covered in scheme
-            for (Map.Entry<String, ExamAssessmentScore> entry : scoreMap.entrySet()) {
-                if (entry.getKey().startsWith(subject.getId() + "_")) {
-                    String scoreExamType = entry.getValue().getExamType();
-                    if (componentDefs.stream().noneMatch(c -> c.examType.equalsIgnoreCase(scoreExamType))) {
-                        componentDefs.add(new ExamComponentDef(
-                                scoreExamType,
-                                formatDisplayName(scoreExamType),
-                                entry.getValue().getMaxMarks()
-                        ));
-                    }
-                }
-            }
-
-            // If neither published scheme nor existing scores exist, componentDefs remains empty (NOT_CONFIGURED)
-
-            for (ExamComponentDef compDef : componentDefs) {
-                String examType = compDef.examType;
+            if (scheme == null) continue;
+            for (AssessmentComponent compDef : scheme.activeComponents()) {
+                String examType = compDef.getComponentCode();
                 String key = subject.getId() + "_" + examType.toUpperCase();
                 ExamAssessmentScore score = scoreMap.get(key);
 
-                Double maxMarks = (score != null && score.getMaxMarks() != null) ? score.getMaxMarks() : compDef.maxMarks;
-                Double obtMarks = score != null ? score.getObtainedMarks() : null;
-                Double percentage = score != null ? score.getPercentage() : null;
+                var assessment = CourseGrading.component(compDef, score);
+                Double maxMarks = assessment.getMaxMarks().doubleValue();
+                Double obtMarks = assessment.getObtainedMarks() == null ? null : assessment.getObtainedMarks().doubleValue();
+                Double percentage = assessment.getPercentage() == null ? null : assessment.getPercentage().doubleValue();
 
-                boolean scoredBelow70 = percentage != null && percentage < policyProperties.getGapRemediationThresholdPercentage();
+                boolean scoredBelow70 = percentage != null && percentage < CourseGrading.threshold(scheme, policyProperties);
                 AssignedMicroTask task = taskMap.get(key);
                 FacultyAssignment fa = assignMap.get(key);
 
@@ -652,7 +615,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         .subjectName(subject.getName())
                         .instructorName(instructor)
                         .examType(examType)
-                        .examDisplayName(compDef.displayName)
+                        .examDisplayName(compDef.getDisplayName())
                         .maxMarks(maxMarks)
                         .obtainedMarks(obtMarks)
                         .percentage(percentage)
@@ -675,27 +638,6 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         }
 
         return list;
-    }
-
-    private static class ExamComponentDef {
-        final String examType;
-        final String displayName;
-        final Double maxMarks;
-
-        ExamComponentDef(String examType, String displayName, Double maxMarks) {
-            this.examType = examType;
-            this.displayName = displayName;
-            this.maxMarks = maxMarks;
-        }
-    }
-
-    private static String formatDisplayName(String examType) {
-        if ("UNIT_TEST_1".equalsIgnoreCase(examType)) return "Unit Test 1 (UT1)";
-        if ("IN_SEM".equalsIgnoreCase(examType)) return "In-Semester Examination";
-        if ("UNIT_TEST_2".equalsIgnoreCase(examType)) return "Unit Test 2 (UT2)";
-        if ("TERM_WORK".equalsIgnoreCase(examType)) return "Term Work & Continuous Evaluation";
-        if ("PRELIM".equalsIgnoreCase(examType)) return "Preliminary University Exam";
-        return examType.replace("_", " ");
     }
 
     private static String getYearCodeForSemester(int sem) {
@@ -806,5 +748,9 @@ private List<String> fetchPersistedQuestionsForSubject(Subject subject, String e
         }
 
         return Collections.emptyList();
+    }
+    private static boolean isEvaluated(ExamAssessmentScore score) {
+        return score != null && !Boolean.TRUE.equals(score.getIsExempt())
+                && !"EXEMPT".equalsIgnoreCase(score.getStatus()) && !"PENDING".equalsIgnoreCase(score.getStatus());
     }
 }

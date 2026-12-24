@@ -20,6 +20,16 @@ import java.util.*;
 @RequiredArgsConstructor
 @Slf4j
 public class DataInitializerServiceImpl implements DataInitializerService, CommandLineRunner {
+    private final org.springframework.core.env.Environment environment;
+    private final SubjectEnrollmentRepository enrollmentRepository;
+
+    private boolean demoEnabled() {
+        return seedEnabled && environment.matchesProfiles("demo");
+    }
+
+    private void requireDemo() {
+        if (!demoEnabled()) throw new org.springframework.security.access.AccessDeniedException("Demo data is disabled.");
+    }
 
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
@@ -35,7 +45,6 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     private final FacultySubjectAssignmentRepository facultySubjectAssignmentRepository;
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
     private final AssessmentSchemeRepository assessmentSchemeRepository;
-    private final AssessmentComponentRepository assessmentComponentRepository;
     private final HodAppointmentRepository hodAppointmentRepository;
     private final DepartmentAdminAssignmentRepository departmentAdminAssignmentRepository;
     private final DiagnosticQuizRepository diagnosticQuizRepository;
@@ -46,7 +55,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     @PersistenceContext
     private EntityManager entityManager;
 
-    @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:true}")
+    @org.springframework.beans.factory.annotation.Value("${app.seed.enabled:false}")
     private boolean seedEnabled;
 
     @org.springframework.beans.factory.annotation.Value("${app.seed.force-reset:false}")
@@ -60,6 +69,8 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     @Override
     @Transactional
     public void resetAndSeedAllData() {
+        requireDemo();
+        if (!forceReset) throw new IllegalStateException("Demo reset is disabled.");
         log.info("Erasing all existing data from database...");
         try {
             entityManager.createNativeQuery(
@@ -105,7 +116,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
     @Override
     @Transactional
     public void run(String... args) {
-        if (!seedEnabled) {
+        if (!demoEnabled()) {
             log.info("Data initialization is disabled (app.seed.enabled=false).");
             return;
         }
@@ -116,22 +127,16 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         }
         if (userRepository.count() > 0) {
             log.info("Database already contains existing records ({} users found). Preserving data on startup.", userRepository.count());
-            seedFacultyQuestionBankIfEmpty();
-            seedFacultyAssignmentsIfEmpty();
-            seedHistoricalExamScoresIfEmpty();
             return;
         }
-        log.info("Starting JIT Academic System Clean Data Reset & Initialization for initial setup...");
-        resetAndSeedAllData();
+        seedAllData();
     }
 
     private void seedAllData() {
         log.info("Seeding full clean dataset with 100 users...");
 
         // 1. Roles
-        try {
-            entityManager.createNativeQuery("ALTER TABLE roles DROP CONSTRAINT IF EXISTS roles_name_check").executeUpdate();
-        } catch (Exception ignored) {}
+        // Hibernate owns the role constraint in newly created demo databases.
 
         Role studentRole = roleRepository.save(Role.builder().name(RoleName.ROLE_STUDENT).build());
         Role facultyRole = roleRepository.save(Role.builder().name(RoleName.ROLE_FACULTY).build());
@@ -166,8 +171,16 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         // 10. Baseline Diagnostic & Micro-Task for Student Demonstration
         seedBaselineDiagnostics();
 
-        // 11. Real Historical Exam Assessment Scores (CIE Marks Ledger)
-        seedHistoricalExamScores();
+        // Demo enrollments and general coursework. Exam configuration belongs to administrators.
+        seedFacultyQuestionBankIfEmpty();
+        seedFacultyAssignmentsIfEmpty();
+        for (StudentProfile student : studentProfileRepository.findAll()) {
+            for (Subject subject : subjectRepository.findByDepartment(student.getBranch())) {
+                if (subject.getSemester().getSemesterNumber() <= student.getCurrentSemester()) {
+                    enrollmentRepository.save(SubjectEnrollment.builder().subject(subject).studentProfile(student).build());
+                }
+            }
+        }
 
         log.info("JIT Academic System Initialization Complete! 100 Total Users (1 Admin, 1 Dept Admin, 10 Faculties, 89 Students) Ready.");
     }
@@ -1225,7 +1238,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                         .topic(vmTopic)
                         .masteryScore(42.0)
                         .severity("HIGH")
-                        .rootCauseSummary("Scored 11/25 in In-Sem Exam on Virtual Memory & Paging calculation")
+                        .rootCauseSummary("Needs practice with virtual memory and paging calculations")
                         .isResolved(false)
                         .identifiedDate(LocalDate.now().minusDays(2))
                         .build());
@@ -1274,104 +1287,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                         .credits(credits)
                         .isActive(true)
                         .build()));
-        ensurePublishedAssessmentScheme(subject);
         return subject;
-    }
-
-    private void ensurePublishedAssessmentScheme(Subject subject) {
-        if (assessmentSchemeRepository.findFirstBySubjectIdAndStatus(subject.getId(), "PUBLISHED").isPresent()) {
-            return;
-        }
-
-        AssessmentScheme scheme = assessmentSchemeRepository.save(AssessmentScheme.builder()
-                .subject(subject)
-                .schemeName("Autonomous Academic Assessment Scheme 2024-25")
-                .academicYear("AY 2025-2026")
-                .calculationMethod("RAW_SUM")
-                .totalMaxMarks(java.math.BigDecimal.valueOf(100.00))
-                .overallPassingPercentage(java.math.BigDecimal.valueOf(40.00))
-                .remediationThresholdPercentage(java.math.BigDecimal.valueOf(70.00))
-                .status("PUBLISHED")
-                .publishedAt(java.time.LocalDateTime.now())
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("UNIT_TEST_1")
-                .displayName("Unit Test 1 (UT-1)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(15.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(1)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("IN_SEM")
-                .displayName("In-Semester Examination (In-Sem)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(java.math.BigDecimal.valueOf(30.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(30.00))
-                .passingMarks(java.math.BigDecimal.valueOf(12.00))
-                .sequenceOrder(2)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("UNIT_TEST_2")
-                .displayName("Unit Test 2 (UT-2)")
-                .category("THEORY_INTERNAL")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(15.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(3)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("PRACTICAL")
-                .displayName("Practical Lab Examination")
-                .category("PRACTICAL_VIVA")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(4)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("ORAL_VIVA")
-                .displayName("Oral / Viva Voce Examination")
-                .category("PRACTICAL_VIVA")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(5)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
-
-        assessmentComponentRepository.save(AssessmentComponent.builder()
-                .scheme(scheme)
-                .componentCode("TERM_WORK")
-                .displayName("Term Work (TW)")
-                .category("TERM_WORK")
-                .maxRawMarks(java.math.BigDecimal.valueOf(25.00))
-                .weightagePercent(java.math.BigDecimal.valueOf(20.00))
-                .passingMarks(java.math.BigDecimal.valueOf(10.00))
-                .sequenceOrder(6)
-                .isMandatory(true)
-                .isActive(true)
-                .build());
     }
 
     private SyllabusTopic getOrCreateTopic(Subject subject, int unit, String title, String diff) {
@@ -1456,60 +1372,10 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         }
     }
 
-    private void seedHistoricalExamScores() {
-        log.info("Seeding realistic historical exam assessment scores into database...");
-        List<StudentProfile> students = studentProfileRepository.findAll();
-
-        for (StudentProfile student : students) {
-            String username = student.getUser() != null ? student.getUser().getUsername() : "";
-            List<Subject> branchSubjects = subjectRepository.findByDepartment(student.getBranch());
-            double cgpa = student.getCurrentCgpa() != null ? student.getCurrentCgpa() : 7.5;
-            double baseRatio = Math.max(0.48, Math.min(0.94, cgpa / 10.0));
-
-            for (Subject subject : branchSubjects) {
-                List<SyllabusTopic> topics = syllabusTopicRepository.findBySubjectId(subject.getId());
-                SyllabusTopic defaultTopic = topics.isEmpty()
-                        ? getOrCreateTopic(subject, 1, subject.getName() + " Fundamentals", "MEDIUM")
-                        : topics.get(0);
-                FacultyProfile evaluator = facultySubjectAssignmentRepository.findBySubjectId(subject.getId()).stream()
-                        .findFirst()
-                        .map(FacultySubjectAssignment::getFacultyProfile)
-                        .orElse(null);
-
-                // Authentic comprehensive 4-year case for Ananya (TE COMP, Roll 23CS1009)
-                if ("ananya".equals(username)) {
-                    seedAnanya4YearScores(student, subject, defaultTopic, topics, evaluator);
-                    continue;
-                }
-
-                // Dynamic realistic distribution for other students
-                if (defaultTopic != null) {
-                    int seed = Math.abs((username.hashCode() * 31 + subject.getCode().hashCode() * 17));
-                    double delta1 = ((seed % 7) - 3) * 0.025;
-                    double delta2 = (((seed / 7) % 7) - 3) * 0.025;
-                    double delta3 = (((seed / 49) % 7) - 3) * 0.025;
-
-                    double rUT1 = Math.min(0.95, Math.max(0.42, baseRatio + delta1));
-                    double rInSem = Math.min(0.95, Math.max(0.40, baseRatio + delta2));
-                    double rUT2 = Math.min(0.95, Math.max(0.42, baseRatio + delta3));
-                    double rTW = Math.min(0.96, Math.max(0.50, baseRatio + 0.04));
-                    double rPrelim = Math.min(0.95, Math.max(0.42, baseRatio - 0.02));
-
-                    seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, Math.round(30.0 * rUT1 * 10.0) / 10.0, LocalDate.now().minusMonths(4), "Unit test 1 evaluation");
-                    seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, Math.round(30.0 * rInSem * 10.0) / 10.0, LocalDate.now().minusMonths(3), "In-semester evaluation");
-                    seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, Math.round(30.0 * rUT2 * 10.0) / 10.0, LocalDate.now().minusMonths(2), "Unit test 2 evaluation");
-                    seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, Math.round(25.0 * rTW * 10.0) / 10.0, LocalDate.now().minusMonths(1), "Continuous term work assessment");
-                    seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, Math.round(70.0 * rPrelim * 10.0) / 10.0, LocalDate.now().minusWeeks(2), "Preliminary examination evaluation");
-                }
-            }
-        }
-        log.info("Historical exam assessment scores seeded successfully.");
-    }
-
-
     @Override
     @Transactional
     public void seedStudentExamScores(String username) {
+        requireDemo();
         StudentProfile student = studentProfileRepository.findByUserUsername(username).orElse(null);
         if (student == null) {
             log.warn("Student not found for username: {}", username);
@@ -1527,140 +1393,21 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                     .map(FacultySubjectAssignment::getFacultyProfile)
                     .orElse(null);
 
-            if ("ananya".equals(username)) {
-                seedAnanya4YearScores(student, subject, defaultTopic, topics, evaluator);
-            }
+            if (subject.getSemester().getSemesterNumber() > student.getCurrentSemester()) continue;
+            assessmentSchemeRepository.findFirstBySubjectIdAndStatusOrderByIdDesc(subject.getId(), "PUBLISHED")
+                    .ifPresent(scheme -> {
+                        for (AssessmentComponent component : scheme.activeComponents()) {
+                            double max = component.getMaxRawMarks().doubleValue();
+                            double ratio = Math.max(0, Math.min(1, Optional.ofNullable(student.getCurrentCgpa()).orElse(0d) / 10));
+                            seedExamScore(student, subject, defaultTopic, evaluator, component.getComponentCode(),
+                                    max, Math.round(max * ratio * 100) / 100d, LocalDate.now(), component.getDisplayName(), scheme.getAcademicYear());
+                        }
+                    });
         }
         log.info("Finished seeding 4-year marks for student: {}", username);
     }
 
-    @Override
-    @Transactional
-    public void seedHistoricalExamScoresIfEmpty() {
-        StudentProfile ananya = studentProfileRepository.findByUserUsername("ananya").orElse(null);
-        if (ananya != null) {
-            long ananyaScoreCount = examAssessmentScoreRepository.findByStudentProfileId(ananya.getId()).size();
-            if (ananyaScoreCount < 10) {
-                log.info("Seeding authentic 4-year marks for student ananya (currently has {} scores)...", ananyaScoreCount);
-                seedStudentExamScores("ananya");
-            }
-        }
-
-        if (examAssessmentScoreRepository.count() >= 50) {
-            log.info("Historical exam assessment scores already seeded ({} scores found).", examAssessmentScoreRepository.count());
-            return;
-        }
-        seedHistoricalExamScores();
-    }
-
-    private void seedAnanya4YearScores(StudentProfile student, Subject subject, SyllabusTopic defaultTopic, List<SyllabusTopic> topics, FacultyProfile evaluator) {
-        String code = subject.getCode();
-        if ("CS101".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 27.0, LocalDate.now().minusMonths(18), "Strong problem-solving logic");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 26.0, LocalDate.now().minusMonths(16), "Good python fundamentals");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 28.0, LocalDate.now().minusMonths(14), "Excellent loops and conditionals");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 24.0, LocalDate.now().minusMonths(13), "All lab assignments completed on time");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 64.0, LocalDate.now().minusMonths(12), "Consistent performance in prelims");
-        } else if ("MA101".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 24.0, LocalDate.now().minusMonths(18), "Good calculus methods");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 23.0, LocalDate.now().minusMonths(16), "Clear linear algebra calculations");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 25.0, LocalDate.now().minusMonths(14), "Matrix operations cleared");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusMonths(13), "Regular tutorial submissions");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 57.0, LocalDate.now().minusMonths(12), "Passed with first class");
-        } else if ("CS102".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 26.0, LocalDate.now().minusMonths(15), "OOP classes and inheritance clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 25.0, LocalDate.now().minusMonths(14), "Polymorphism and operator overloading");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 27.0, LocalDate.now().minusMonths(13), "Templates and STL containers sound");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 23.0, LocalDate.now().minusMonths(12), "Lab programs submitted on time");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 61.0, LocalDate.now().minusMonths(11), "Cleared with distinction");
-        } else if ("CS103".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusMonths(15), "Logic gates and K-maps simplified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 24.0, LocalDate.now().minusMonths(14), "Combinational circuit design clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 26.0, LocalDate.now().minusMonths(13), "Flip-flops and sequential circuits");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusMonths(12), "Digital hardware simulations checked");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 58.0, LocalDate.now().minusMonths(11), "Solid foundation in hardware");
-        } else if ("CS301".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusMonths(10), "Solid linked lists and stack logic");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 26.0, LocalDate.now().minusMonths(8), "Clear binary tree traversal solutions");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 24.0, LocalDate.now().minusMonths(6), "Graph traversal and queue structures good");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 23.0, LocalDate.now().minusMonths(5), "Completed all lab test cases");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 60.0, LocalDate.now().minusMonths(4), "Very good performance");
-        } else if ("CS303".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 24.0, LocalDate.now().minusMonths(10), "Set theory and relations mastered");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 23.0, LocalDate.now().minusMonths(8), "Propositional logic and proofs sound");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 25.0, LocalDate.now().minusMonths(6), "Trees and Eulerian graphs clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusMonths(5), "All assignments verified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 57.0, LocalDate.now().minusMonths(4), "Strong analytical foundations");
-        } else if ("CS302".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 24.0, LocalDate.now().minusMonths(10), "ALU design and instruction sets clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 22.0, LocalDate.now().minusMonths(8), "Pipelining hazards understanding adequate");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 23.0, LocalDate.now().minusMonths(6), "Cache mapping techniques well presented");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 21.0, LocalDate.now().minusMonths(5), "Micro-architecture simulations checked");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 55.0, LocalDate.now().minusMonths(4), "Cleared CIE successfully");
-        } else if ("CS401".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusMonths(9), "8086 architecture and registers");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 24.0, LocalDate.now().minusMonths(8), "Assembly language programming accurate");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 25.0, LocalDate.now().minusMonths(6), "Interfacing 8255 and timers clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 23.0, LocalDate.now().minusMonths(5), "Microprocessor lab kit verified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 59.0, LocalDate.now().minusMonths(4), "Good hardware-software interfacing");
-        } else if ("CS501".equals(code)) {
-            SyllabusTopic vmTopic = topics.stream()
-                    .filter(t -> t.getTitle().contains("Virtual Memory"))
-                    .findFirst()
-                    .orElse(defaultTopic);
-
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 23.0, LocalDate.now().minusMonths(2), "Good process lifecycle understanding");
-            // Remedial Gap: 11 / 30 In-Sem! Triggers the remedial drill workflow (< 70%)
-            seedExamScore(student, subject, vmTopic, evaluator, "IN_SEM", 30.0, 11.0, LocalDate.now().minusWeeks(2), "Gap identified in Virtual Memory & Paging calculation");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 21.0, LocalDate.now().minusWeeks(1), "CPU scheduling and deadlocks satisfactory");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 20.0, LocalDate.now().minusDays(5), "Lab journals submitted");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 51.0, LocalDate.now().minusDays(2), "Borderline prelim performance");
-        } else if ("CS502".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 27.0, LocalDate.now().minusMonths(2), "Docker containerization practicals excellent");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 26.0, LocalDate.now().minusWeeks(2), "CI/CD pipeline configuration verified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 28.0, LocalDate.now().minusWeeks(1), "Kubernetes cluster setups flawless");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 24.0, LocalDate.now().minusDays(5), "All cloud infrastructure exercises verified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 64.0, LocalDate.now().minusDays(2), "Top marks in DevOps cohort");
-        } else if ("CS601".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusMonths(1), "Agile Scrum sprints and user stories");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 24.0, LocalDate.now().minusWeeks(3), "Software design patterns & UML diagrams");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 26.0, LocalDate.now().minusWeeks(2), "Test-driven development & CI automation");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 23.0, LocalDate.now().minusWeeks(1), "Capstone project documentation");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 60.0, LocalDate.now().minusDays(3), "Strong software engineering fundamentals");
-        } else if ("CS602".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 24.0, LocalDate.now().minusMonths(1), "Lexical analysis and Lex/Flex tools");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 23.0, LocalDate.now().minusWeeks(3), "Top-down and bottom-up parsing LL(1)/LR(1)");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 25.0, LocalDate.now().minusWeeks(2), "Intermediate code generation & syntax trees");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusWeeks(1), "Parser generator lab assignments");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 58.0, LocalDate.now().minusDays(3), "Cleared compiler theory");
-        } else if ("CS701".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusDays(10), "Distributed systems RPC architecture clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 24.0, LocalDate.now().minusDays(5), "Consensus algorithms evaluation");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 26.0, LocalDate.now().minusDays(2), "MapReduce and Hadoop components");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 22.0, LocalDate.now().minusDays(1), "Ongoing cloud lab evaluations");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 58.0, LocalDate.now(), "Projected prelim benchmark");
-        } else if ("CS702".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 26.0, LocalDate.now().minusDays(10), "Heuristic search A* and Minimax clear");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 25.0, LocalDate.now().minusDays(5), "Knowledge representation and expert systems");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 27.0, LocalDate.now().minusDays(2), "Machine learning foundations and neural nets");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 24.0, LocalDate.now().minusDays(1), "AI agent model lab verified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 62.0, LocalDate.now(), "High score in AI theory");
-        } else if ("CS801".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 25.0, LocalDate.now().minusDays(10), "CUDA parallel threads and memory grids");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 24.0, LocalDate.now().minusDays(5), "MPI cluster message passing algorithms");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 26.0, LocalDate.now().minusDays(2), "GPU kernel optimizations and benchmarking");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 23.0, LocalDate.now().minusDays(1), "Parallel computing lab benchmarks");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 60.0, LocalDate.now(), "Solid HPC knowledge");
-        } else if ("CS802".equals(code)) {
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_1", 30.0, 26.0, LocalDate.now().minusDays(10), "Microservice domain-driven design");
-            seedExamScore(student, subject, defaultTopic, evaluator, "IN_SEM", 30.0, 25.0, LocalDate.now().minusDays(5), "Service mesh, Istio and circuit breakers");
-            seedExamScore(student, subject, defaultTopic, evaluator, "UNIT_TEST_2", 30.0, 27.0, LocalDate.now().minusDays(2), "Serverless functions and event-driven queues");
-            seedExamScore(student, subject, defaultTopic, evaluator, "TERM_WORK", 25.0, 24.0, LocalDate.now().minusDays(1), "Cloud-native capstone architecture verified");
-            seedExamScore(student, subject, defaultTopic, evaluator, "PRELIM", 70.0, 63.0, LocalDate.now(), "Outstanding cloud architecture competency");
-        }
-    }
-
-    private void seedExamScore(StudentProfile student, Subject subject, SyllabusTopic topic, FacultyProfile evaluator, String examType, double maxMarks, double obtMarks, LocalDate date, String remarks) {
+    private void seedExamScore(StudentProfile student, Subject subject, SyllabusTopic topic, FacultyProfile evaluator, String examType, double maxMarks, double obtMarks, LocalDate date, String remarks, String academicYear) {
         if (topic == null) return;
         List<ExamAssessmentScore> existing = examAssessmentScoreRepository
                 .findByStudentProfileIdAndSubjectIdAndExamType(student.getId(), subject.getId(), examType);
@@ -1681,7 +1428,7 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
         score.setIsAbsent(false);
         score.setIsExempt(false);
         score.setExamDate(date);
-        score.setAcademicYear("AY 2025-2026");
+        score.setAcademicYear(academicYear);
         score.setRemarks(remarks);
 
         examAssessmentScoreRepository.save(score);
@@ -1938,36 +1685,6 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                     qJson = new com.fasterxml.jackson.databind.ObjectMapper().writeValueAsString(questions);
                 } catch (Exception ignored) {}
 
-                FacultyAssignment ut1Assign = facultyAssignmentRepository.save(FacultyAssignment.builder()
-                        .title("Unit Test 1 Remedial Assignment: " + subject.getName())
-                        .subject(subject)
-                        .facultyProfile(faculty)
-                        .assignmentType("TEST_LINKED")
-                        .examType("UNIT_TEST_1")
-                        .description("Official remedial assignment for students scoring below 70% in Unit Test 1. Solve all 10 problem statements in your notebook and submit physically for faculty verification.")
-                        .questionsJson(qJson)
-                        .totalQuestions(10)
-                        .pointsReward(100)
-                        .dueDate(LocalDate.now().plusDays(5))
-                        .dueTimeStr("Within 5 days")
-                        .isActive(true)
-                        .build());
-
-                facultyAssignmentRepository.save(FacultyAssignment.builder()
-                        .title("In-Sem Remedial Assignment: " + subject.getName())
-                        .subject(subject)
-                        .facultyProfile(faculty)
-                        .assignmentType("TEST_LINKED")
-                        .examType("IN_SEM")
-                        .description("Remedial assignment for In-Semester Examination. Mandatory physical verification required.")
-                        .questionsJson(qJson)
-                        .totalQuestions(10)
-                        .pointsReward(100)
-                        .dueDate(LocalDate.now().plusDays(7))
-                        .dueTimeStr("Within 7 days")
-                        .isActive(true)
-                        .build());
-
                 facultyAssignmentRepository.save(FacultyAssignment.builder()
                         .title("General Practice Assignment: " + subject.getName())
                         .subject(subject)
@@ -1983,29 +1700,6 @@ public class DataInitializerServiceImpl implements DataInitializerService, Comma
                         .isActive(true)
                         .build());
 
-                List<ExamAssessmentScore> ut1Scores = examAssessmentScoreRepository.findBySubjectIdAndExamType(subject.getId(), "UNIT_TEST_1");
-                for (ExamAssessmentScore score : ut1Scores) {
-                    if (score.getPercentage() != null && score.getPercentage() < 70.0) {
-                        StudentProfile st = score.getStudentProfile();
-                        if (st == null) continue;
-                        microTaskRepository.save(AssignedMicroTask.builder()
-                                .studentProfile(st)
-                                .subject(subject)
-                                .title(ut1Assign.getTitle())
-                                .description(ut1Assign.getDescription())
-                                .category("EXAM_REMEDIAL")
-                                .priority("HIGH")
-                                .dueDate(ut1Assign.getDueDate())
-                                .dueTimeStr(ut1Assign.getDueTimeStr())
-                                .pointsReward(100)
-                                .status("PENDING")
-                                .examType("UNIT_TEST_1")
-                                .examScorePercentage(score.getPercentage())
-                                .facultyAssignment(ut1Assign)
-                                .isPhysicallyVerified(false)
-                                .build());
-                    }
-                }
             }
         }
         log.info("Faculty assignments seeded successfully.");

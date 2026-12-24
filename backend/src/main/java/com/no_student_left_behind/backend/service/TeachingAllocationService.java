@@ -16,6 +16,6 @@ public interface TeachingAllocationService {
     FacultySubjectAssignmentDto assignSubject(AssignSubjectRequest request, UserDetails caller);
     Map<String, Object> recordExamMarks(RecordMarksRequest request, UserDetails caller);
     CourseGradeSheetDto getCourseGradeSheet(Long subjectId, UserDetails caller);
-    StudentTranscriptDto getStudentTranscript(String username, Long studentProfileId);
+    StudentTranscriptDto getCareerTranscript(String username, Long studentProfileId);
     List<StudentMarkEntryDto> getExistingMarks(Long subjectId, String examType, Long topicId, UserDetails caller);
 }

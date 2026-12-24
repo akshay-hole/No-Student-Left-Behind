@@ -16,6 +16,7 @@ import java.math.BigDecimal;
 @AllArgsConstructor
 public class CreateAssessmentComponentRequest {
     @NotBlank(message = "Component code is required")
+    @jakarta.validation.constraints.Size(max = 50)
     private String componentCode;
 
     @NotBlank(message = "Display name is required")
@@ -28,11 +29,13 @@ public class CreateAssessmentComponentRequest {
     @DecimalMin(value = "1.0", message = "Maximum marks must be at least 1.0")
     private BigDecimal maxRawMarks;
 
-    @Builder.Default
-    private BigDecimal weightagePercent = BigDecimal.valueOf(20.00);
+    @NotNull
+    @DecimalMin("0")
+    private BigDecimal weightagePercent;
 
-    @Builder.Default
-    private BigDecimal passingMarks = BigDecimal.valueOf(10.00);
+    @NotNull
+    @DecimalMin("0")
+    private BigDecimal passingMarks;
 
     @Builder.Default
     private Boolean isMandatory = true;

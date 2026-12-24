@@ -28,7 +28,7 @@ export const DeactivateAccountModal: React.FC<DeactivateAccountModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-xs animate-in fade-in nslb-overlay">
       <div className="bg-white rounded-2xl max-w-md w-full border border-jit-red/30 shadow-2xl overflow-hidden">
         {/* Header */}
         <div className="p-4 sm:p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-jit-red-light/50">
@@ -46,6 +46,7 @@ export const DeactivateAccountModal: React.FC<DeactivateAccountModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors"
           >

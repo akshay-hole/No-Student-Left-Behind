@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend.controller;
 
 import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.service.AssessmentSchemeService;
+import com.no_student_left_behind.backend.service.CatalogScopeService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -18,27 +19,42 @@ import java.util.List;
 public class AssessmentSchemeController {
 
     private final AssessmentSchemeService assessmentSchemeService;
+    private final CatalogScopeService catalogScopeService;
+
+    // Reads are limited to the caller's departments (see CatalogScopeService), the same way the
+    // writes below are checked against DepartmentScopeService.
 
     @GetMapping("/schemes/published")
     public ResponseEntity<AssessmentSchemeResponse> getPublishedSchemeForSubject(
-            @RequestParam Long subjectId
+            @RequestParam Long subjectId,
+            @AuthenticationPrincipal UserDetails caller
     ) {
+        catalogScopeService.requireSubject(catalogScopeService.viewFor(caller), subjectId);
         return ResponseEntity.ok(assessmentSchemeService.getPublishedSchemeForSubject(subjectId));
     }
 
     @GetMapping("/schemes")
     public ResponseEntity<List<AssessmentSchemeResponse>> getSchemes(
-            @RequestParam(required = false) Long subjectId
+            @RequestParam(required = false) Long subjectId,
+            @AuthenticationPrincipal UserDetails caller
     ) {
+        CatalogScopeService.View view = catalogScopeService.viewFor(caller);
         if (subjectId != null) {
+            catalogScopeService.requireSubject(view, subjectId);
             return ResponseEntity.ok(assessmentSchemeService.getSchemesBySubject(subjectId));
         }
-        return ResponseEntity.ok(assessmentSchemeService.getAllSchemes());
+        return ResponseEntity.ok(catalogScopeService.filterListed(view, assessmentSchemeService.getAllSchemes(),
+                AssessmentSchemeResponse::getSubjectId, AssessmentSchemeResponse::getDepartment));
     }
 
     @GetMapping("/schemes/{id}")
-    public ResponseEntity<AssessmentSchemeResponse> getSchemeById(@PathVariable Long id) {
-        return ResponseEntity.ok(assessmentSchemeService.getSchemeById(id));
+    public ResponseEntity<AssessmentSchemeResponse> getSchemeById(
+            @PathVariable Long id,
+            @AuthenticationPrincipal UserDetails caller
+    ) {
+        AssessmentSchemeResponse scheme = assessmentSchemeService.getSchemeById(id);
+        catalogScopeService.requireOpen(catalogScopeService.viewFor(caller), scheme.getSubjectId(), scheme.getDepartment());
+        return ResponseEntity.ok(scheme);
     }
 
     @PostMapping("/schemes")

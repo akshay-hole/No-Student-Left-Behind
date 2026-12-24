@@ -45,7 +45,7 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
           if (eligible.length > 0) {
             setSelectedUserId(eligible[0].id);
           }
-      } catch (e) {
+      } catch {
         setErrorMessage('Failed to load eligible user accounts.');
       } finally {
         setIsLoading(false);
@@ -87,7 +87,7 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs nslb-overlay animate-in fade-in duration-200">
       <div className="bg-white rounded-2xl max-w-lg w-full border border-[#E2E2DE] shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         <div className="p-5 border-b border-[#E2E2DE] flex items-center justify-between bg-[#F7F7F4]/80">
           <div className="flex items-center gap-3">
@@ -104,6 +104,7 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
             </div>
           </div>
           <button
+            aria-label="Close"
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-lg text-[#737775] hover:text-[#1E1F20] hover:bg-[#E5E5E2] transition-colors cursor-pointer"

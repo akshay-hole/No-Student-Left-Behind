@@ -20,10 +20,10 @@ public class RecordMarksRequest {
     @NotNull(message = "Topic ID is required")
     private Long topicId;
 
-    @NotNull(message = "Exam type is required")
-    private String examType; // 'UNIT_TEST_1', 'IN_SEM', 'UNIT_TEST_2', 'TERM_WORK', 'PRELIM'
+    @jakarta.validation.constraints.NotBlank(message = "Assessment component is required")
+    private String examType;
 
-    @NotNull(message = "Max marks is required")
+    // Optional compatibility check for clients editing a previously loaded sheet.
     private Double maxMarks;
 
     @Builder.Default

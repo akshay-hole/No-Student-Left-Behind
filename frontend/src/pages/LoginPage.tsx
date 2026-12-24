@@ -18,6 +18,7 @@ import {
   Building2
 } from 'lucide-react';
 import { useAuth, type UserRole } from '../context/AuthContext';
+import { AnimatePresence, motion } from 'motion/react';
 
 interface LoginPageProps {
   onLoginSuccess: () => void;
@@ -152,7 +153,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
       <main className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-8 lg:p-12 flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-16">
         
         {/* Left Column: System Narrative & Value Proposition */}
-        <div className="w-full lg:w-1/2 space-y-6">
+        <motion.div
+          className="w-full lg:w-1/2 space-y-6"
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+        >
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-jit-red-light border border-jit-red/20 text-jit-red text-xs font-semibold">
             <span className="w-2 h-2 rounded-full bg-jit-red animate-pulse" />
             No Student Left Behind
@@ -217,11 +223,26 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </div>
             </div>
           </div>
-        </div>
+        </motion.div>
 
         {/* Right Column: Portal Gateway */}
-        <div className="w-full lg:w-1/2 max-w-md">
-          <div className="bg-white rounded-2xl border border-[#E2E2DE] p-6 sm:p-8 shadow-card space-y-5">
+        <motion.div
+          className="w-full lg:w-1/2 max-w-md"
+          initial={{ opacity: 0, y: 24, scale: 0.98 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.55, delay: 0.12, ease: [0.16, 1, 0.3, 1] }}
+        >
+          <div className="bg-white rounded-2xl border border-[#E2E2DE] p-6 sm:p-8 shadow-card overflow-hidden">
+            {/* Each step slides in: role -> sign in -> first admin setup */}
+            <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={portalMode}
+              className="space-y-5"
+              initial={{ opacity: 0, x: 24 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={{ opacity: 0, x: -24 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
+            >
             
             {/* STEP 1: SELECT ROLE PORTAL */}
             {portalMode === 'select_role' && (
@@ -699,8 +720,10 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
               </form>
             )}
 
+            </motion.div>
+            </AnimatePresence>
           </div>
-        </div>
+        </motion.div>
       </main>
 
       {/* Footer */}

@@ -36,6 +36,7 @@ import java.util.stream.IntStream;
 @RequiredArgsConstructor
 @Slf4j
 public class StudentImportService {
+    private final com.no_student_left_behind.backend.repository.SubjectEnrollmentRepository enrollments;
 
     private final UserRepository userRepository;
     private final StudentProfileRepository studentProfileRepository;
@@ -145,6 +146,9 @@ public class StudentImportService {
                     .build());
         }
         studentProfileRepository.saveAll(profiles);
+        record Cohort(String branch, Integer semester) {}
+        profiles.stream().map(p -> new Cohort(p.getBranch(), p.getCurrentSemester())).distinct()
+                .forEach(c -> enrollments.enrollRequired(c.branch(), c.semester()));
 
         Map<String, Long> byDept = rows.stream().collect(Collectors.groupingBy(StudentRow::department, TreeMap::new, Collectors.counting()));
         auditLogService.record("STUDENTS_IMPORTED", "Bulk import: " + rows.size() + " students",
