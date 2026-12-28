@@ -20,6 +20,7 @@ public class AiQuizQuestionDto {
     private String difficulty;
     /** Where the question came from: AI, FACULTY_BANK or BUILT_IN_BANK. */
     private String source;
+    private String aiModelUsed;
 
     public static final String SOURCE_AI = "AI";
     public static final String SOURCE_FACULTY_BANK = "FACULTY_BANK";

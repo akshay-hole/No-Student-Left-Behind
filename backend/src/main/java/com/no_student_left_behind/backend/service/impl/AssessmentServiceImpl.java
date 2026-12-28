@@ -245,7 +245,7 @@ public class AssessmentServiceImpl implements AssessmentService {
             }
         }
 
-        // 3. Generate dynamic assessment questions via Gemini AI
+        // 3. Generate dynamic assessment questions using the configured providers
         try {
             List<AiQuizQuestionDto> aiQuestions = aiService.generateQuizQuestions(subject, topic, 3);
             if (aiQuestions != null && !aiQuestions.isEmpty()) {
@@ -258,6 +258,7 @@ public class AssessmentServiceImpl implements AssessmentService {
                     m.put("difficulty", aq.getDifficulty() != null ? aq.getDifficulty() : "MEDIUM");
                     m.put("aiGenerated", com.no_student_left_behind.backend.dto.AiQuizQuestionDto.SOURCE_AI.equals(aq.getSource()));
                     m.put("source", aq.getSource());
+                    m.put("aiModelUsed", aq.getAiModelUsed());
                     return m;
                 }).collect(java.util.stream.Collectors.toList());
             }

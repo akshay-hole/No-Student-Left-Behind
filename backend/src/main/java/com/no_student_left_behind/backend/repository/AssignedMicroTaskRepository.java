@@ -17,7 +17,10 @@ public interface AssignedMicroTaskRepository extends JpaRepository<AssignedMicro
     List<AssignedMicroTask> findByStudentProfileIdOrderByDueDateAsc(Long studentProfileId);
     long countByStudentProfileIdAndStatus(Long studentProfileId, String status);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {
+            "studentProfile.user", "facultyAssignment", "assignedBy.user", "subject", "topic"})
     List<AssignedMicroTask> findBySubjectId(Long subjectId);
+    boolean existsByFacultyAssignmentId(Long facultyAssignmentId);
     List<AssignedMicroTask> findBySubjectIdAndExamType(Long subjectId, String examType);
     List<AssignedMicroTask> findByStudentProfileIdAndSubjectIdAndExamType(Long studentProfileId, Long subjectId, String examType);
     Optional<AssignedMicroTask> findFirstByStudentProfileIdAndSubjectIdAndExamType(Long studentProfileId, Long subjectId, String examType);

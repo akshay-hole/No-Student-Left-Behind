@@ -24,6 +24,18 @@ public class TaskWorkflowController {
         return workflow.assign(body, user);
     }
 
+    @GetMapping("/faculty/work/unpublished")
+    @PreAuthorize("hasRole('FACULTY')")
+    public List<Unpublished> unpublished(@RequestParam Long subjectId, @AuthenticationPrincipal UserDetails user) {
+        return workflow.unpublished(subjectId, user);
+    }
+
+    @PostMapping("/faculty/work/publish/{id}")
+    @PreAuthorize("hasRole('FACULTY')")
+    public int publish(@PathVariable Long id, @Valid @RequestBody Publish body, @AuthenticationPrincipal UserDetails user) {
+        return workflow.publishGeneral(id, body, user);
+    }
+
     @GetMapping("/faculty/work")
     public List<Item> board(@RequestParam Long subjectId, @AuthenticationPrincipal UserDetails user) {
         return workflow.board(subjectId, user);

@@ -1,6 +1,6 @@
 package com.no_student_left_behind.backend.service.impl;
 
-import com.fasterxml.jackson.core.type.TypeReference;
+import com.no_student_left_behind.backend.service.AssignmentQuestions;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.entity.*;
@@ -46,7 +46,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
     @Override
     @Transactional
     public FacultyAssignmentDto uploadAssignment(FacultyAssignmentUploadRequest request, UserDetails caller) {
-        TeachingScopeService.Scope scope = teachingScopeService.requireSubject(caller, request.getSubjectId());
+        TeachingScopeService.Scope scope = teachingScopeService.requireAllocated(caller, request.getSubjectId());
         Subject subject = scope.subject();
         String facultyUsername = scope.actor().username();
 
@@ -59,6 +59,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 ? request.getAssignmentType().toUpperCase()
                 : "TEST_LINKED";
 
+        if (!Set.of("GENERAL", "TEST_LINKED").contains(assignType)) {
+            throw new IllegalArgumentException("Choose a general or test-linked assignment.");
+        }
         String examType = "TEST_LINKED".equalsIgnoreCase(assignType)
                 ? assessmentSchemeRepository.requirePublished(subject.getId())
                         .requireActiveComponent(request.getExamType()).getComponentCode() : null;
@@ -91,7 +94,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 .totalQuestions(questions.size())
                 .pointsReward(points)
                 .dueDate(dueDate)
-                .dueTimeStr("Within 5 days")
+                .dueTimeStr(dueDate.toString())
                 .isActive(true)
                 .build();
 
@@ -99,9 +102,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         log.info("Faculty {} uploaded {} assignment '{}' for subject {}",
                 facultyUsername, assignType, assignment.getTitle(), subject.getCode());
 
-        // AUTO-ASSIGNMENT RULE:
-        // If this is a TEST_LINKED assignment, immediately check all students who scored < 70% in this exam!
-        if ("TEST_LINKED".equalsIgnoreCase(assignType) && examType != null) {
+        if ("GENERAL".equals(assignType)) {
+            workflow.publishGeneral(assignment.getId(), new TaskWork.Publish(dueDate, request.getSubmissionMode()), caller);
+        } else {
             syncRemedialAssignmentsForExam(subject, examType, assignment, teachingScopeService.rosterIds(scope));
         }
 
@@ -171,7 +174,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         }
 
         return list.stream().map(a -> {
-            List<String> questions = parseQuestionsJson(a.getQuestionsJson());
+            List<String> questions = AssignmentQuestions.parse(a.getQuestionsJson());
             return mapToDto(a, questions);
         }).collect(Collectors.toList());
     }
@@ -235,7 +238,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                     if (task.getFacultyAssignment() != null) {
                         assignmentId = task.getFacultyAssignment().getId();
                         assignmentTitle = task.getFacultyAssignment().getTitle();
-                        questions = parseQuestionsJson(task.getFacultyAssignment().getQuestionsJson());
+                        questions = AssignmentQuestions.parse(task.getFacultyAssignment().getQuestionsJson());
                     } else {
                         assignmentTitle = task.getTitle();
                         questions = fetchPersistedQuestionsForSubject(subject, examType);
@@ -259,7 +262,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         assignmentId = fa.getId();
                         assignmentTitle = fa.getTitle();
                         dueDate = fa.getDueDate();
-                        questions = parseQuestionsJson(fa.getQuestionsJson());
+                        questions = AssignmentQuestions.parse(fa.getQuestionsJson());
                     } else {
                         assignmentTitle = "Remedial Assignment: " + subject.getName() + " (" + examType + ")";
                         dueDate = LocalDate.now().plusDays(policyProperties.getDefaultRemedialDueDays());
@@ -484,9 +487,9 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         remarks = task.getVerificationRemarks();
                         dueDate = task.getDueDate();
                         if (task.getFacultyAssignment() != null) {
-                            questions = parseQuestionsJson(task.getFacultyAssignment().getQuestionsJson());
+                            questions = AssignmentQuestions.parse(task.getFacultyAssignment().getQuestionsJson());
                         } else if (fa != null) {
-                            questions = parseQuestionsJson(fa.getQuestionsJson());
+                            questions = AssignmentQuestions.parse(fa.getQuestionsJson());
                         } else {
                             questions = fetchPersistedQuestionsForSubject(subject, examType);
                         }
@@ -498,7 +501,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                         status = "PENDING";
                         isPhysicallyVerified = false;
                         dueDate = fa.getDueDate();
-                        questions = parseQuestionsJson(fa.getQuestionsJson());
+                        questions = AssignmentQuestions.parse(fa.getQuestionsJson());
                     } else {
                         title = "10-Question Remedial Assignment: " + subject.getName() + " (" + examType + ")";
                         description = "Mandatory physical handwritten assignment. Solve all 10 problem statements in notebook and submit to course faculty.";
@@ -568,7 +571,8 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
         if (a.getId() != null) {
             List<AssignedMicroTask> tasks = assignedMicroTaskRepository.findByFacultyAssignmentId(a.getId());
             assignedCount = tasks.size();
-            completedCount = (int) tasks.stream().filter(t -> Boolean.TRUE.equals(t.getIsPhysicallyVerified())).count();
+            completedCount = (int) tasks.stream().filter(t -> "COMPLETED".equals(t.getStatus())
+                    || Boolean.TRUE.equals(t.getIsPhysicallyVerified())).count();
         }
 
         return FacultyAssignmentDto.builder()
@@ -592,19 +596,7 @@ public class FacultyAssignmentServiceImpl implements FacultyAssignmentService {
                 .build();
     }
 
-    private List<String> parseQuestionsJson(String json) {
-        if (json == null || json.isBlank()) return Collections.emptyList();
-        try {
-            return objectMapper.readValue(json, new TypeReference<List<String>>() {});
-        } catch (Exception e) {
-            return Arrays.stream(json.split("\n"))
-                    .map(String::trim)
-                    .filter(s -> !s.isEmpty())
-                    .collect(Collectors.toList());
-        }
-    }
-
-private List<String> fetchPersistedQuestionsForSubject(Subject subject, String examType) {
+    private List<String> fetchPersistedQuestionsForSubject(Subject subject, String examType) {
         if (subject == null) return Collections.emptyList();
 
         // 1. Try to find persisted questions from DiagnosticQuestionRepository
@@ -622,7 +614,7 @@ private List<String> fetchPersistedQuestionsForSubject(Subject subject, String e
             Optional<FacultyAssignment> faOpt = facultyAssignmentRepository
                     .findFirstBySubjectIdAndExamTypeAndAssignmentType(subject.getId(), examType, "TEST_LINKED");
             if (faOpt.isPresent()) {
-                List<String> parsed = parseQuestionsJson(faOpt.get().getQuestionsJson());
+                List<String> parsed = AssignmentQuestions.parse(faOpt.get().getQuestionsJson());
                 if (!parsed.isEmpty()) return parsed;
             }
         }

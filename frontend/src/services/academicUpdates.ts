@@ -33,6 +33,35 @@ type AssignmentState = {
   history: { action: string }[]
 }
 
+export function assignmentKind(category?: string, assignedBy?: string | null) {
+  if (category === 'GENERAL_ASSIGNMENT') return 'General'
+  // Diagnostic drills are created without a faculty author.
+  if (category === 'EXAM_REMEDIAL' || (category === 'ASSIGNMENT' && !assignedBy)) return 'Remedial'
+  return 'Individual'
+}
+
+type AssignmentRow = AssignmentState & {
+  id: number; assignmentId?: number | null; title: string; studentId: number
+}
+
+export function assignmentKey(task: AssignmentRow) {
+  return task.assignmentId ? 'upload-' + task.assignmentId : 'task-' + task.id
+}
+
+export function assignmentGroups(tasks: AssignmentRow[]) {
+  const groups = new Map<string, { title: string; total: number; submitted: number; completed: number; overdue: number }>()
+  for (const task of tasks) {
+    const key = assignmentKey(task)
+    const group = groups.get(key) ?? {title: task.title, total: 0, submitted: 0, completed: 0, overdue: 0}
+    group.total++
+    if (task.status === 'COMPLETED') group.completed++
+    else if (task.status === 'SUBMITTED_FOR_REVIEW' || task.status === 'UNDER_REVIEW') group.submitted++
+    else if (task.overdue) group.overdue++
+    groups.set(key, group)
+  }
+  return groups
+}
+
 export function matchesAssignment(task: AssignmentState, filter: string) {
   if (filter === 'ESCALATED') return task.overdue && task.history.some(event => event.action === 'ESCALATE')
   if (filter === 'OVERDUE') return task.overdue

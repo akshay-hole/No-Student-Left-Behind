@@ -12,7 +12,7 @@ type Report = {
   target: number; pass: number; students: Student[]; predictionsChecked: number; meanAbsoluteError: number | null;
   topics: { id: number; title: string; assessed: number; below: number; repeated: number; average: number }[];
 };
-export type Practice = { title: string; instructions: string; generated: boolean; topic: Topic; studentId: number };
+export type Practice = { title: string; instructions: string; generated: boolean; aiModelUsed?: string | null; topic: Topic; studentId: number };
 const percent = (n: number) => Number(n.toFixed(1)) + '%';
 const pill = 'rounded-lg border border-[#DDD] px-3 py-2 text-xs font-semibold aria-pressed:bg-[#202522] aria-pressed:text-white';
 

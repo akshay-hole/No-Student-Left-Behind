@@ -696,4 +696,69 @@ class TeachingScopeTest {
         assertEquals(1, scores.count());
     }
 
+
+    @Test
+    void generalUploadDistributesOnlyToAllocatedRosterAndKeepsReviewHistory() {
+        var request = com.no_student_left_behind.backend.dto.FacultyAssignmentUploadRequest.builder()
+                .subjectId(os.getId()).assignmentType("GENERAL").title("Scheduling lab")
+                .description("Submit a timeline").questions(List.of("Compute waiting time", "Explain fairness"))
+                .pointsReward(12).dueDate(java.time.LocalDate.now().plusDays(3)).build();
+        assertThrows(AccessDeniedException.class, () -> assignments.uploadAssignment(request, mechProf));
+        var posted = assignments.uploadAssignment(request, prof);
+        assertEquals(2, posted.getAssignedStudentsCount());
+        assertTrue(workflow.mine("b1").isEmpty());
+        assertTrue(workflow.mine("m1").isEmpty());
+        assertTrue(workflow.unpublished(os.getId(), prof).isEmpty());
+        var first = workflow.mine("a1").getFirst();
+        var second = workflow.mine("a2").getFirst();
+        assertEquals(posted.getId(), first.assignmentId());
+        assertEquals(first.assignmentId(), second.assignmentId());
+        assertNotEquals(first.id(), second.id());
+        assertEquals("GENERAL_ASSIGNMENT", first.category());
+        assertEquals("FILE", first.mode());
+        assertEquals(request.getDueDate(), first.dueDate());
+        assertEquals(request.getQuestions(), first.questions());
+        assertEquals("ASSIGNED", first.history().getFirst().action());
+        var file = new MockMultipartFile("file", "lab.pdf", "application/pdf", "%PDF-1.4 test".getBytes());
+        workflow.submit(first.id(), "a1", "Draft", null, file);
+        var submission = workflow.mine("a1").getFirst().history().getFirst().id();
+        var begin = new Decision("BEGIN_REVIEW", null, submission);
+        workflow.decide(first.id(), begin, prof);
+        workflow.decide(first.id(), begin, prof);
+        var reviewing = workflow.mine("a1").getFirst();
+        assertEquals("UNDER_REVIEW", reviewing.status());
+        assertEquals(1, reviewing.history().stream().filter(e -> e.action().equals("REVIEW_STARTED")).count());
+        assertThrows(IllegalStateException.class, () -> workflow.submit(first.id(), "a1", "Duplicate", null, file));
+        workflow.decide(first.id(), new Decision("RETURN", "Explain fairness", submission), prof);
+        assertEquals("NEEDS_REVISION", workflow.mine("a1").getFirst().status());
+        workflow.submit(first.id(), "a1", "Revision", null, file);
+        var revision = workflow.mine("a1").getFirst();
+        assertEquals("SUBMITTED_FOR_REVIEW", revision.status());
+        assertThrows(IllegalStateException.class, () -> workflow.decide(first.id(), begin, prof));
+        workflow.decide(first.id(), new Decision("APPROVE", "Good work", revision.history().getFirst().id()), prof);
+        assertEquals("COMPLETED", workflow.mine("a1").getFirst().status());
+        assertEquals("PENDING", workflow.mine("a2").getFirst().status());
+        assertEquals(1, assignments.getAssignments(os.getId(), "GENERAL", prof).getFirst().getCompletedCount());
+    }
+
+    @Test
+    void previousUploadsNeedDeliberatePublicationByTheirTeacher() {
+        var teacher = em.getEntityManager().createQuery(
+                "select f from FacultyProfile f where f.user.username = 'prof'", FacultyProfile.class).getSingleResult();
+        var legacy = em.persist(FacultyAssignment.builder().subject(os).facultyProfile(teacher)
+                .assignmentType("GENERAL").title("Earlier lab").questionsJson("Question one\nQuestion two").build());
+        var other = faculty("staffTwo", "Computer Engineering");
+        em.persist(FacultySubjectAssignment.builder().facultyProfile(other).subject(os).division("A").build());
+        var coTeacher = user("staffTwo", "FACULTY");
+        var input = new com.no_student_left_behind.backend.dto.TaskWork.Publish(java.time.LocalDate.now().plusDays(1), "LINK");
+        assertTrue(workflow.mine("a1").isEmpty());
+        assertTrue(workflow.unpublished(os.getId(), coTeacher).isEmpty());
+        assertEquals(2, workflow.unpublished(os.getId(), prof).getFirst().questions().size());
+        assertThrows(AccessDeniedException.class, () -> workflow.publishGeneral(legacy.getId(), input, coTeacher));
+        assertEquals(2, workflow.publishGeneral(legacy.getId(), input, prof));
+        assertThrows(IllegalStateException.class, () -> workflow.publishGeneral(legacy.getId(), input, prof));
+        assertEquals(1, workflow.mine("a1").size());
+        assertEquals("LINK", workflow.mine("a1").getFirst().mode());
+        assertTrue(workflow.unpublished(os.getId(), prof).isEmpty());
+    }
 }

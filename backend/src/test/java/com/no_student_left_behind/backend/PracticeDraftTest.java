@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.no_student_left_behind.backend.service.impl.AiServiceImpl;
+import com.no_student_left_behind.backend.service.impl.AiRouter;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -18,7 +19,8 @@ class PracticeDraftTest {
     @Test
     void providerReceivesTopicContextAndInvalidOutputFallsBack() throws Exception {
         var mapper = new ObjectMapper();
-        var service = new AiServiceImpl(mapper, null, null);
+        var router = new AiRouter(mapper);
+        var service = new AiServiceImpl(mapper, router, null, null);
         var request = new AtomicReference<String>();
         var output = new AtomicReference<>(mapper.writeValueAsString(Map.of("title", "Trace the queue",
                 "instructions", "Draw a timeline with three processes and explain each switch.")));
@@ -32,10 +34,10 @@ class PracticeDraftTest {
         });
         server.start();
         try {
-            ReflectionTestUtils.setField(service, "geminiBaseUrl", "http://127.0.0.1:" + server.getAddress().getPort() + "/");
-            ReflectionTestUtils.setField(service, "geminiModel", "test");
-            ReflectionTestUtils.setField(service, "geminiApiKey", "test");
-            ReflectionTestUtils.setField(service, "requestTimeoutSeconds", 5);
+            ReflectionTestUtils.setField(router, "geminiBaseUrl", "http://127.0.0.1:" + server.getAddress().getPort() + "/");
+            ReflectionTestUtils.setField(router, "geminiModel", "test");
+            ReflectionTestUtils.setField(router, "geminiApiKey", "test");
+            ReflectionTestUtils.setField(router, "requestTimeoutSeconds", 5);
             var draft = service.draftPractice("OS", "Scheduling", 25, 3, 75);
             assertTrue(draft.generated());
             assertEquals("Trace the queue", draft.title());

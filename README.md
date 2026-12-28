@@ -42,7 +42,7 @@ An engineering degree spans four years (First Year / **FE**, Second Year / **SE*
 
 ## 3. Architecture
 
-The frontend uses React 19, TypeScript, Vite, Tailwind, Recharts and Axios. The Java 21 backend uses Spring Boot 3.3.4, Spring Security, Spring Data JPA and PostgreSQL with Hibernate schema updates. The API runs under `/api/v1`. Career guidance uses recorded coursework through the current semester and supports Gemini, Groq and a local fallback.
+The frontend uses React 19, TypeScript, Vite, Tailwind, Recharts and Axios. The Java 21 backend uses Spring Boot 3.3.4, Spring Security, Spring Data JPA and PostgreSQL with Hibernate schema updates. The API runs under `/api/v1`. Career guidance uses recorded coursework through the current semester and supports [automatic Gemini and Groq routing](docs/SETUP_AND_RUN_GUIDE.md#ai-routing) with a local fallback.
 
 ## 4. Run locally
 

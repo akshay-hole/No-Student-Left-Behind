@@ -10,16 +10,13 @@ import com.no_student_left_behind.backend.dto.AiStudyGuideResponse;
 import com.no_student_left_behind.backend.dto.StudentCourseMarksDto;
 import com.no_student_left_behind.backend.dto.StudentTranscriptDto;
 import com.no_student_left_behind.backend.service.AiService;
+import com.no_student_left_behind.backend.service.impl.AiRouter.Feature;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.time.Duration;
+
 import java.util.*;
 
 @Slf4j
@@ -28,10 +25,7 @@ import java.util.*;
 public class AiServiceImpl implements AiService {
 
     private final ObjectMapper objectMapper;
-    private final HttpClient httpClient = HttpClient.newBuilder()
-            .connectTimeout(Duration.ofSeconds(5))
-            .build();
-
+    private final AiRouter router;
     private final com.no_student_left_behind.backend.repository.CareerGuidanceRecordRepository careerRecordRepository;
     private final com.no_student_left_behind.backend.repository.StudentProfileRepository studentProfileRepository;
 
@@ -44,31 +38,6 @@ public class AiServiceImpl implements AiService {
 
     private final Map<Long, CachedFallback> fallbackCareerCache = new java.util.concurrent.ConcurrentHashMap<>();
     private final Map<Long, java.util.concurrent.CompletableFuture<AiCareerRecommendationDto>> inFlightCareerFutures = new java.util.concurrent.ConcurrentHashMap<>();
-
-    @Value("${app.ai.provider:gemini}")
-    private String provider;
-
-    @Value("${app.ai.gemini.api-key:}")
-    private String geminiApiKey;
-
-    @Value("${app.ai.gemini.model:gemini-flash-lite-latest}")
-    private String geminiModel;
-
-    @Value("${app.ai.gemini.base-url:https://generativelanguage.googleapis.com/v1beta/models/}")
-    private String geminiBaseUrl;
-
-    @Value("${app.ai.groq.api-key:}")
-    private String groqApiKey;
-
-    @Value("${app.ai.groq.model:llama-3.3-70b-versatile}")
-    private String groqModel;
-
-    @Value("${app.ai.groq.base-url:https://api.groq.com/openai/v1/chat/completions}")
-    private String groqBaseUrl;
-
-    /** Upper bound for one LLM round trip; on timeout callers fall back to deterministic logic. */
-    @Value("${app.ai.request-timeout-seconds:12}")
-    private int requestTimeoutSeconds;
 
     @Override
     public AiDiagnosticResponse diagnoseRootCause(String subjectName, String topicName, String studentWrongAnswer, String questionContext) {
@@ -99,22 +68,11 @@ public class AiServiceImpl implements AiService {
             }
             """.formatted(subject, topic, question, answer);
 
-        try {
-            String rawJson = callLlm(prompt);
-            if (rawJson != null && !rawJson.isBlank()) {
-                AiDiagnosticResponse parsed = objectMapper.readValue(cleanJsonString(rawJson), AiDiagnosticResponse.class);
-                Optional<AiDiagnosticResponse> valid = AiSafety.validateDiagnostic(parsed);
-                if (valid.isPresent()) {
-                    valid.get().setAiModelUsed(getActiveModelName());
-                    return valid.get();
-                }
-                log.warn("AI diagnostic response failed validation, using fallback");
-            }
-        } catch (Exception e) {
-            log.warn("AI Diagnostic error, using fallback: {}", e.getMessage());
-        }
-
-        return fallbackDiagnostic(subject, topic);
+        return router.generate(Feature.DIAGNOSIS, prompt, (json, model) -> {
+            var result = AiSafety.validateDiagnostic(objectMapper.treeToValue(json, AiDiagnosticResponse.class));
+            result.ifPresent(dto -> dto.setAiModelUsed(model));
+            return result;
+        }).orElseGet(() -> fallbackDiagnostic(subject, topic));
     }
 
     @Override
@@ -142,22 +100,11 @@ public class AiServiceImpl implements AiService {
             }
             """.formatted(subject, topic);
 
-        try {
-            String rawJson = callLlm(prompt);
-            if (rawJson != null && !rawJson.isBlank()) {
-                AiStudyGuideResponse parsed = objectMapper.readValue(cleanJsonString(rawJson), AiStudyGuideResponse.class);
-                Optional<AiStudyGuideResponse> valid = AiSafety.validateStudyGuide(parsed, subject, topic);
-                if (valid.isPresent()) {
-                    valid.get().setAiModelUsed(getActiveModelName());
-                    return valid.get();
-                }
-                log.warn("AI study guide failed validation, using fallback");
-            }
-        } catch (Exception e) {
-            log.warn("AI Study Guide generation error, using fallback: {}", e.getMessage());
-        }
-
-        return fallbackStudyGuide(subject, topic);
+        return router.generate(Feature.STUDY_GUIDE, prompt, (json, model) -> {
+            var result = AiSafety.validateStudyGuide(objectMapper.treeToValue(json, AiStudyGuideResponse.class), subject, topic);
+            result.ifPresent(dto -> dto.setAiModelUsed(model));
+            return result;
+        }).orElseGet(() -> fallbackStudyGuide(subject, topic));
     }
 
     @Override
@@ -193,29 +140,18 @@ public class AiServiceImpl implements AiService {
             Do not include unescaped quotes or raw control characters inside strings.
             """.formatted(target, subject, topic);
 
-        try {
-            String rawJson = callLlm(prompt);
-            if (rawJson != null && !rawJson.isBlank()) {
-                String cleaned = cleanJsonString(rawJson);
-                JsonNode root = objectMapper.readTree(cleaned);
-                JsonNode questionsNode = root.has("questions") ? root.get("questions") : root;
-                if (questionsNode.isArray()) {
-                    List<AiQuizQuestionDto> list = objectMapper.convertValue(questionsNode, new TypeReference<List<AiQuizQuestionDto>>() {});
-                    list.forEach(q -> { if (q != null) q.setSource(AiQuizQuestionDto.SOURCE_AI); });
-                    List<AiQuizQuestionDto> valid = AiSafety.validateQuizQuestions(list, target);
-                    if (valid.size() < list.size()) {
-                        log.warn("Discarded {} malformed AI quiz question(s) for {}", list.size() - valid.size(), subject);
-                    }
-                    if (!valid.isEmpty()) {
-                        return valid;
-                    }
-                }
-            }
-        } catch (Exception e) {
-            log.warn("AI Quiz question generation error, using fallback question bank: {}", e.getMessage());
-        }
-
-        return fallbackQuizQuestions(subjectName != null ? subjectName : topicName, target);
+        return router.<List<AiQuizQuestionDto>>generate(Feature.QUIZ, prompt, (json, model) -> {
+            JsonNode questions = json.has("questions") ? json.get("questions") : json;
+            if (!questions.isArray()) return Optional.empty();
+            var list = objectMapper.convertValue(questions, new TypeReference<List<AiQuizQuestionDto>>() {});
+            var valid = AiSafety.validateQuizQuestions(list, target);
+            if (valid.size() != target) return Optional.empty();
+            valid.forEach(question -> {
+                question.setSource(AiQuizQuestionDto.SOURCE_AI);
+                question.setAiModelUsed(model);
+            });
+            return Optional.of(valid);
+        }).orElseGet(() -> fallbackQuizQuestions(subjectName != null ? subjectName : topicName, target));
     }
 
     @Override
@@ -242,7 +178,7 @@ public class AiServiceImpl implements AiService {
             if (inFlight != null && !inFlight.isDone()) {
                 log.info("Awaiting in-flight AI Career Guidance synthesis for student ID {}", studentId);
                 try {
-                    return inFlight.get(requestTimeoutSeconds + 5L, java.util.concurrent.TimeUnit.SECONDS);
+                    return inFlight.get(router.waitSeconds(), java.util.concurrent.TimeUnit.SECONDS);
                 } catch (Exception e) {
                     log.warn("Wait on in-flight career synthesis interrupted/timed out: {}", e.getMessage());
                 }
@@ -366,32 +302,18 @@ public class AiServiceImpl implements AiService {
             .replace("{COURSES_SUMMARY}", coursesSummary.length() > 0 ? coursesSummary.toString() : "No detailed course marks recorded.")
             .replace("{PRECOMPUTED_GAPS}", gapsPromptText);
 
-        try {
-            String rawJson = callLlm(prompt);
-            if (rawJson != null && !rawJson.isBlank()) {
-                String cleaned = cleanJsonString(rawJson);
-                AiCareerRecommendationDto parsed = objectMapper.readValue(cleaned, AiCareerRecommendationDto.class);
-                Optional<AiCareerRecommendationDto> validated = AiSafety.validateCareer(parsed);
-                if (validated.isEmpty()) {
-                    log.warn("AI career guidance failed validation, using rule-based fallback");
-                    return fallbackCareerRecommendation(transcript);
-                }
-                AiCareerRecommendationDto response = validated.get();
-                response.setAiModelUsed(getActiveModelName());
-
-                // Enforce strictly verified subject-level skill gaps (guaranteed 0% micro-topic hallucination)
+        return router.generate(Feature.CAREER, prompt, (json, model) -> {
+            var result = AiSafety.validateCareer(objectMapper.treeToValue(json, AiCareerRecommendationDto.class));
+            result.ifPresent(response -> {
+                response.setAiModelUsed(model);
+                // Skill gaps always come from the recorded course results.
                 response.setSkillGaps(actualSubjectGaps);
                 if (response.getVerifiedStrengths() == null || response.getVerifiedStrengths().isEmpty()) {
                     response.setVerifiedStrengths(actualSubjectStrengths);
                 }
-
-                return response;
-            }
-        } catch (Exception e) {
-            log.warn("AI Career Guidance generation error, using fallback heuristics: {}", e.getMessage());
-        }
-
-        return fallbackCareerRecommendation(transcript);
+            });
+            return result;
+        }).orElseGet(() -> fallbackCareerRecommendation(transcript));
     }
 
     @Override
@@ -584,95 +506,6 @@ public class AiServiceImpl implements AiService {
         return value.length() <= max ? value : value.substring(0, max);
     }
 
-    private String callLlm(String prompt) throws Exception {
-        if ("groq".equalsIgnoreCase(provider) && groqApiKey != null && !groqApiKey.isBlank()) {
-            return callGroq(prompt);
-        }
-        return callGemini(prompt);
-    }
-
-    private String callGemini(String prompt) throws Exception {
-        if (geminiApiKey == null || geminiApiKey.isBlank()) {
-            throw new IllegalStateException("Gemini API key not configured");
-        }
-        // Key goes in a header, never the URL, so it cannot leak into proxy or access logs.
-        String endpoint = geminiBaseUrl + geminiModel + ":generateContent";
-
-        Map<String, Object> payload = Map.of(
-                "contents", List.of(
-                        Map.of("parts", List.of(Map.of("text", prompt)))
-                ),
-                "generationConfig", Map.of(
-                        "response_mime_type", "application/json",
-                        "temperature", 0.2
-                )
-        );
-
-        String requestBody = objectMapper.writeValueAsString(payload);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(endpoint))
-                .header("Content-Type", "application/json")
-                .header("x-goog-api-key", geminiApiKey)
-                .timeout(Duration.ofSeconds(requestTimeoutSeconds))
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                .build();
-
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-        if (response.statusCode() != 200) {
-            log.warn("Gemini API call returned status {}: {}", response.statusCode(), AiSafety.cap(response.body(), 300));
-            throw new RuntimeException("Gemini API error: HTTP " + response.statusCode());
-        }
-
-        JsonNode root = objectMapper.readTree(response.body());
-        JsonNode candidates = root.path("candidates");
-        if (candidates.isArray() && !candidates.isEmpty()) {
-            return candidates.get(0).path("content").path("parts").get(0).path("text").asText();
-        }
-
-        throw new RuntimeException("Empty response from Gemini API");
-    }
-
-    private String callGroq(String prompt) throws Exception {
-        Map<String, Object> payload = Map.of(
-                "model", groqModel,
-                "messages", List.of(
-                        Map.of("role", "system", "content", "You are an elite academic diagnostic AI. Always respond with valid JSON."),
-                        Map.of("role", "user", "content", prompt)
-                ),
-                "response_format", Map.of("type", "json_object"),
-                "temperature", 0.2
-        );
-
-        String requestBody = objectMapper.writeValueAsString(payload);
-
-        HttpRequest request = HttpRequest.newBuilder()
-                .uri(URI.create(groqBaseUrl))
-                .header("Content-Type", "application/json")
-                .header("Authorization", "Bearer " + groqApiKey)
-                .timeout(Duration.ofSeconds(requestTimeoutSeconds))
-                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
-                .build();
-
-        HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
-
-        if (response.statusCode() != 200) {
-            log.warn("Groq API call returned status {}: {}", response.statusCode(), AiSafety.cap(response.body(), 300));
-            throw new RuntimeException("Groq API error: HTTP " + response.statusCode());
-        }
-
-        JsonNode root = objectMapper.readTree(response.body());
-        return root.path("choices").get(0).path("message").path("content").asText();
-    }
-
-    private String getActiveModelName() {
-        if ("groq".equalsIgnoreCase(provider)) {
-            return "Groq (" + groqModel + ")";
-        }
-        return "Google Gemini (" + geminiModel + ")";
-    }
-
     /** Honest fallback: no root cause is invented when the AI is unavailable or returned junk. */
     private AiDiagnosticResponse fallbackDiagnostic(String subject, String topic) {
         return AiDiagnosticResponse.builder()
@@ -702,20 +535,6 @@ public class AiServiceImpl implements AiService {
                 .summary("Ask your faculty mentor about any step you cannot explain without your notes.")
                 .aiModelUsed(FALLBACK_MODEL_NAME)
                 .build();
-    }
-
-    private String cleanJsonString(String raw) {
-        if (raw == null) return "";
-        String s = raw.trim();
-        if (s.startsWith("```json")) {
-            s = s.substring(7);
-        } else if (s.startsWith("```")) {
-            s = s.substring(3);
-        }
-        if (s.endsWith("```")) {
-            s = s.substring(0, s.length() - 3);
-        }
-        return s.trim();
     }
 
     private List<AiQuizQuestionDto> fallbackQuizQuestions(String topicOrSubject, int count) {
@@ -892,21 +711,19 @@ public class AiServiceImpl implements AiService {
                 Require written working. No answers, links, personal details or grades.
                 Return only JSON with string fields "title" (max 180 characters) and "instructions" (max 4000).
                 """.formatted(course, concept, latest, target, consecutiveLows, approach);
-        try {
-            JsonNode result = objectMapper.readTree(cleanJsonString(callLlm(prompt)));
+        var draft = router.<PracticeDraft>generate(Feature.PRACTICE, prompt, (result, model) -> {
             if (result.path("title").isTextual() && result.path("instructions").isTextual()) {
                 String title = result.get("title").asText().strip();
                 String instructions = result.get("instructions").asText().strip();
                 if (!title.isBlank() && title.length() <= 180 && instructions.length() >= 40 && instructions.length() <= 4000)
-                    return new PracticeDraft(title, instructions, true);
+                    return Optional.of(new PracticeDraft(title, instructions, true, model));
             }
-        } catch (Exception ex) {
-            if (ex instanceof InterruptedException) Thread.currentThread().interrupt();
-            log.debug("Using offline practice template ({})", ex.getClass().getSimpleName());
-        }
+            return Optional.empty();
+        });
+        if (draft.isPresent()) return draft.get();
         return new PracticeDraft("Guided practice - " + concept, approach + "Choose two unsolved exercises on "
                 + concept + " from your course notes. Show your reasoning for each, verify both results and "
-                + "describe how you checked them. Submit your working and corrections.", false);
+                + "describe how you checked them. Submit your working and corrections.", false, null);
     }
 
 }

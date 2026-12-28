@@ -374,7 +374,7 @@ export const StudentExamAssessmentsView: React.FC = () => {
                   <div className="flex items-center justify-between w-full">
                     <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-300">
                       <AlertCircle className="w-3 h-3 text-amber-700" />
-                      <span>{item.status === 'NEEDS_REVISION' ? 'Revision requested · See Daily Micro-Tasks' : 'Pending physical submission'}</span>
+                      <span>{item.status === 'NEEDS_REVISION' ? 'Revision requested · See My Assignments' : 'Pending physical submission'}</span>
                     </span>
 
                     <button

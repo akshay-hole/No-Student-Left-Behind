@@ -304,7 +304,7 @@ export const DiagnosticsView: React.FC = () => {
                 <div className="pt-3 border-t border-red-200/60 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-1.5 text-xs text-jit-red font-medium">
                     <Sparkles className="w-4 h-4" />
-                    <span>Auto-created task in Daily Micro-Tasks (+100 pts)</span>
+                    <span>Review remedial work in My Assignments</span>
                   </div>
 
                   <button

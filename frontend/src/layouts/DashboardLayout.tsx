@@ -39,6 +39,7 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'exam-assessments': '/student/exam-assessments',
   'attendance': '/student/attendance',
   'diagnostics': '/student/diagnostics',
+  'assignments': '/student/assignments',
   'tasks': '/student/tasks',
   'progress': '/student/progress',
   'reassessment': '/student/reassessment',
@@ -280,6 +281,8 @@ const AuthenticatedLayout: React.FC = () => {
         return <StudentAttendanceView />;
       case 'diagnostics':
         return <DiagnosticsView />;
+      case 'assignments':
+        return <TaskBoard />;
       case 'tasks':
         return <TasksView />;
       case 'progress':

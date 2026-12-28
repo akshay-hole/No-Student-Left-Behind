@@ -9,6 +9,19 @@ import java.util.Optional;
 
 @Repository
 public interface FacultyAssignmentRepository extends JpaRepository<FacultyAssignment, Long> {
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select a from FacultyAssignment a where a.id = ?1")
+    Optional<FacultyAssignment> lockForPublication(Long id);
+
+    @org.springframework.data.jpa.repository.Query("""
+            select a from FacultyAssignment a
+            where a.subject.id = ?1 and a.facultyProfile.id = ?2
+              and a.assignmentType = 'GENERAL' and a.isActive = true
+              and not exists (select t.id from AssignedMicroTask t where t.facultyAssignment = a)
+            order by a.id desc
+            """)
+    List<FacultyAssignment> unpublishedGeneral(Long subjectId, Long facultyId);
+
     List<FacultyAssignment> findBySubjectId(Long subjectId);
     List<FacultyAssignment> findBySubjectIdAndIsActiveTrue(Long subjectId);
     List<FacultyAssignment> findByFacultyProfileId(Long facultyProfileId);

@@ -129,7 +129,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({ searchQuery, onNav
 
   const handleToggleTask = async (taskId: string) => {
     if (data.upcomingTasks.find(t => t.id === taskId)?.requiresSubmission) {
-      onNavigateTab?.('tasks');
+      onNavigateTab?.('assignments');
       return;
     }
     if (saving.current) return;

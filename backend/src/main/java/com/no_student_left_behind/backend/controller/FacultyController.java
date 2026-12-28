@@ -230,6 +230,7 @@ public class FacultyController {
     // --- NEW ASSIGNMENT & EXAM-WISE TRACKING ENDPOINTS ---
 
     @PostMapping("/assignments")
+    @PreAuthorize("hasRole('FACULTY')")
     public ResponseEntity<FacultyAssignmentDto> uploadAssignment(
             @Valid @RequestBody FacultyAssignmentUploadRequest request,
             @AuthenticationPrincipal UserDetails userDetails

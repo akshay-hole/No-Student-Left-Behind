@@ -26,6 +26,7 @@ import type { UserRole } from '../../context/AuthContext';
 export type NavTab =
   | 'dashboard'
   | 'diagnostics'
+  | 'assignments'
   | 'tasks'
   | 'progress'
   | 'reassessment'
@@ -74,7 +75,8 @@ const STUDENT: NavItem[] = [
   { id: 'exam-assessments', label: 'Exam Results & Remedial', icon: FileSpreadsheet, hint: 'Marks per exam and the remedial work they unlock', keywords: ['marks', 'results', 'remedial'] },
   { id: 'attendance', label: 'My Attendance', icon: CalendarCheck, hint: 'Attendance per subject, alerts and correction requests', keywords: ['present', 'absent', 'correction'] },
   { id: 'diagnostics', label: 'Diagnostic Tests', icon: Stethoscope, hint: 'Short tests that find weak topics', keywords: ['quiz', 'test'] },
-  { id: 'tasks', label: 'Daily Micro-Tasks', icon: ClipboardCheck, hint: 'Small daily tasks assigned to you', keywords: ['todo', 'homework'] },
+  { id: 'assignments', label: 'My Assignments', icon: ClipboardCheck, hint: 'Class assignments, remedial work and individual tasks', keywords: ['submit', 'homework', 'feedback'] },
+  { id: 'tasks', label: 'Daily Micro-Tasks', icon: CalendarCheck, hint: 'Independent practice and daily exercises', keywords: ['todo', 'homework'] },
   { id: 'progress', label: 'Academic & Points', icon: TrendingUp, hint: 'CGPA trend, advisory points and progress report', keywords: ['cgpa', 'points', 'report'] },
   { id: 'reassessment', label: 'Re-assessment Hub', icon: RotateCw, hint: 'Retake eligible assessments', keywords: ['retake', 'reattempt'] },
   { id: 'learning-hub', label: 'Learning Hub', icon: GraduationCap, hint: 'Courses, certifications and learning opportunities', keywords: ['course', 'certificate', 'opportunity'] },

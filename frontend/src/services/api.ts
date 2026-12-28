@@ -45,6 +45,7 @@ export const apiService = {
   uploadFacultyAssignment: async (payload: {
     subjectId: number;
     assignmentType: 'TEST_LINKED' | 'GENERAL';
+    submissionMode?: 'FILE' | 'LINK' | 'PHYSICAL';
     examType?: string;
     title: string;
     description?: string;

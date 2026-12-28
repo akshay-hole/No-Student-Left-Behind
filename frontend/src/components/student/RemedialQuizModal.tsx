@@ -13,7 +13,7 @@ import {
   Code
 } from 'lucide-react';
 import apiClient from '../../services/apiClient';
-import { AI_ADVISORY_NOTE, isAiFallback } from '../../services/aiLabels';
+import { AI_ADVISORY_NOTE, isAiFallback, questionSourceLabel } from '../../services/aiLabels';
 
 /** A question as issued by the server — answers are never sent before submission. */
 interface QuestionItem {
@@ -21,6 +21,8 @@ interface QuestionItem {
   question: string;
   options: string[];
   difficulty?: string;
+  source?: string | null;
+  aiModelUsed?: string | null;
 }
 
 interface StartAttemptResponse {
@@ -220,9 +222,6 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 <span className="text-[11px] font-bold text-jit-red bg-jit-red-light px-2 py-0.5 rounded font-mono">
                   {subjectName}
                 </span>
-                <span className="text-[10px] font-semibold text-purple-700 bg-purple-50 border border-purple-200 px-2 py-0.5 rounded flex items-center gap-1">
-                  <Sparkles className="w-3 h-3 text-purple-600" /> Powered by Gemini AI
-                </span>
                 {preScore != null && (
                   <span className="text-[11px] text-[#737775]">
                     Current Mastery: <strong className="text-jit-red">{preScore}%</strong>
@@ -230,7 +229,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                 )}
               </div>
               <h2 className="text-base font-bold text-[#1E1F20] font-heading mt-0.5">
-                AI Mastery Remediation: {topicTitle}
+                Remedial practice · {topicTitle}
               </h2>
             </div>
           </div>
@@ -311,7 +310,7 @@ export const RemedialQuizModal: React.FC<RemedialQuizModalProps> = ({
                         <div className="flex items-center justify-between text-[11px]">
                           <span className="font-bold text-[#1E1F20]">Question {idx + 1} of {questions.length}</span>
                           <span className="text-[10px] text-[#737775] bg-white px-2 py-0.5 rounded border border-[#E2E2DE]">
-                            Conceptual Problem Solving
+                            {questionSourceLabel(q)}
                           </span>
                         </div>
 

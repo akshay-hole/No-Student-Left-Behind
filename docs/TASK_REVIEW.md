@@ -1,11 +1,20 @@
 # Faculty task review
 
+## Publish and track class assignments
+
+1. As the allocated faculty member, go to **Exam Results & Remedial Tracker → Upload Assignment → General Subject Assignment**. Choose the subject, review the listed divisions, add questions and set the deadline and submission method. Choose **Upload & Publish Assignment**.
+2. Each active student on that subject's current roster within your allocated divisions receives one task. The roster is captured at publication. Students added later can receive individual tasks. Test-linked uploads keep their separate exam and remediation threshold rules.
+3. Students open **My Assignments** at `/student/assignments` and choose **General assignments**, **Remedial assignments** or **Individual tasks**. Open the assignment to see questions, instructions, due date, required evidence, submission history and feedback. **Daily Micro-Tasks** contains independent practice.
+4. In **Task Review**, choose the subject and use **Track assignment**. Counts show the assigned roster, submissions awaiting a decision (including reviews in progress), completed work and overdue open work. Status filters list individual recipients. Late submissions leave the overdue queue. Faculty see only students in their current teaching scope.
+
+**Earlier uploads** with no recipients stay private until the original uploader opens **Task Review → Earlier uploads without recipients**, confirms the subject, deadline and submission method, then selects **Publish to current roster**. This action is available once per active general upload. It prevents old coursework from being sent to a new class automatically.
+
 ## Assign and verify work
 
 1. In **At-Risk Interventions**, find the student and choose **Assign task**. Faculty can also open **Task Review** and choose a student from the subject roster.
 2. Confirm the subject and student. Add an optional topic, instructions, title, type, priority, deadline, points and the required form of evidence. For example, ask the student to correct three missed problems and upload their calculations.
-3. The student opens **Daily Micro-Tasks**, optionally starts the task, provides evidence and selects **Submit for review**. The student can see the status and previous attempts.
-4. In **Task Review**, inspect the latest evidence and enter feedback. Choose **Mark completed** to verify the work and award points once. Choose **Return for revision** to request changes. The student can then **Resubmit work**. If a different attempt arrived while the review was open, refresh and review that attempt.
+3. The student opens **My Assignments**, optionally starts the task, provides evidence and selects **Submit for review**. The student can see the status and previous attempts.
+4. In **Task Review**, choose **Begin review** to let the student know you are reviewing their work. Inspect the latest evidence and enter feedback. Choose **Mark completed** to verify the work and award points once. Choose **Return for revision** to request changes. The student can then **Resubmit work**. If a different attempt arrived while the review was open, refresh and review that attempt.
 5. Use **Remind student** for outstanding work. For overdue work, add a reason and choose **Escalate to department**. The student can read these messages in the task history. Administrators see outstanding escalations under **Task Escalations**, with department administrators limited to their scope. Handing in the work clears it from the active queue. The history remains available.
 
 Reminders and escalations are manual and in-app only. Keep comments appropriate for the student to read.
@@ -25,7 +34,8 @@ Faculty assignments and exam remediation require the submission workflow. Studen
 
 All paths below are relative to `/api/v1`.
 
-- Faculty list and create tasks with `GET /faculty/work?subjectId=...` and `POST /faculty/work`. The server checks teaching allocation and enrollment. Send review actions to `POST /faculty/work/{id}/review`. Approval and return require feedback and the latest submission ID.
+- Publish a class assignment with `POST /faculty/assignments` using `assignmentType=GENERAL` and a submission mode of `FILE`, `LINK` or `PHYSICAL`. List earlier uploads with `GET /faculty/work/unpublished?subjectId=...` and publish one with `POST /faculty/work/publish/{id}` using `dueDate` and `mode`.
+- Faculty list and create tasks with `GET /faculty/work?subjectId=...` and `POST /faculty/work`. The server checks teaching allocation and enrollment. Send review actions to `POST /faculty/work/{id}/review`. Send the latest submission ID with `BEGIN_REVIEW`, `APPROVE` or `RETURN`. Approval and return require feedback.
 - Students list their work with `GET /students/work`, start with `POST /students/work/{id}/start`, and send multipart evidence to `POST /students/work/{id}/submit` using the applicable file, url or notes fields. Older exam records use `POST /students/work/hand-in-exam`.
 - The student who owns the work and allocated faculty can download proof with `GET /tasks/evidence/{activityId}`. Administrators use `GET /admin/task-escalations` for follow-up.
 - Hibernate schema update adds task metadata, `task_activity_logs` for the timeline and `task_attachments` for binary evidence. Include attachments in database capacity, retention and backup planning. The upload checks size and file signatures. Malware scanning is outside this implementation.
@@ -45,7 +55,7 @@ Exam inputs use active components from the published scheme and match the scheme
 
 ### Generating practice
 
-Choose **Draft AI task** beside a weak topic. The server checks the roster and gap again, then sends sanitized subject and topic labels, latest score, consecutive low count and target to the configured Gemini or Groq provider. The prompt excludes student identifiers. Follow institutional data-sharing rules when enabling a provider.
+Choose **Draft AI task** beside a weak topic. The server checks the roster and gap again, then sends sanitized subject and topic labels, latest score, consecutive low count and target to the configured provider. In [automatic mode](SETUP_AND_RUN_GUIDE.md#ai-routing), Groq handles the first attempt and Gemini can receive the same prompt if the first attempt fails. The prompt excludes student identifiers. Follow institutional data-sharing rules when enabling a provider.
 
 The form shows whether the draft came from AI or a local template. Check the exercises, edit the instructions and select a deadline and evidence type. Only **Assign task** creates work. Closing the form discards the draft.
 

@@ -45,10 +45,13 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
     d.setDate(d.getDate() + 7);
     return d.toISOString().split('T')[0];
   });
+  const [submissionMode, setSubmissionMode] = useState<'FILE' | 'LINK' | 'PHYSICAL'>('FILE');
   const [pointsReward, setPointsReward] = useState<number>(100);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
 
+  const courses = [...new Map(subjects.map(s => [s.subjectId, s])).values()];
+  const divisions = [...new Set(subjects.filter(s => s.subjectId === selectedSubjectId).map(s => s.division || 'All divisions'))].join(', ');
   const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || subjects[0];
 
   useEffect(() => {
@@ -66,7 +69,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
         setDescription(`Mandatory remedial assignment for students scoring below the course benchmark in ${examName}. Complete all 10 problem statements in your assignment notebook and submit physically for faculty verification.`);
       } else {
         setTitle(`General Practice Assignment: ${currentSubject.subjectName}`);
-        setDescription(`Coursework practice assignment covering core concepts in ${currentSubject.subjectName}. Solve all 10 questions and submit physically to faculty.`);
+        setDescription(`Coursework practice assignment covering core concepts in ${currentSubject.subjectName}. Complete the questions below and submit your work in My Assignments.`);
       }
     }
   }, [selectedSubjectId, assignmentType, selected, currentSubject]);
@@ -134,7 +137,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
   };
 
   const handleAddQuestion = () => {
-    setQuestions(prev => [...prev, `Question ${prev.length + 1}: `]);
+    setQuestions(prev => [...prev, '']);
   };
 
   const handleUpdateQuestion = (index: number, val: string) => {
@@ -157,6 +160,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
       return;
     }
 
+    if (questions.some(q => !q.trim())) return setErrorMsg('Complete or remove blank questions.');
     if (questions.length === 0) {
       setErrorMsg('Please add at least 1 question (or click Auto-Fill 10 Questions)');
       return;
@@ -166,9 +170,10 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
     setErrorMsg('');
 
     try {
-      await apiService.uploadFacultyAssignment({
+      const saved = await apiService.uploadFacultyAssignment({
         subjectId: selectedSubjectId,
         assignmentType,
+        submissionMode: assignmentType === 'GENERAL' ? submissionMode : 'PHYSICAL',
         examType: assignmentType === 'TEST_LINKED' ? examType : undefined,
         title,
         description,
@@ -177,7 +182,9 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
         pointsReward
       });
 
-      onSuccess('Assignment uploaded successfully.');
+      onSuccess(assignmentType === 'GENERAL'
+        ? 'Published to ' + saved.assignedStudentsCount + ' students. Track submissions in Task Review.'
+        : 'Remedial assignment published.');
       onClose();
     } catch (err: any) {
       setErrorMsg(err.response?.data?.message || err.message || 'Failed to upload assignment.');
@@ -264,7 +271,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
                 <div>
                   <div className="font-bold text-xs">General Subject Assignment</div>
                   <div className="text-[11px] text-[#737775] mt-0.5 leading-relaxed">
-                    General practice coursework or lab assignment for the entire class
+                    Coursework for all active students in your allocated divisions
                   </div>
                 </div>
               </button>
@@ -282,9 +289,9 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
                 onChange={(e) => setSelectedSubjectId(Number(e.target.value))}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-jit-red font-medium"
               >
-                {subjects.map(s => (
+                {courses.map(s => (
                   <option key={s.subjectId} value={s.subjectId}>
-                    {s.subjectCode} - {s.subjectName}{s.division ? ` (${s.division})` : ''}
+                    {s.subjectCode} - {s.subjectName}
                   </option>
                 ))}
               </select>
@@ -312,7 +319,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
                 </label>
                 <input
                   type="text"
-                  value={currentSubject?.division || 'Div A & Div B'}
+                  value={divisions || 'Your allocated divisions'}
                   readOnly
                   className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-[#F7F7F4] text-[#737775] font-medium"
                 />
@@ -327,6 +334,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
             </label>
             <input
               type="text"
+              maxLength={200}
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Assignment title"
@@ -344,7 +352,7 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={2}
-              placeholder="Instructions for students regarding solving questions and physical notebook submission..."
+              placeholder="Instructions for completing and submitting this assignment..."
               className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-jit-red text-[#454746]"
             />
           </div>
@@ -397,6 +405,8 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
                       {idx + 1}
                     </span>
                     <textarea
+                      placeholder={'Question ' + (idx + 1)}
+                      required
                       value={q}
                       onChange={(e) => handleUpdateQuestion(idx, e.target.value)}
                       rows={1}
@@ -415,15 +425,27 @@ export const UploadAssignmentModal: React.FC<UploadAssignmentModalProps> = ({
             )}
           </div>
 
+          {assignmentType === 'GENERAL' && <label className="block text-xs font-bold text-[#1E1F20]">
+            Submission method
+            <select value={submissionMode} onChange={e => setSubmissionMode(e.target.value as typeof submissionMode)}
+              className="mt-1 block w-full rounded-xl border border-[#E2E2DE] bg-white px-3 py-2 text-xs">
+              <option value="FILE">Upload a PDF or photo (up to 5 MB)</option>
+              <option value="LINK">Submit an HTTPS link</option>
+              <option value="PHYSICAL">Hand in a notebook in person</option>
+            </select>
+            <span className="mt-2 block font-normal text-[#656965]">This will appear in My Assignments for your current roster. Review submissions and give feedback in Task Review.</span>
+          </label>}
+
           {/* Due Date & Points */}
           <div className="grid grid-cols-2 gap-4 pt-2 border-t border-[#E2E2DE]">
             <div>
               <label className="block text-xs font-bold text-[#1E1F20] mb-1 flex items-center gap-1">
                 <Calendar className="w-3.5 h-3.5 text-[#737775]" />
-                <span>Physical Submission Deadline</span>
+                <span>Submission Deadline</span>
               </label>
               <input
                 type="date"
+                required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
                 className="w-full px-3 py-2 text-xs rounded-xl border border-[#E2E2DE] bg-white focus:outline-none focus:border-jit-red font-medium"

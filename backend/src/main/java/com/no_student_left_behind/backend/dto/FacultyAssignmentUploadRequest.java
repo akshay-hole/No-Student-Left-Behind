@@ -28,11 +28,16 @@ public class FacultyAssignmentUploadRequest {
     private String examType;
 
     @NotBlank(message = "Assignment title is required")
+    @jakarta.validation.constraints.Size(max = 200)
     private String title;
 
     private String description;
 
-    private List<String> questions;
+    private List<@NotBlank String> questions;
+
+    @Builder.Default
+    @jakarta.validation.constraints.Pattern(regexp = "FILE|LINK|PHYSICAL")
+    private String submissionMode = "FILE";
 
     private LocalDate dueDate;
 

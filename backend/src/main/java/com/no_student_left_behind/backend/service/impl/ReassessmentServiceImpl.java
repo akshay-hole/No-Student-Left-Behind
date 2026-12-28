@@ -330,6 +330,8 @@ public class ReassessmentServiceImpl implements ReassessmentService {
         m.put("id", q.getId());
         m.put("question", q.getQuestion());
         m.put("options", q.getOptions());
+        m.put("source", q.getSource());
+        m.put("aiModelUsed", q.getAiModelUsed());
         m.put("difficulty", q.getDifficulty() != null ? q.getDifficulty() : "MEDIUM");
         return m;
     }

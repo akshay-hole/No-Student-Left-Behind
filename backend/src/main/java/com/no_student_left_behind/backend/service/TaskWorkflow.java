@@ -56,6 +56,49 @@ public class TaskWorkflow {
     }
 
     @Transactional(readOnly = true)
+    public List<Unpublished> unpublished(Long subjectId, UserDetails caller) {
+        var scope = teaching.requireAllocated(caller, subjectId);
+        return assignments.unpublishedGeneral(subjectId, scope.actor().faculty().getId()).stream()
+                .map(a -> new Unpublished(a.getId(), a.getTitle(), a.getDescription(),
+                        AssignmentQuestions.parse(a.getQuestionsJson()), a.getDueDate(), a.getPointsReward()))
+                .toList();
+    }
+
+    /** Take one snapshot of the uploader's current roster. Never distribute old work on a student read. */
+    public int publishGeneral(Long id, Publish input, UserDetails caller) {
+        var assignment = assignments.lockForPublication(id)
+                .orElseThrow(() -> new IllegalArgumentException("Assignment not found."));
+        var scope = teaching.requireAllocated(caller, assignment.getSubject().getId());
+        var teacher = scope.actor().faculty();
+        if (assignment.getFacultyProfile() == null || !teacher.getId().equals(assignment.getFacultyProfile().getId()))
+            throw new AccessDeniedException("Only the uploader can publish this assignment.");
+        if (!"GENERAL".equals(assignment.getAssignmentType()) || !Boolean.TRUE.equals(assignment.getIsActive()))
+            throw new IllegalArgumentException("Choose an active general assignment.");
+        if (tasks.existsByFacultyAssignmentId(id))
+            throw new IllegalStateException("This assignment has already been published.");
+        if (input.dueDate() == null || input.dueDate().isBefore(LocalDate.now()))
+            throw new IllegalArgumentException("Choose a deadline today or later.");
+        if (input.mode() == null || !Set.of("FILE", "LINK", "PHYSICAL").contains(input.mode()))
+            throw new IllegalArgumentException("Choose a file, link or physical hand-in.");
+        if (blank(assignment.getDescription()) && AssignmentQuestions.parse(assignment.getQuestionsJson()).isEmpty())
+            throw new IllegalArgumentException("Add instructions or questions before publishing.");
+        var roster = teaching.roster(scope);
+        if (roster.isEmpty()) throw new IllegalStateException("No active students in your allocated class. Check the roster first.");
+        assignment.setDueDate(input.dueDate());
+        assignment.setDueTimeStr(input.dueDate().toString());
+        for (var student : roster) {
+            var task = tasks.save(AssignedMicroTask.builder()
+                    .facultyAssignment(assignment).assignedBy(teacher).studentProfile(student).subject(scope.subject())
+                    .title(assignment.getTitle()).description(assignment.getDescription()).category("GENERAL_ASSIGNMENT")
+                    .taskType("General assignment").submissionMode(input.mode()).pointsReward(assignment.getPointsReward())
+                    .drillKey("GENERAL-" + id + "-" + student.getId())
+                    .dueDate(input.dueDate()).dueTimeStr(input.dueDate().toString()).build());
+            log(task, caller.getUsername(), "ASSIGNED", null, null, null);
+        }
+        return roster.size();
+    }
+
+    @Transactional(readOnly = true)
     public List<Item> board(Long subjectId, UserDetails caller) {
         var roster = teaching.rosterIds(teaching.requireAllocated(caller, subjectId));
         return items(tasks.findBySubjectId(subjectId).stream()
@@ -77,6 +120,7 @@ public class TaskWorkflow {
                 .stream().collect(Collectors.groupingBy(e -> e.getTask().getId(), Collectors.mapping(e ->
                         new Event(e.getId(), e.getActor(), e.getAction(), e.getNotes(), e.getEvidenceUrl(),
                                 e.getFilename(), e.getOccurredAt()), Collectors.toList())));
+        Map<Long, List<String>> questions = new HashMap<>();
         return work.stream().map(t -> {
             var p = t.getStudentProfile();
             var trail = history.getOrDefault(t.getId(), List.of());
@@ -86,12 +130,17 @@ public class TaskWorkflow {
             }
             var teacher = t.getAssignedBy();
             if (teacher == null && t.getFacultyAssignment() != null) teacher = t.getFacultyAssignment().getFacultyProfile();
+            var assignment = t.getFacultyAssignment();
+            var status = SUBMITTED.equals(t.getStatus()) && !trail.isEmpty() && "REVIEW_STARTED".equals(trail.getFirst().action())
+                    ? "UNDER_REVIEW" : t.getStatus();
             return new Item(t.getId(), p.getId(), name(p.getUser()), p.getRollNumber(),
                     t.getSubject() == null ? null : t.getSubject().getName(), t.getTopic() == null ? null : t.getTopic().getTitle(),
                     t.getTitle(), t.getDescription(), t.getTaskType() == null ? t.getCategory() : t.getTaskType(),
                     mode(t), t.getPriority(), t.getDueDate(), t.getPointsReward(), teacher == null ? null : name(teacher.getUser()),
-                    t.getStatus(), overdue(t), t.getCreatedAt(), t.getSubmittedAt(), t.getCompletedAt(), t.getVerifiedByFacultyName(),
-                    t.getVerificationRemarks(), trail);
+                    status, overdue(t), t.getCreatedAt(), t.getSubmittedAt(), t.getCompletedAt(), t.getVerifiedByFacultyName(),
+                    t.getVerificationRemarks(), trail, assignment == null ? null : assignment.getId(), t.getCategory(),
+                    assignment == null ? List.of() : questions.computeIfAbsent(assignment.getId(),
+                            ignored -> AssignmentQuestions.parse(assignment.getQuestionsJson())));
         }).toList();
     }
 
@@ -200,11 +249,17 @@ public class TaskWorkflow {
                     throw new IllegalArgumentException("Describe why department follow-up is needed.");
                 log(task, actor, decision.action(), blank(feedback) ? "Please submit your work." : feedback, null, null);
             }
-            case "APPROVE", "RETURN" -> {
-                var latest = events.findByTaskIdInOrderByIdDesc(List.of(id)).stream()
+            case "BEGIN_REVIEW", "APPROVE", "RETURN" -> {
+                var history = events.findByTaskIdInOrderByIdDesc(List.of(id));
+                var latest = history.stream()
                         .filter(e -> "SUBMITTED".equals(e.getAction())).findFirst().map(TaskActivity::getId).orElse(null);
                 if (!Objects.equals(latest, decision.submissionId())) throw new IllegalStateException("Submission changed. Refresh and review the latest attempt.");
                 requireSubmitted(task);
+                if ("BEGIN_REVIEW".equals(decision.action())) {
+                    if (history.isEmpty() || !"REVIEW_STARTED".equals(history.getFirst().getAction()))
+                        log(task, actor, "REVIEW_STARTED", null, null, null);
+                    return;
+                }
                 if (blank(feedback)) throw new IllegalArgumentException("Enter your review comments.");
                 if ("RETURN".equals(decision.action())) sendBack(task, actor, feedback);
                 else complete(task, name(scope.actor().faculty().getUser()), feedback);

@@ -1,4 +1,4 @@
-import { TaskBoard } from '../tasks/TaskBoard';
+import { navigateToTab } from '../../services/facultyInsights';
 import React, { useState, useEffect } from 'react';
 import { ClipboardList, CheckCircle2, Circle, Clock } from 'lucide-react';
 import apiClient, { getApiErrorMessage } from '../../services/apiClient';
@@ -83,7 +83,11 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
 
   return (
     <div className="space-y-5 animate-in fade-in">
-      {!propTasks && <TaskBoard />}
+      {!propTasks && <button type="button" className="flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E2DE] bg-white px-5 py-4 text-left text-sm hover:bg-[#FAFAF8]"
+        onClick={() => navigateToTab('assignments', '/student/assignments')}>
+        <span>Looking for assigned work, submissions or feedback?</span>
+        <strong className="text-jit-red">My Assignments →</strong>
+      </button>}
       <div className="bg-white border border-[#E2E2DE] rounded-xl p-5 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-jit-red/10 text-jit-red flex items-center justify-center">
@@ -113,7 +117,7 @@ export const TasksView: React.FC<TasksViewProps> = ({ tasks: propTasks, onToggle
           <ClipboardList className="w-8 h-8 text-[#737775] mx-auto mb-2 opacity-60" />
           <h3 className="text-sm font-bold text-[#1E1F20]">No independent practice yet</h3>
           <p className="text-xs text-[#737775] mt-1">
-            Assignments requiring evidence appear above.
+            Faculty assignments are in My Assignments.
           </p>
         </div>
       ) : (

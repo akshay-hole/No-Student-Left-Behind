@@ -58,7 +58,8 @@ class CourseGradingTest {
     void pendingCoursesDoNotBecomeZeroScoreCareerEvidence() {
         var transcript = com.no_student_left_behind.backend.dto.StudentTranscriptDto.builder()
                 .courses(List.of(evaluate("RAW_SUM"))).build();
-        var service = new AiServiceImpl(new com.fasterxml.jackson.databind.ObjectMapper(), null, null);
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        var service = new AiServiceImpl(mapper, new AiRouter(mapper), null, null);
         assertEquals("Insufficient academic data", service.generateCareerRecommendation(transcript, true).getRoleTitle());
     }
 

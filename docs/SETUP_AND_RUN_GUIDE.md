@@ -6,8 +6,23 @@ Use JDK 21, Node.js 24 with npm, and PostgreSQL. The Gradle wrapper lives in `ba
 
 1. Create a PostgreSQL database and a user with permission to create and update tables. Hibernate runs with `ddl-auto=update`. Back up existing data before applying schema changes.
 2. In `backend`, copy `.env.example` to `.env` if you have no local settings. Set `SPRING_DATASOURCE_URL` (for example `jdbc:postgresql://localhost:5432/nslb`), `SPRING_DATASOURCE_USERNAME` and `SPRING_DATASOURCE_PASSWORD`. Provide a private Base64-encoded `JWT_SECRET` containing at least 32 random bytes. Keep this file out of version control.
-3. Leave provider keys empty for local fallback guidance. To enable a provider, set `AI_PROVIDER` to `gemini` or `groq` and supply its corresponding API key on the server.
+3. Choose the [AI routing mode](#ai-routing). The app works without provider keys.
 4. Run `.\gradlew.bat bootRun` on Windows or `./gradlew bootRun` on macOS or Linux. In IntelliJ, run the Spring Boot main class with the repository root or backend directory as the working directory. The default port is 8080.
+
+## AI routing
+
+Set `AI_PROVIDER=auto` and provide both `GEMINI_API_KEY` and `GROQ_API_KEY` in the backend environment. Restart the backend after changing settings. On Render, set the secrets on the backend service. Existing installations with an explicit `gemini` or `groq` setting must change it to `auto` to enable both providers.
+
+| Request | First choice | Backup |
+| --- | --- | --- |
+| Career guidance and diagnosis of a wrong answer | Gemini | Groq |
+| Study guides, remedial task drafts and generated quiz questions | Groq | Gemini |
+
+The server skips providers without keys. It calls the backup once if the first call times out, returns an error or fails the feature's content checks. If neither succeeds, the existing local fallback handles that feature. A reassessment uses faculty questions first and only requests generated questions for the remaining places. The app labels each question by its source. Cached career guidance keeps its original model label. Use **Re-analyze with AI** to request fresh guidance.
+
+- In automatic mode the same prompt can reach both providers. Enable only providers approved for your institution's coursework and assessment data. Set `AI_PROVIDER=gemini` or `AI_PROVIDER=groq` to limit requests to one provider. Leave both keys empty for local operation.
+- Defaults are `GEMINI_MODEL=gemini-flash-lite-latest` and `GROQ_MODEL=openai/gpt-oss-120b`. The per-provider timeout `AI_REQUEST_TIMEOUT_SECONDS` defaults to 12 seconds. Allow for two attempts when setting client and proxy timeouts.
+- The server still calculates grades, subject gaps, attendance, class statistics and risk indicators from records and institutional settings. Provider output cannot override those calculations.
 
 ## Demo and existing data
 
