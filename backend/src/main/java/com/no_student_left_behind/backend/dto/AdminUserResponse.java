@@ -17,6 +17,7 @@ public class AdminUserResponse {
     private String email;
     private String phoneNumber;
     private String role;
+    private java.util.List<String> roles;
     private String department;
     private String identifier;
     private String designation;

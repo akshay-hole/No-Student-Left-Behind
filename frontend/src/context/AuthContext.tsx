@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
-import apiClient, { getApiErrorMessage } from '../services/apiClient';
+import { loginRole, staffWorkspaces, type StaffWorkspace } from '../services/staffRoles';
+import apiClient, { getApiErrorMessage, setActiveWorkspace } from '../services/apiClient';
 
 export type UserRole = 'STUDENT' | 'FACULTY' | 'ADMIN' | 'DEPT_ADMIN';
 
@@ -9,6 +10,10 @@ export interface AuthUser {
   initials: string;
   email: string;
   role: UserRole;
+  workspaces?: StaffWorkspace[];
+  facultyDepartment?: string;
+  adminDepartment?: string;
+  designation?: string;
   department: string;
   titleOrYear: string;
   rollOrEmpId: string;
@@ -51,7 +56,8 @@ export interface RegisterAdminData {
 interface AuthContextType {
   user: AuthUser | null;
   token: string | null;
-  loginWithCredentials: (username: string, password: string) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
+  switchWorkspace: (role: StaffWorkspace) => void;
+  loginWithCredentials: (username: string, password: string, preferred?: UserRole) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   registerStudent: (data: RegisterStudentData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   registerAdmin: (data: RegisterAdminData) => Promise<{ success: boolean; error?: string; user?: AuthUser }>;
   logout: () => void;
@@ -85,6 +91,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return localStorage.getItem('nslb_token') || null;
   });
 
+  React.useLayoutEffect(() => {
+    setActiveWorkspace(user?.role === 'FACULTY' || user?.role === 'DEPT_ADMIN' ? user.role : undefined);
+    return () => setActiveWorkspace();
+  }, [user?.role]);
+
   useEffect(() => {
     if (user) {
       localStorage.setItem('nslb_user', JSON.stringify(user));
@@ -112,34 +123,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const loginWithCredentials = async (
     username: string,
-    password: string
+    password: string,
+    preferred?: UserRole
   ): Promise<{ success: boolean; error?: string; user?: AuthUser }> => {
     try {
       const response = await apiClient.post('/auth/login', { username, password });
       const data = response.data;
       const jwtToken: string = data.token;
 
-      // Extract role
-      let role: UserRole = 'STUDENT';
-      if (data.roles && Array.isArray(data.roles)) {
-        if (data.roles.includes('ROLE_ADMIN')) {
-          role = 'ADMIN';
-        } else if (data.roles.includes('ROLE_DEPT_ADMIN')) {
-          role = 'DEPT_ADMIN';
-        } else if (data.roles.includes('ROLE_FACULTY')) {
-          role = 'FACULTY';
-        }
-      }
-
+      const roles: string[] = Array.isArray(data.roles) ? data.roles : [];
+      const role: UserRole = loginRole(roles, preferred);
       const authUser: AuthUser = {
         id: `usr_${data.userId}`,
         name: data.fullName || data.username,
         initials: getInitials(data.fullName || data.username),
         email: data.email,
-        role: role,
-        department: data.department || (role === 'ADMIN' ? 'Office of Academic Affairs' : 'Computer Science & Engineering'),
-        titleOrYear: data.currentYearCode ? `${data.currentYearCode} (2025 - 26)` : (role === 'DEPT_ADMIN' ? 'Department Administrator' : role === 'FACULTY' ? 'Associate Professor' : 'Super Administrator'),
-        rollOrEmpId: data.rollNumber || (role === 'DEPT_ADMIN' ? 'DA-0001' : role === 'FACULTY' ? 'JIT-FAC-042' : 'ADM-0001'),
+        role,
+        workspaces: staffWorkspaces(roles),
+        facultyDepartment: data.facultyDepartment,
+        adminDepartment: data.department,
+        designation: data.designation,
+        department: (role === 'FACULTY' ? data.facultyDepartment : data.department) || data.department || 'Academic Affairs',
+        titleOrYear: data.currentYearCode ? [data.currentYearCode, data.academicYear].filter(Boolean).join(' · ')
+          : role === 'DEPT_ADMIN' ? 'Department Administrator' : role === 'FACULTY' ? data.designation || 'Faculty' : 'Administrator',
+        rollOrEmpId: data.rollNumber || data.employeeCode || data.username,
         avatarBg: role === 'STUDENT' ? '#353738' : role === 'FACULTY' ? '#285B36' : role === 'DEPT_ADMIN' ? '#8B1812' : '#A51E17',
         token: jwtToken,
         studentProfileId: data.studentProfileId,
@@ -233,6 +240,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const switchWorkspace = (role: StaffWorkspace) => {
+    if (!user?.workspaces?.includes(role) || user.role === role) return;
+    const teaching = role === 'FACULTY';
+    const next = {
+      ...user, role,
+      department: (teaching ? user.facultyDepartment : user.adminDepartment) || user.department,
+      titleOrYear: teaching ? user.designation || 'Faculty' : 'Department Administrator',
+      avatarBg: teaching ? '#285B36' : '#8B1812',
+    };
+    localStorage.setItem('nslb_user', JSON.stringify(next));
+    window.history.replaceState({}, '', teaching ? '/faculty/students' : '/admin/overview');
+    setUser(next);
+  };
+
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -265,6 +286,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         token,
+        switchWorkspace,
         loginWithCredentials,
         registerStudent,
         registerAdmin,

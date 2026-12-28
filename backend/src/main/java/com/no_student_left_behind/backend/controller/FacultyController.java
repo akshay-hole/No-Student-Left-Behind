@@ -191,7 +191,14 @@ public class FacultyController {
         return ResponseEntity.ok(teachingAllocationService.assignSubject(request, userDetails));
     }
 
+    @GetMapping("/department-mark-subjects")
+    @PreAuthorize("hasRole('DEPT_ADMIN')")
+    public List<FacultySubjectAssignmentDto> departmentMarkSubjects(@AuthenticationPrincipal UserDetails userDetails) {
+        return teachingAllocationService.departmentMarkSubjects(userDetails);
+    }
+
     @PostMapping("/marks")
+    @PreAuthorize("hasAnyRole('FACULTY', 'DEPT_ADMIN')")
     public ResponseEntity<Map<String, Object>> recordExamMarks(
             @Valid @RequestBody RecordMarksRequest request,
             @AuthenticationPrincipal UserDetails userDetails

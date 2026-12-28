@@ -126,9 +126,11 @@ public class StudentAcademicServiceImpl implements StudentAcademicService {
         // Compute 4-Year Longitudinal Trend Summaries (FE, SE, TE, BE)
         List<YearSummaryDto> yearSummaries = buildYearSummaries(student, semesterRecords, admissionYear);
 
-        Double finalCgpa = cumulativeEvaluatedCredits.compareTo(BigDecimal.ZERO) > 0
-                ? cumulativeEarnedPoints.divide(cumulativeEvaluatedCredits, 2, RoundingMode.HALF_UP).doubleValue()
-                : student.getCurrentCgpa();
+        // Keep an unknown CGPA nullable until there are graded credits.
+        Double finalCgpa = student.getCurrentCgpa();
+        if (cumulativeEvaluatedCredits.signum() > 0) {
+            finalCgpa = cumulativeEarnedPoints.divide(cumulativeEvaluatedCredits, 2, RoundingMode.HALF_UP).doubleValue();
+        }
 
         long activeGapsCount = semesterRecords.stream()
                 .filter(s -> !"UPCOMING".equals(s.getStatus()))
@@ -525,7 +527,9 @@ public class StudentAcademicServiceImpl implements StudentAcademicService {
         enrollments.forEach(e -> ids.add(e.getSubject().getId()));
         return new EvaluationContext(examAssessmentScoreRepository.findByStudentProfileId(student.getId()),
                 assessmentSchemeRepository.findPublishedForSubjects(ids),
-                facultySubjectAssignmentRepository.findBySubjectIdInAndIsActiveTrue(ids), enrollments, curriculum);
+                facultySubjectAssignmentRepository.findBySubjectIdInAndIsActiveTrue(ids).stream()
+                        .filter(a -> FacultySubjectAssignment.coversDivision(a.getDivision(), student.getDivision()))
+                        .toList(), enrollments, curriculum);
     }
 
     // Value Objects for Evaluation Pipeline

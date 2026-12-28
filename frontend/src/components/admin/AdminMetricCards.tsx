@@ -55,7 +55,7 @@ export const AdminMetricCards: React.FC<AdminMetricCardsProps> = ({
           <span className="text-xs text-[#737775]">Certified Educators</span>
         </div>
         <div className="text-[11px] text-[#737775]">
-          100% Assigned Class & Course Scopes
+          Active faculty accounts
         </div>
       </div>
 

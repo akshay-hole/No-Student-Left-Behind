@@ -9,6 +9,7 @@ import java.util.List;
 
 @Repository
 public interface SyllabusTopicRepository extends JpaRepository<SyllabusTopic, Long> {
+    List<SyllabusTopic> findBySubjectIdInOrderByUnitNumberAsc(List<Long> ids);
     List<SyllabusTopic> findBySubjectId(Long subjectId);
     List<SyllabusTopic> findByPrerequisiteTopicId(Long prerequisiteTopicId);
 

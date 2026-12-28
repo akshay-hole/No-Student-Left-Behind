@@ -51,9 +51,7 @@ public class AttendanceService {
 
     /** "Div A", "div. a", " A " -> "A"; blank -> "ALL". */
     public static String normalizeDivision(String division) {
-        if (division == null || division.isBlank()) return ALL_DIVISIONS;
-        String d = division.trim().toUpperCase(Locale.ROOT).replaceFirst("^DIV(ISION)?\\.?\\s*", "").trim();
-        return d.isEmpty() ? ALL_DIVISIONS : d;
+        return FacultySubjectAssignment.normalizeDivision(division);
     }
 
     /**
@@ -121,14 +119,8 @@ public class AttendanceService {
             List<FacultySubjectAssignment> assignments = assignmentRepository.findByFacultyProfileId(a.faculty().getId()).stream()
                     .filter(x -> !Boolean.FALSE.equals(x.getIsActive()) && x.getSubject() != null)
                     .toList();
-            if (!assignments.isEmpty()) {
-                for (FacultySubjectAssignment x : assignments) {
-                    addClass(out, seen, x.getSubject(), normalizeDivision(x.getDivision()));
-                }
-            } else if (a.faculty().getDepartment() != null) {
-                // Same fallback as "My Subjects": no explicit allocation yet -> department subjects.
-                subjectRepository.findByDepartment(a.faculty().getDepartment())
-                        .forEach(s -> addClass(out, seen, s, ALL_DIVISIONS));
+            for (FacultySubjectAssignment x : assignments) {
+                addClass(out, seen, x.getSubject(), normalizeDivision(x.getDivision()));
             }
             return out;
         }

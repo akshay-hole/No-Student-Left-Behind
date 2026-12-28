@@ -60,7 +60,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onNavigateTab,
   currentTab
 }) => {
-  const { user, logout } = useAuth();
+  const { user, logout, switchWorkspace } = useAuth();
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showChangePassword, setShowChangePassword] = useState(false);
@@ -264,6 +264,12 @@ export const Navbar: React.FC<NavbarProps> = ({
                   
 
 
+                  {user?.workspaces?.filter(role => role !== user.role).map(role => (
+                    <button key={role} type="button" onClick={() => { setShowUserMenu(false); switchWorkspace(role); }}
+                      className="w-full text-left font-semibold text-jit-red px-2 py-2 rounded-lg hover:bg-jit-red-light">
+                      Switch to {role === 'FACULTY' ? 'Faculty' : 'Department Admin'}
+                    </button>
+                  ))}
                   <button
                     onClick={() => {
                       setShowUserMenu(false);

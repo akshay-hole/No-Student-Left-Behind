@@ -65,7 +65,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
 
     let matchesTab = true;
     if (activeTab === 'STUDENT') matchesTab = u.role === 'Student' && u.status === 'Active';
-    else if (activeTab === 'FACULTY') matchesTab = u.role === 'Faculty' && u.status === 'Active';
+    else if (activeTab === 'FACULTY') matchesTab = (u.role === 'Faculty' || u.roles?.includes('ROLE_FACULTY') === true) && u.status === 'Active';
     else if (activeTab === 'DEPT_ADMIN') matchesTab = u.role === 'Dept Admin' && u.status === 'Active';
     else if (activeTab === 'INACTIVE') matchesTab = u.status === 'Inactive';
 
@@ -73,7 +73,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
   });
 
   const studentsCount = scopedUsers.filter((u) => u.role === 'Student' && u.status === 'Active').length;
-  const facultyCount = scopedUsers.filter((u) => u.role === 'Faculty' && u.status === 'Active').length;
+  const facultyCount = scopedUsers.filter((u) => (u.role === 'Faculty' || u.roles?.includes('ROLE_FACULTY') === true) && u.status === 'Active').length;
   const deptAdminCount = scopedUsers.filter((u) => u.role === 'Dept Admin' && u.status === 'Active').length;
   const inactiveCount = scopedUsers.filter((u) => u.status === 'Inactive').length;
 
@@ -264,7 +264,7 @@ export const UserManagementTable: React.FC<UserManagementTableProps> = ({
                       {user.role === 'Dept Admin' && <ShieldCheck className="w-3 h-3 text-amber-700" />}
                       {user.role === 'Faculty' && <Users className="w-3 h-3" />}
                       {user.role === 'Student' && <GraduationCap className="w-3 h-3" />}
-                      {user.role}
+                      {user.role}{user.role === 'Dept Admin' && user.roles?.includes('ROLE_FACULTY') && ' + Faculty'}
                     </span>
                   </td>
                   <td className="py-3 px-4">{user.department}</td>

@@ -62,6 +62,7 @@ public class AuthServiceImpl implements AuthService {
 
         Optional<StudentProfile> studentOpt = studentProfileRepository.findByUserId(userDetails.getId());
 
+        var faculty = facultyProfileRepository.findByUserId(userDetails.getId());
         String department = studentOpt.map(StudentProfile::getBranch).orElse(null);
         if (roles.contains("ROLE_DEPT_ADMIN")) {
             // A department admin's scope is their ACTIVE admin assignment, which is exactly what the
@@ -77,7 +78,7 @@ public class AuthServiceImpl implements AuthService {
             }
         }
         if (department == null) {
-            department = facultyProfileRepository.findByUserId(userDetails.getId())
+            department = faculty
                     .map(com.no_student_left_behind.backend.entity.FacultyProfile::getDepartment)
                     .orElse(null);
         }
@@ -100,6 +101,9 @@ public class AuthServiceImpl implements AuthService {
                 .studentProfileId(studentOpt.map(StudentProfile::getId).orElse(null))
                 .rollNumber(studentOpt.map(StudentProfile::getRollNumber).orElse(null))
                 .department(department)
+                .facultyDepartment(faculty.map(f -> f.getDepartment()).orElse(null))
+                .employeeCode(faculty.map(f -> f.getEmployeeCode()).orElse(null))
+                .designation(faculty.map(f -> f.getDesignation()).orElse(null))
                 .currentYearCode(studentOpt.map(StudentProfile::getCurrentYearCode).orElse(null))
                 .currentSemester(studentOpt.map(StudentProfile::getCurrentSemester).orElse(null))
                 .division(studentOpt.map(StudentProfile::getDivision).orElse(null))

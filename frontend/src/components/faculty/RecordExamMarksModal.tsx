@@ -25,6 +25,7 @@ interface RecordExamMarksModalProps {
 interface StudentScoreRow {
   studentProfileId: number;
   rollNumber: string;
+  division?: string;
   name: string;
   obtainedMarks: number | '';
   remarks: string;
@@ -116,6 +117,7 @@ const MarksForm: React.FC<RecordExamMarksModalProps> = ({
               return {
                 studentProfileId: profileId,
                 rollNumber: st.rollNumber,
+                division: st.division,
                 name: st.name,
                 obtainedMarks: existing.obtainedMarks,
                 remarks: existing.remarks || '',
@@ -130,6 +132,7 @@ const MarksForm: React.FC<RecordExamMarksModalProps> = ({
               return {
                 studentProfileId: profileId,
                 rollNumber: st.rollNumber,
+                division: st.division,
                 name: st.name,
                 obtainedMarks: '',
                 remarks: '',
@@ -312,11 +315,12 @@ const MarksForm: React.FC<RecordExamMarksModalProps> = ({
                 onChange={(e) => {
                   setStudents([]);
                   setSelectedTopicId(null);
+                  setStudents([]);
                   setSelectedSubjectId(Number(e.target.value));
                 }}
                 className="w-full bg-white text-xs font-semibold rounded-lg px-3 py-2 border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
               >
-                {assignments.map((a) => (
+                {[...new Map(assignments.map(a => [a.subjectId, a])).values()].map((a) => (
                   <option key={a.subjectId} value={a.subjectId}>
                     [{a.yearCode} Sem {a.semesterNumber}] {a.subjectCode}: {a.subjectName}
                   </option>
@@ -462,7 +466,9 @@ const MarksForm: React.FC<RecordExamMarksModalProps> = ({
                         <tr key={student.studentProfileId} className={`hover:bg-[#F7F7F4]/50 transition-colors ${isModified ? 'bg-amber-50/30' : ''}`}>
                           <td className="py-2 px-3 text-center text-[#737775]">{idx + 1}</td>
                           <td className="py-2 px-3 font-mono font-semibold text-[#1E1F20]">{student.rollNumber}</td>
-                          <td className="py-2 px-3 font-semibold text-[#1E1F20]">{student.name}</td>
+                          <td className="py-2 px-3 font-semibold text-[#1E1F20]">{student.name}
+                            {student.division && <span className="block text-xs font-normal text-[#656965]">Division {student.division}</span>}
+                          </td>
                           <td className="py-2 px-3">
                             {student.isPreviouslyRecorded && !student.isEditing ? (
                               <div className="flex items-center justify-between gap-1.5 bg-emerald-50/80 border border-emerald-200/90 rounded-lg px-2.5 py-1.5 shadow-2xs">
@@ -607,7 +613,7 @@ const MarksForm: React.FC<RecordExamMarksModalProps> = ({
               </button>
               <button
                 type="submit"
-                disabled={isSubmitting || isLoadingScheme || isLoadingStudents || !examType || students.length === 0 || !hasPublishedScheme}
+                disabled={isSubmitting || isLoadingScheme || isLoadingStudents || !examType || !selectedTopicId || students.length === 0 || !hasPublishedScheme}
                 className="px-5 py-2.5 rounded-xl bg-jit-red hover:bg-jit-red-dark text-white text-xs font-bold uppercase tracking-wider shadow-sm transition-all disabled:opacity-50 flex items-center gap-2 cursor-pointer"
               >
                 {isSubmitting ? (

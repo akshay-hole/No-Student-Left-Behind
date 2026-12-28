@@ -24,4 +24,13 @@ public interface SubjectRepository extends JpaRepository<Subject, Long> {
 
     @Query("SELECT DISTINCT s FROM Subject s LEFT JOIN FETCH s.semester sem LEFT JOIN FETCH sem.academicYear WHERE sem.semesterNumber = :semesterNumber")
     List<Subject> findBySemesterNumberWithSemesterAndYear(@Param("semesterNumber") Integer semesterNumber);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select s from Subject s where s.id = :id")
+    Optional<Subject> lockForAllocation(@Param("id") Long id);
+
+    @Query("select distinct s.id, p.division from Subject s, StudentProfile p where s.id in :ids " +
+           "and p.currentSemester = s.semester.semesterNumber and p.user.isActive = true and p.division is not null " +
+           "and (p.branch = s.department or exists (select e.id from SubjectEnrollment e where e.subject = s and e.studentProfile = p))")
+    List<Object[]> allocationDivisions(@Param("ids") List<Long> ids);
 }

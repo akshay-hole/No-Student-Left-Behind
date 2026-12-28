@@ -11,6 +11,7 @@ import java.util.Map;
  * class records takes the caller and checks it with {@link TeachingScopeService}.
  */
 public interface TeachingAllocationService {
+    List<FacultySubjectAssignmentDto> departmentMarkSubjects(UserDetails caller);
     List<FacultySubjectAssignmentDto> getMyAssignedSubjects(String username);
     List<FacultyCohortStudentDto> getStudentsBySubject(Long subjectId, UserDetails caller);
     FacultySubjectAssignmentDto assignSubject(AssignSubjectRequest request, UserDetails caller);

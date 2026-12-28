@@ -149,6 +149,14 @@ public class AdminController {
         return ResponseEntity.ok(Map.of("success", true, "userId", id, "isActive", isActive));
     }
 
+    @PostMapping("/users/{id}/faculty-role")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Void> grantFacultyRole(@PathVariable Long id, @Valid @RequestBody FacultyRoleRequest request,
+                                                java.security.Principal principal) {
+        departmentService.grantFacultyRole(id, request, principal.getName());
+        return ResponseEntity.noContent().build();
+    }
+
     @GetMapping("/department-admins")
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<List<DepartmentAdminAssignmentResponse>> getAllDepartmentAdmins() {

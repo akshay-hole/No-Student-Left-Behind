@@ -19,6 +19,12 @@ export const apiClient = axios.create({
   timeout: 60000,
 });
 
+// Keep each tab's request scope aligned with the dashboard displayed in that tab.
+let activeWorkspace: 'FACULTY' | 'DEPT_ADMIN' | undefined;
+export function setActiveWorkspace(role?: 'FACULTY' | 'DEPT_ADMIN') {
+  activeWorkspace = role;
+}
+
 // Request Interceptor: Automatically attaches the JWT Bearer token and normalizes endpoint URLs
 /** Marks requests counted by the top progress bar, so each is counted down exactly once. */
 type TrackedConfig = InternalAxiosRequestConfig & { __nslbTracked?: boolean };
@@ -45,6 +51,9 @@ apiClient.interceptors.request.use(
     const token = localStorage.getItem('nslb_token') || localStorage.getItem('token');
     if (token && config.headers) {
       config.headers.Authorization = `Bearer ${token}`;
+      if (!config.url?.startsWith('/auth/') && activeWorkspace) {
+        config.headers['X-Active-Role'] = activeWorkspace;
+      }
     }
     return config;
   },

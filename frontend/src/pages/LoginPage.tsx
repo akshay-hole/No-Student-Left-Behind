@@ -82,7 +82,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({ onLoginSuccess }) => {
     setIsLoading(true);
     setErrorMessage('');
 
-    const res = await loginWithCredentials(identifier.trim(), password.trim());
+    const res = await loginWithCredentials(identifier.trim(), password.trim(), selectedRole);
     setIsLoading(false);
     if (res.success) {
       onLoginSuccess();

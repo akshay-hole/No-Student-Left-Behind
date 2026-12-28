@@ -6,6 +6,7 @@ export interface AdminUserRecord {
   lastName?: string;
   email: string;
   phoneNumber?: string;
+  roles?: string[];
   role: 'Student' | 'Faculty' | 'Admin' | 'Dept Admin';
   department: string;
   identifier: string; // Roll No or Employee ID

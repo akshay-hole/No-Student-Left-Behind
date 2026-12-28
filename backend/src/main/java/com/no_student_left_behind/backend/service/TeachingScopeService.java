@@ -28,7 +28,7 @@ import java.util.stream.Collectors;
  *   <li>FACULTY: only subjects they are actively allocated to, and only the allocated divisions.
  *       There is no department fallback: no allocation means no access.</li>
  * </ul>
- * Entering marks is narrower still: only the allocated faculty member (see {@link #requireAllocated}).
+ * Marks require an allocation or an active department administrator assignment.
  */
 @Service
 @RequiredArgsConstructor
@@ -60,16 +60,27 @@ public class TeachingScopeService {
                         + "the subject, its department admin and administrators."));
     }
 
-    /**
-     * Access for entering official marks: only a faculty member allocated to the subject. Department
-     * admins and administrators can view grade sheets but not enter marks (FR-FAC-08).
-     */
+    /** Department authority applies to marks only. Teaching operations keep requiring an allocation. */
+    public Scope requireMarkEntry(UserDetails caller, Long subjectId) {
+        var actor = staffScopeService.actor(caller, "Only teaching staff and department administrators can record marks.");
+        var subject = findSubject(subjectId);
+        if (actor.deptAdmin() && !actor.admin()
+                && departmentScopeService.isUserAuthorizedForDepartmentName(actor.username(), subject.getDepartment())) {
+            return new Scope(actor, subject, null);
+        }
+        if (caller.getAuthorities().stream().anyMatch(a -> "ROLE_FACULTY".equals(a.getAuthority()))) {
+            var scope = allocationScope(actor, subject);
+            if (scope.isPresent()) return scope.get();
+        }
+        throw new AccessDeniedException("Marks require an active teaching allocation or authority over this department.");
+    }
+
     public Scope requireAllocated(UserDetails caller, Long subjectId) {
         StaffScopeService.Actor actor = staffScopeService.actor(caller,
-                "Only faculty can enter marks.");
+                "A teaching allocation is required.");
         Subject subject = findSubject(subjectId);
         return allocationScope(actor, subject).orElseThrow(() -> new AccessDeniedException(
-                "Only the faculty allocated to " + label(subject) + " can enter its marks."));
+                "Only the faculty allocated to " + label(subject) + " can perform this action."));
     }
 
     public Optional<Scope> scopeFor(StaffScopeService.Actor actor, Subject subject) {

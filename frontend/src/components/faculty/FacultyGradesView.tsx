@@ -30,7 +30,7 @@ interface GradeRow {
   weakTopicAlert?: string | null;
 }
 
-export const FacultyGradesView: React.FC = () => {
+export const FacultyGradesView = ({ departmentMode = false }: { departmentMode?: boolean }) => {
   const [subjects, setSubjects] = useState<AssignedSubjectItem[]>([]);
   const [selectedSubjectId, setSelectedSubjectId] = useState<number | null>(null);
   const [gradeRows, setGradeRows] = useState<GradeRow[]>([]);
@@ -81,23 +81,32 @@ export const FacultyGradesView: React.FC = () => {
     setIsLoadingGrades(false);
   };
 
-  const fetchSubjects = async () => {
-    try {
-      const res = await apiClient.get<AssignedSubjectItem[]>('/faculty/my-subjects');
-      const list = res.data;
-      setSubjects(list);
-      if (list.length > 0) {
-        setSelectedSubjectId(list[0].subjectId);
-        fetchGradeSheet(list[0].subjectId);
-      }
-    } catch (err) {
-      console.warn('Could not load subjects for grade sheet:', err);
-    }
-  };
-
+  const [subjectError, setSubjectError] = useState('');
   useEffect(() => {
-    fetchSubjects();
-  }, []);
+    const controller = new AbortController();
+    const load = async () => {
+      try {
+        const res = await apiClient.get<AssignedSubjectItem[]>(departmentMode ? '/faculty/department-mark-subjects' : '/faculty/my-subjects', { signal: controller.signal });
+        if (controller.signal.aborted) return;
+        const grouped = new Map<number, AssignedSubjectItem>();
+        for (const item of res.data) {
+          const current = grouped.get(item.subjectId);
+          if (!current) grouped.set(item.subjectId, { ...item });
+          else if (!current.division.split(', ').includes(item.division)) current.division += ', ' + item.division;
+        }
+        const list = [...grouped.values()];
+        setSubjects(list);
+        if (list.length > 0) {
+          setSelectedSubjectId(list[0].subjectId);
+          fetchGradeSheet(list[0].subjectId);
+        }
+      } catch {
+        if (!controller.signal.aborted) setSubjectError('Could not load courses. Refresh to try again.');
+      }
+    };
+    void load();
+    return () => controller.abort();
+  }, [departmentMode]);
 
 
   const currentSubject = subjects.find(s => s.subjectId === selectedSubjectId) || subjects[0] || {
@@ -147,7 +156,7 @@ export const FacultyGradesView: React.FC = () => {
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-8 font-sans animate-in fade-in">
-      {/* Toast */}
+      {subjectError && <p role="alert" className="text-sm text-jit-red">{subjectError}</p>}
 
       {/* Header Banner */}
       <div className="bg-white rounded-2xl p-5 md:p-6 border border-[#E2E2DE] shadow-card flex flex-col md:flex-row md:items-center justify-between gap-4">
@@ -160,7 +169,7 @@ export const FacultyGradesView: React.FC = () => {
               Internal Examination Board · Continuous Evaluation (CIE)
             </div>
             <h1 className="text-xl md:text-2xl font-bold text-[#1E1F20] font-heading tracking-tight">
-              Official Course Grade Sheet & Assessment Ledger
+              {departmentMode ? 'Department Marks' : 'Official Course Grade Sheet & Assessment Ledger'}
             </h1>
             <p className="text-xs text-[#737775] mt-1 max-w-2xl">
               Grades are calculated from the active assessments published for this subject.
@@ -169,7 +178,7 @@ export const FacultyGradesView: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-                    <button
+          {!departmentMode && <button
             type="button"
             onClick={() => {
               window.history.pushState({ tab: 'faculty-assignments' }, '', '/faculty/assignments');
@@ -179,10 +188,11 @@ export const FacultyGradesView: React.FC = () => {
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
             <span>Remedial Tracker →</span>
-          </button>
+          </button>}
 
           <button
             type="button"
+            disabled={!selectedSubjectId}
             onClick={() => setIsMarksModalOpen(true)}
             className="px-4 py-2 text-xs font-semibold rounded-xl bg-[#1E1F20] hover:bg-black text-white transition-colors cursor-pointer flex items-center gap-1.5 shadow-xs"
           >
@@ -215,7 +225,7 @@ export const FacultyGradesView: React.FC = () => {
         <div className="md:col-span-2 bg-white rounded-xl p-4 border border-[#E2E2DE] shadow-2xs flex flex-col justify-between">
           <div>
             <span className="text-[11px] font-bold text-[#737775] uppercase tracking-wider">
-              Select Allocated Course:
+              {departmentMode ? 'Department subject' : 'Allocated course'}
             </span>
             <div className="relative mt-1.5">
               <select
@@ -235,7 +245,7 @@ export const FacultyGradesView: React.FC = () => {
                     </option>
                   ))
                 ) : (
-                  <option value="">No allocated courses yet</option>
+                  <option value="">{departmentMode ? 'No published department subjects' : 'No allocated courses yet'}</option>
                 )}
               </select>
               <ChevronDown className="w-4 h-4 text-[#737775] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -364,7 +374,7 @@ export const FacultyGradesView: React.FC = () => {
 
         <div className="p-4 border-t border-[#E2E2DE] bg-[#FBFBFA] flex flex-wrap items-center justify-between text-xs text-[#737775] gap-2">
           <span>Official JIT Examination Cell Ledger Format · Subject to final University moderation</span>
-                    <button
+          {!departmentMode && <button
             type="button"
             onClick={() => {
               window.history.pushState({ tab: 'faculty-assignments' }, '', '/faculty/assignments');
@@ -374,10 +384,11 @@ export const FacultyGradesView: React.FC = () => {
           >
             <ClipboardCheck className="w-3.5 h-3.5" />
             <span>Remedial Tracker →</span>
-          </button>
+          </button>}
 
           <button
             type="button"
+            disabled={!selectedSubjectId}
             onClick={() => setIsMarksModalOpen(true)}
             className="text-jit-red font-semibold hover:underline flex items-center gap-1 cursor-pointer"
           >
@@ -399,7 +410,6 @@ export const FacultyGradesView: React.FC = () => {
             if (selectedSubjectId) {
               fetchGradeSheet(selectedSubjectId);
             }
-            fetchSubjects();
           }}
         />
       )}

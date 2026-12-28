@@ -53,4 +53,15 @@ public class FacultySubjectAssignment {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
+
+    public static boolean coversDivision(String allocated, String student) {
+        String scope = normalizeDivision(allocated);
+        return "ALL".equals(scope) || scope.equals(normalizeDivision(student));
+    }
+
+    public static String normalizeDivision(String division) {
+        if (division == null || division.isBlank()) return "ALL";
+        String d = division.trim().toUpperCase(java.util.Locale.ROOT).replaceFirst("^DIV(ISION)?\\.?\\s*", "").trim();
+        return d.isEmpty() ? "ALL" : d;
+    }
 }

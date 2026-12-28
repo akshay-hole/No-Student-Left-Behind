@@ -17,17 +17,33 @@ public interface FacultySubjectAssignmentRepository extends JpaRepository<Facult
     Optional<FacultySubjectAssignment> findByFacultyProfileIdAndSubjectIdAndAcademicYearAndDivision(
             Long facultyProfileId, Long subjectId, String academicYear, String division);
 
-    /** True when the faculty user actively teaches a subject the student is enrolled in. */
-    @Query("SELECT COUNT(e) > 0 FROM SubjectEnrollment e WHERE e.studentProfile.id = :studentProfileId AND e.subject.id IN "
-            + "(SELECT a.subject.id FROM FacultySubjectAssignment a "
-            + "WHERE a.facultyProfile.user.username = :username AND a.isActive = true)")
-    boolean teachesStudent(@Param("username") String username, @Param("studentProfileId") Long studentProfileId);
+    // An instructor teaching outside their department only gains the allocated divisions.
+    @Query("select distinct p.id, p.division, a.division from SubjectEnrollment e join e.studentProfile p " +
+           "join FacultySubjectAssignment a on a.subject = e.subject where a.facultyProfile.user.username = :username " +
+           "and a.isActive = true and (:studentId is null or p.id = :studentId)")
+    List<Object[]> taughtDivisions(@Param("username") String username, @Param("studentId") Long studentId);
 
-    /** Students enrolled in any subject the faculty user is actively allocated to. */
-    @Query("SELECT DISTINCT e.studentProfile.id FROM SubjectEnrollment e WHERE e.subject.id IN "
-            + "(SELECT a.subject.id FROM FacultySubjectAssignment a "
-            + "WHERE a.facultyProfile.user.username = :username AND a.isActive = true)")
-    java.util.List<Long> findTaughtStudentIds(@Param("username") String username);
+    private static boolean covers(Object[] row) {
+        return FacultySubjectAssignment.coversDivision((String) row[2], (String) row[1]);
+    }
+
+    default boolean teachesStudent(String username, Long studentProfileId) {
+        return studentProfileId != null && taughtDivisions(username, studentProfileId).stream()
+                .anyMatch(FacultySubjectAssignmentRepository::covers);
+    }
+
+    default List<Long> findTaughtStudentIds(String username) {
+        return taughtDivisions(username, null).stream().filter(FacultySubjectAssignmentRepository::covers)
+                .map(row -> (Long) row[0]).distinct().toList();
+    }
+
     @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"facultyProfile", "facultyProfile.user"})
     List<FacultySubjectAssignment> findBySubjectIdInAndIsActiveTrue(java.util.Collection<Long> ids);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select a from FacultySubjectAssignment a where a.id = :id")
+    Optional<FacultySubjectAssignment> lockAllocation(@Param("id") Long id);
+
+    @Query("select a from FacultySubjectAssignment a join fetch a.facultyProfile f join fetch f.user where a.subject.id in :ids")
+    List<FacultySubjectAssignment> forAllocationBoard(@Param("ids") List<Long> ids);
 }

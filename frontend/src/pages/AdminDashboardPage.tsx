@@ -13,6 +13,7 @@ import { useAuth } from '../context/AuthContext';
 import { type AdminDashboardData, type AdminUserRecord, type SystemAuditEvent } from '../services/mockAdminData';
 import { AdminMetricCards } from '../components/admin/AdminMetricCards';
 import { UserManagementTable } from '../components/admin/UserManagementTable';
+import GrantFacultyRole from '../components/admin/GrantFacultyRole';
 import { AddFacultyModal } from '../components/admin/AddFacultyModal';
 import { AdminAddStudentModal } from '../components/admin/AdminAddStudentModal';
 import { DeactivateAccountModal } from '../components/admin/DeactivateAccountModal';
@@ -65,6 +66,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }));
   const [departments, setDepartments] = useState<DepartmentRecord[]>([]);
   const [userTableTab, setUserTableTab] = useState<'ALL' | 'STUDENT' | 'FACULTY' | 'DEPT_ADMIN' | 'INACTIVE'>('ALL');
+  const [grantFaculty, setGrantFaculty] = useState(false);
   const [isAddFacultyOpen, setIsAddFacultyOpen] = useState(false);
   const [isAddStudentOpen, setIsAddStudentOpen] = useState(false);
   const [isImportOpen, setIsImportOpen] = useState(false);
@@ -119,6 +121,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           email: u.email,
           phoneNumber: u.phoneNumber,
           role,
+          roles: u.roles,
           department: u.department || 'Computer Engineering',
           identifier: u.identifier || (role === 'Dept Admin' ? `DA-${String(u.id).padStart(4, '0')}` : 'USR-001'),
           designation: u.designation,
@@ -140,7 +143,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         severity: (a.severity === 'Warning' || a.severity === 'Critical' ? a.severity : 'Info') as 'Info' | 'Warning' | 'Critical'
       }));
 
-      const deptsList: DepartmentRecord[] = deptsRes.data;
+      const deptsList = (deptsRes.data as (DepartmentRecord & { active?: boolean })[]).map(d => ({
+        ...d, isActive: d.isActive ?? d.active ?? false,
+      }));
       setDepartments(deptsList);
       setData((prev) => ({
         ...prev,
@@ -345,8 +350,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const activeStudents = data.users.filter(u => u.role === 'Student' && u.status === 'Active');
   const inactiveStudents = data.users.filter(u => u.role === 'Student' && u.status === 'Inactive');
-  const activeFaculty = data.users.filter(u => u.role === 'Faculty' && u.status === 'Active');
-  const inactiveFaculty = data.users.filter(u => u.role === 'Faculty' && u.status === 'Inactive');
+  const activeFaculty = data.users.filter(u => (u.role === 'Faculty' || u.roles?.includes('ROLE_FACULTY')) && u.status === 'Active');
+  const inactiveFaculty = data.users.filter(u => (u.role === 'Faculty' || u.roles?.includes('ROLE_FACULTY')) && u.status === 'Inactive');
   const totalIntake = departments.reduce((acc, d) => acc + (d.intakeCapacity || 120), 0);
   const appointedHodCount = departments.filter(d => d.hodName && !d.hodName.toLowerCase().includes('to be')).length;
 
@@ -479,7 +484,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <span>Academic Faculty & Educators</span>
               </div>
               <h1 className="text-xl md:text-2xl font-bold text-[#1E1F20] font-heading tracking-tight">
-                Faculty Directory & Mentor Allocations
+                Faculty Directory
               </h1>
               <p className="text-xs text-[#737775] mt-0.5">
                 {user?.role === 'DEPT_ADMIN'
@@ -488,7 +493,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </p>
             </div>
 
-            <div className="flex items-center gap-2.5">
+            <div className="flex flex-wrap items-center gap-2.5">
+              {user?.role === 'ADMIN' && <button type="button" onClick={() => setGrantFaculty(true)}
+                className="rounded-xl border border-[#DADBD7] px-4 py-2.5 text-xs font-semibold hover:bg-[#F6F6F4]">
+                Add faculty role
+              </button>}
+              <button type="button" onClick={() => onSelectTab?.('admin-allocations')}
+                className="rounded-xl border border-[#DADBD7] px-4 py-2.5 text-xs font-semibold hover:bg-[#F6F6F4]">
+                Subject allocations
+              </button>
               <button
                 type="button"
                 onClick={() => setIsAddFacultyOpen(true)}
@@ -1051,6 +1064,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         }}
       />
 
+      {grantFaculty && user?.role === 'ADMIN' && <GrantFacultyRole users={data.users} departments={departments}
+        close={saved => {
+          setGrantFaculty(false);
+          if (saved) {
+            showToast('Faculty role added. The account holder can sign in again to use both dashboards.');
+            void fetchAdminLive();
+          }
+        }} />}
       <AddFacultyModal
         isOpen={isAddFacultyOpen}
         onClose={() => setIsAddFacultyOpen(false)}

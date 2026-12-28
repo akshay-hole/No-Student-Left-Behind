@@ -23,6 +23,9 @@ public class AuthResponse {
     private Long studentProfileId;
     private String rollNumber;
     private String department;
+    private String facultyDepartment;
+    private String employeeCode;
+    private String designation;
     private String currentYearCode;
     private Integer currentSemester;
     private String division;

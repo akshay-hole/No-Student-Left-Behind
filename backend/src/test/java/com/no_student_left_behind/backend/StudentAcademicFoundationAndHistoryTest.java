@@ -455,4 +455,131 @@ public class StudentAcademicFoundationAndHistoryTest {
 
     @Autowired private com.no_student_left_behind.backend.repository.ReassessmentRecordRepository reassessments;
 
+
+    @Test
+    void careerGuidanceWithoutGradesOrCgpa() throws Exception {
+        student1.setCurrentYearCode("FE");
+        student1.setCurrentSemester(1);
+        student1.setCurrentCgpa(null);
+        examAssessmentScoreRepository.deleteAll(examAssessmentScoreRepository.findByStudentProfileId(student1.getId()));
+        examAssessmentScoreRepository.flush();
+        String token = "Bearer " + student1Token;
+
+        mockMvc.perform(get("/api/v1/ai/career-guidance")
+                        .param("studentProfileId", student1.getId().toString())
+                        .header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.roleTitle").value("Insufficient academic data"))
+                .andExpect(jsonPath("$.insufficientData").value(true))
+                .andExpect(jsonPath("$.aiModelUsed").doesNotExist())
+                .andExpect(jsonPath("$.matchPercentage").doesNotExist())
+                .andExpect(jsonPath("$.recommendedElectives").isEmpty());
+
+        mockMvc.perform(get("/api/v1/students/academic-history").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentCgpa").doesNotExist());
+
+        student1.setCurrentCgpa(7.5);
+        mockMvc.perform(get("/api/v1/students/academic-history").header("Authorization", token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.currentCgpa").value(7.5));
+    }
+
+
+    @Test
+    void allocationBoardAndWritesAreAdminOnly() throws Exception {
+        String path = "/api/v1/admin/allocations";
+        String auth = "Bearer " + adminToken;
+        var subject = subjectRepository.findByCode("CS501").orElseThrow();
+        var body = Map.of("subjectId", subject.getId(), "facultyUsername", "prof.kulkarni",
+                "academicYear", "2029-2030", "division", "Div A");
+        mockMvc.perform(get(path).header("Authorization", "Bearer " + student1Token)).andExpect(status().isForbidden());
+        mockMvc.perform(post(path).header("Authorization", "Bearer " + jwtTokenProvider.generateTokenFromUsername("prof.kulkarni"))
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(body))).andExpect(status().isForbidden());
+        var id = mockMvc.perform(post(path).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body))).andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        mockMvc.perform(get(path).header("Authorization", auth)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.years", hasItem("AY 2029-2030"))).andExpect(jsonPath("$.rows[*].id", hasItem(Integer.valueOf(id))));
+        mockMvc.perform(put(path + "/" + id).header("Authorization", auth).contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(body))).andExpect(status().isOk());
+        mockMvc.perform(delete(path + "/" + id).header("Authorization", auth)).andExpect(status().isNoContent());
+    }
+
+
+    @Autowired private org.springframework.security.crypto.password.PasswordEncoder hashPassword;
+    @Autowired private DepartmentRepository departments;
+    @Autowired private UserRepository accounts;
+
+    @Test
+    void dualRolePreservesOneAccountAndEnforcesSelectedWorkspace() throws Exception {
+        String admin = "Bearer " + adminToken;
+        String teacher = "Bearer " + jwtTokenProvider.generateTokenFromUsername("prof.kulkarni");
+        var account = accounts.findByUsernameWithRoles("prof.kulkarni").orElseThrow();
+        var department = departments.findByCode("COMP").orElseThrow();
+        var path = "/api/v1/faculty/department-mark-subjects";
+        mockMvc.perform(get(path).header("Authorization", teacher).header("X-Active-Role", "DEPT_ADMIN"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/admin/department-admins").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(
+                                Map.of("userId", account.getId(), "departmentId", department.getId()))))
+                .andExpect(status().isOk());
+        accounts.flush();
+        assertEquals(2, account.getRoles().size());
+        mockMvc.perform(get(path).header("Authorization", teacher).header("X-Active-Role", "DEPT_ADMIN"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].subjectCode", hasItem("CS501")));
+        mockMvc.perform(get(path).header("Authorization", teacher).header("X-Active-Role", "FACULTY"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/api/v1/faculty/my-subjects").header("Authorization", teacher).header("X-Active-Role", "FACULTY"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].subjectCode", hasItem("CS501")));
+    }
+
+    @Test
+    void administratorCanTeachOnlyAfterGrantAndAllocationInFacultyMode() throws Exception {
+        var account = accounts.findByUsernameWithRoles("deptadmin_comp").orElseThrow();
+        String teacher = "Bearer " + jwtTokenProvider.generateTokenFromUsername(account.getUsername());
+        String path = "/api/v1/admin/users/" + account.getId() + "/faculty-role";
+        var payload = objectMapper.writeValueAsString(Map.of("departmentId", departments.findByCode("COMP").orElseThrow().getId(),
+                "employeeCode", "NEW-EDU", "designation", "Instructor"));
+        mockMvc.perform(post(path).header("Authorization", teacher).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(post(path).header("Authorization", "Bearer " + adminToken).contentType(MediaType.APPLICATION_JSON).content(payload))
+                .andExpect(status().isNoContent());
+        accounts.flush();
+        assertEquals(2, account.getRoles().size());
+        String password = java.util.UUID.randomUUID().toString();
+        account.setPasswordHash(hashPassword.encode(password));
+        accounts.flush();
+        mockMvc.perform(post("/api/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of("username", account.getUsername(), "password", password))))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.employeeCode").value("NEW-EDU"))
+                .andExpect(jsonPath("$.roles", containsInAnyOrder("ROLE_FACULTY", "ROLE_DEPT_ADMIN")));
+        var s = subjectRepository.findByCode("CS501").orElseThrow();
+        var marks = objectMapper.writeValueAsString(Map.of("subjectId", s.getId(), "topicId", syllabusTopicRepository.findBySubjectId(s.getId()).getFirst().getId(),
+                "examType", "UNIT_TEST_1", "entries", List.of(Map.of("studentProfileId", student1.getId(), "obtainedMarks", 12))));
+        mockMvc.perform(post("/api/v1/faculty/marks").header("Authorization", teacher).header("X-Active-Role", "FACULTY")
+                .contentType(MediaType.APPLICATION_JSON).content(marks)).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/v1/faculty/marks").header("Authorization", teacher).header("X-Active-Role", "DEPT_ADMIN")
+                .contentType(MediaType.APPLICATION_JSON).content(marks)).andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/admin/allocations").header("Authorization", "Bearer " + adminToken)
+                .contentType(MediaType.APPLICATION_JSON).content(objectMapper.writeValueAsString(Map.of("subjectId", s.getId(),
+                        "division", "ALL", "facultyUsername", account.getUsername(), "academicYear", "2026-27"))))
+                .andExpect(status().isCreated());
+        mockMvc.perform(post("/api/v1/faculty/marks").header("Authorization", teacher).header("X-Active-Role", "FACULTY")
+                .contentType(MediaType.APPLICATION_JSON).content(marks)).andExpect(status().isOk());
+    }
+
+
+    @Autowired private AssessmentSchemeRepository assessmentSchemes;
+
+    @Test
+    void unconfiguredSubjectDoesNotProduceServerErrorOnMarksEntry() throws Exception {
+        var subject = subjectRepository.findByCode("CS501").orElseThrow();
+        assessmentSchemes.findBySubjectId(subject.getId()).forEach(s -> s.setStatus("DRAFT"));
+        assessmentSchemes.flush();
+        mockMvc.perform(get("/api/v1/assessments/schemes/published").param("subjectId", subject.getId().toString())
+                        .header("Authorization", "Bearer " + jwtTokenProvider.generateTokenFromUsername("prof.kulkarni")))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("No published assessment scheme for this subject."));
+    }
+
 }

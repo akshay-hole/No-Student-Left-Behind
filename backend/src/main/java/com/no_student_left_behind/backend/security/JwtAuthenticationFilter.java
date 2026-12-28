@@ -35,6 +35,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 String username = tokenProvider.getUsernameFromJwt(jwt);
                 UserDetails userDetails = customUserDetailsService.loadUserByUsername(username);
 
+                if (!userDetails.isEnabled()) {
+                    response.sendError(HttpServletResponse.SC_UNAUTHORIZED, "Account disabled.");
+                    return;
+                }
+                // A workspace can narrow an authenticated account's roles, never grant another role.
+                String workspace = request.getHeader("X-Active-Role");
+                if (workspace != null && userDetails instanceof UserPrincipal principal) {
+                    var selected = principal.getAuthorities().stream()
+                            .filter(a -> a.getAuthority().equals("ROLE_" + workspace)).toList();
+                    if (selected.isEmpty() || !("FACULTY".equals(workspace) || "DEPT_ADMIN".equals(workspace))
+                            || principal.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()))) {
+                        response.sendError(HttpServletResponse.SC_FORBIDDEN, "Workspace unavailable. Sign in again.");
+                        return;
+                    }
+                    userDetails = principal.toBuilder().authorities(selected).build();
+                }
+
                 UsernamePasswordAuthenticationToken authentication =
                         new UsernamePasswordAuthenticationToken(userDetails, null, userDetails.getAuthorities());
                 authentication.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));

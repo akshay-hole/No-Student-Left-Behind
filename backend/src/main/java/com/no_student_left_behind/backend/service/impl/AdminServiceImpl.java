@@ -203,6 +203,11 @@ public class AdminServiceImpl implements AdminService {
                 }
             }
 
+            if (isDeptAdmin && isFaculty && facultyByUserId.containsKey(user.getId())) {
+                var profile = facultyByUserId.get(user.getId());
+                identifier = profile.getEmployeeCode();
+                designation = profile.getDesignation();
+            }
             // Apply Department Admin Scoping:
             // Non-super-admins (Department Admins) CANNOT view admins or users outside their authorized department!
             if (!isSuperAdmin) {
@@ -226,6 +231,7 @@ public class AdminServiceImpl implements AdminService {
                     .email(user.getEmail())
                     .phoneNumber(user.getPhoneNumber())
                     .role(roleName)
+                    .roles(user.getRoles().stream().map(r -> r.getName().name()).toList())
                     .department(department)
                     .identifier(identifier)
                     .designation(designation)
@@ -322,6 +328,7 @@ public class AdminServiceImpl implements AdminService {
                 .email(user.getEmail())
                 .phoneNumber(user.getPhoneNumber())
                 .role(roleName)
+                .roles(user.getRoles().stream().map(r -> r.getName().name()).toList())
                 .department(department)
                 .identifier(identifier)
                 .designation(designation)
@@ -729,6 +736,7 @@ public class AdminServiceImpl implements AdminService {
                 .email(user.getEmail())
                 .phoneNumber(user.getPhoneNumber())
                 .role(roleName)
+                .roles(user.getRoles().stream().map(r -> r.getName().name()).toList())
                 .department(department)
                 .identifier(identifier)
                 .designation(designation)

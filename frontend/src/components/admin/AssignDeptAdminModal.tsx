@@ -15,6 +15,7 @@ interface UserOption {
   name: string;
   email: string;
   role: string;
+  status: string;
   department: string;
 }
 
@@ -37,14 +38,9 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
       setIsLoading(true);
       setErrorMessage('');
       try {
-        const res = await apiClient.get<any[]>('/admin/users');
-        const data: any[] = res.data;
-          // Filter to non-student users (faculty or admins)
-          const eligible = data.filter((u) => u.role !== 'Student');
-          setUsers(eligible);
-          if (eligible.length > 0) {
-            setSelectedUserId(eligible[0].id);
-          }
+        const res = await apiClient.get<UserOption[]>('/admin/users');
+        setUsers(res.data.filter(u => u.status === 'Active' && ['Faculty', 'Dept Admin'].includes(u.role)));
+        setSelectedUserId('');
       } catch {
         setErrorMessage('Failed to load eligible user accounts.');
       } finally {
@@ -77,7 +73,7 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
       setIsSubmitting(false);
 
       if (data) {
-        onAdminAssigned(Number(department.id), data.userName || 'Assigned Admin');
+        onAdminAssigned(Number(department.id), data.fullName || data.username);
         onClose();
       }
     } catch (err) {
@@ -122,7 +118,7 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
           )}
 
           <div className="p-3 bg-red-50/70 border border-red-200/80 rounded-xl text-xs text-[#8B1812]">
-            <strong>ROLE_DEPT_ADMIN Scope Guarantee:</strong> This user will receive administrative rights <em>strictly limited</em> to {department.name}. All cross-department modifications are verified and rejected on the server.
+            Grant administrative access and marks entry for {department.name}. Faculty keep their teaching role and can switch dashboards after signing in again.
           </div>
 
           <div>
@@ -138,6 +134,7 @@ export const AssignDeptAdminModal: React.FC<AssignDeptAdminModalProps> = ({
                 onChange={(e) => setSelectedUserId(Number(e.target.value))}
                 className="w-full text-xs bg-white text-[#1E1F20] px-3 py-2 rounded-xl border border-[#E2E2DE] focus:border-jit-red focus:outline-none"
               >
+                <option value="">Select an account</option>
                 {users.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.email} - {u.role})

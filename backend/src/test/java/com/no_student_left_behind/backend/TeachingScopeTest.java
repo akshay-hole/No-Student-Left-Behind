@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
  */
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.ANY)
-@Import({com.no_student_left_behind.backend.service.ClassInsights.class, com.no_student_left_behind.backend.service.TaskWorkflow.class, AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
+@Import({com.no_student_left_behind.backend.service.AllocationManagement.class, com.no_student_left_behind.backend.service.ClassInsights.class, com.no_student_left_behind.backend.service.TaskWorkflow.class, AssessmentSchemeServiceImpl.class, AttendanceService.class, TeachingScopeService.class, StaffScopeService.class, TeachingAllocationServiceImpl.class,
         FacultyAssignmentServiceImpl.class, FacultyServiceImpl.class, InstitutionalPolicyProperties.class})
 @TestPropertySource(properties = {
         "spring.datasource.url=jdbc:h2:mem:nslb_teaching_scope;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
@@ -73,6 +73,7 @@ import static org.mockito.Mockito.when;
 class TeachingScopeTest {
 
     @Autowired private com.no_student_left_behind.backend.service.ClassInsights insights;
+    @Autowired private com.no_student_left_behind.backend.service.AllocationManagement manager;
     @Autowired private AttendanceService attendance;
     @Autowired private com.no_student_left_behind.backend.service.TaskWorkflow workflow;
     @Autowired private AssessmentSchemeServiceImpl schemes;
@@ -241,9 +242,9 @@ class TeachingScopeTest {
     }
 
     @Test
-    void onlyAllocatedFacultyEnterMarksButAdminsCanReadGradeSheets() {
+    void systemAdminAndUnassignedFacultyCannotEnterMarks() {
         assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(os, osUnit1, a1), admin));
-        assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(os, osUnit1, a1), hod));
+        assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(thermo, dbmsUnit1, m1), hod));
         assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(dbms, dbmsUnit1, b1), prof));
         assertEquals(0, scores.count());
 
@@ -600,6 +601,99 @@ class TeachingScopeTest {
             assertEquals(i < policy.getAttendanceAlertMinSessions() ? "Insufficient data" : "High", student.risk());
             assertNull(student.forecast());
         }
+    }
+
+
+    private AssignSubjectRequest allocate(String teacher, Subject subject, String division) {
+        return AssignSubjectRequest.builder().facultyUsername(teacher).subjectId(subject.getId())
+                .division(division).academicYear("2025-26").build();
+    }
+
+    @Test
+    void boardScopesBothEndsOfAnEditAndFiltersInactiveAssignments() {
+        var board = manager.board(hod);
+        assertEquals(2, board.courses().size());
+        assertTrue(board.courses().stream().allMatch(c -> c.department().equals("Computer Engineering")));
+        assertEquals(List.of("prof"), board.teachers().stream().map(f -> f.username()).toList());
+        assertEquals(2, board.rows().size());
+        assertTrue(board.years().contains("AY 2025-2026"));
+        assertTrue(board.courses().stream().anyMatch(c -> c.divisions().containsAll(List.of("A", "B"))));
+        assertThrows(AccessDeniedException.class, () -> manager.board(prof));
+        var external = manager.save(null, allocate("mech", thermo, "A"), admin);
+        assertThrows(AccessDeniedException.class, () -> manager.remove(external.getId(), hod));
+        assertThrows(AccessDeniedException.class, () -> manager.save(external.getId(), allocate("prof", os, "B"), hod));
+        assertThrows(AccessDeniedException.class, () -> manager.save(null, allocate("mech", os, "B"), hod));
+    }
+
+    @Test
+    void editReassignRemoveAndReactivateChangeOfficialClassAccess() {
+        var original = allocation.getMyAssignedSubjects("prof").get(0);
+        Long id = original.getAssignmentId();
+        var edited = manager.save(id, allocate("prof", os, "B"), hod);
+        assertEquals(List.of("R-b1"), rolls(allocation.getStudentsBySubject(os.getId(), prof)));
+        var moved = manager.save(edited.getId(), allocate("mech", os, "B"), admin);
+        assertTrue(allocation.getMyAssignedSubjects("prof").isEmpty());
+        assertThrows(AccessDeniedException.class, () -> allocation.getStudentsBySubject(os.getId(), prof));
+        assertThrows(AccessDeniedException.class, () -> attendance.getRegister(attendance.actor(prof), os.getId(), "B", null, null));
+        assertEquals(List.of("R-b1"), rolls(allocation.getStudentsBySubject(os.getId(), mechProf)));
+        manager.remove(moved.getId(), admin);
+        assertTrue(allocation.getMyAssignedSubjects("mech").isEmpty());
+        assertThrows(IllegalStateException.class, () -> manager.remove(moved.getId(), admin));
+        assertEquals(id, manager.save(null, allocate("prof", os, "A"), hod).getId());
+        assertEquals(2, allocation.getStudentsBySubject(os.getId(), prof).size());
+        verify(auditLogService).record(eq("SUBJECT_REASSIGNED"), anyString(), anyString(), anyString(), anyString(), eq("admin"));
+        verify(auditLogService).record(eq("ALLOCATION_REMOVED"), anyString(), anyString(), anyString(), anyString(), eq("admin"));
+    }
+
+    @Test
+    void rejectEquivalentAndOverlappingAllocationsWithoutRemovingExistingAccess() {
+        assertThrows(IllegalStateException.class, () -> manager.save(null, allocate("prof", os, "a"), admin));
+        assertThrows(IllegalStateException.class, () -> allocation.assignSubject(allocate("prof", os, "ALL"), hod));
+        var second = manager.save(null, allocate("prof", os, "B"), admin);
+        assertThrows(IllegalStateException.class, () -> manager.save(second.getId(), allocate("prof", os, "Div A"), admin));
+        assertTrue(second.getIsActive());
+        assertEquals(2, allocation.getMyAssignedSubjects("prof").size());
+        var next = allocate("prof", os, "A");
+        next.setAcademicYear("AY 2026-2027");
+        assertNotNull(manager.save(null, next, admin));
+    }
+
+
+    @Test
+    void crossDepartmentAllocationsOnlyExtendTheCohortForTheirDivision() {
+        em.persist(SubjectEnrollment.builder().subject(os).studentProfile(a1).build());
+        em.persist(SubjectEnrollment.builder().subject(os).studentProfile(b1).build());
+        var access = manager.save(null, allocate("mech", os, "Div A"), admin);
+        assertEquals(List.of("R-a1", "R-m1"), rolls(facultyService.getCohortStudents("mech")));
+        manager.remove(access.getId(), admin);
+        assertEquals(List.of("R-m1"), rolls(facultyService.getCohortStudents("mech")));
+    }
+
+
+    @Test
+    void departmentAdminEntersMarksForOwnDivisionsWithoutFacultyProfile() {
+        assertEquals(2, allocation.departmentMarkSubjects(hod).size());
+        assertThrows(AccessDeniedException.class, () -> allocation.departmentMarkSubjects(prof));
+        var request = marks(os, osUnit1, a1, b1);
+        request.getEntries().getFirst().setObtainedMarks(4d);
+        allocation.recordExamMarks(request, hod);
+        assertEquals(2, scores.count());
+        assertEquals(1, tasks.count());
+        assertTrue(scores.findAll().stream().allMatch(s -> s.getEvaluator() == null));
+        verify(auditLogService).record(eq("MARKS_RECORDED"), anyString(), eq("Computer Engineering"),
+                anyString(), anyString(), eq("cs-hod"));
+        assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(os, osUnit1, a2, m1), hod));
+        assertEquals(2, scores.count());
+    }
+
+    @Test
+    void dualRoleDoesNotGrantAccessOutsideDepartmentOrAssignedDivision() {
+        var dual = user("prof", "DEPT_ADMIN", "FACULTY");
+        allocation.recordExamMarks(marks(os, osUnit1, a1), dual);
+        assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(os, osUnit1, b1), dual));
+        assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(dbms, dbmsUnit1, b1), dual));
+        assertThrows(AccessDeniedException.class, () -> allocation.recordExamMarks(marks(os, osUnit1, a1), user("prof", "DEPT_ADMIN")));
+        assertEquals(1, scores.count());
     }
 
 }

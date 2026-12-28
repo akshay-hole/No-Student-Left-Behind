@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 
 @Getter
 @AllArgsConstructor
-@Builder
+@Builder(toBuilder = true)
 public class UserPrincipal implements UserDetails {
 
     private final Long id;

@@ -15,5 +15,6 @@ public interface DepartmentService {
     DepartmentAdminAssignmentResponse assignDepartmentAdmin(DepartmentAdminAssignmentRequest request, String grantedByUsername);
     List<DepartmentAdminAssignmentResponse> getDepartmentAdmins(Long departmentId);
     List<DepartmentAdminAssignmentResponse> getAllDepartmentAdmins();
+    void grantFacultyRole(Long userId, FacultyRoleRequest request, String actor);
     void seedInitialDepartmentsIfEmpty();
 }

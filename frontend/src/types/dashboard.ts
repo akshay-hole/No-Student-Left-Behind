@@ -76,6 +76,8 @@ export interface MicroTask {
 }
 
 export interface CareerPathRecommendation {
+  insufficientData?: boolean;
+  aiModelUsed?: string | null;
   roleTitle: string;
   matchPercentage: number | null;
   rationale: string;

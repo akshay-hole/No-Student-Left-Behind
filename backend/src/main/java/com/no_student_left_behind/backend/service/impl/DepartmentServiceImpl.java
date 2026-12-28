@@ -253,7 +253,12 @@ public class DepartmentServiceImpl implements DepartmentService {
                 ? userRepository.findByUsername(grantedByUsername).orElse(null) 
                 : null;
 
-        // Ensure user has ROLE_DEPT_ADMIN role
+        if (!Boolean.TRUE.equals(user.getIsActive()) || !Boolean.TRUE.equals(department.getIsActive())
+                || user.getRoles().stream().noneMatch(r -> r.getName() == RoleName.ROLE_FACULTY || r.getName() == RoleName.ROLE_DEPT_ADMIN)
+                || user.getRoles().stream().anyMatch(r -> r.getName() == RoleName.ROLE_STUDENT || r.getName() == RoleName.ROLE_ADMIN)) {
+            throw new IllegalArgumentException("Choose an active faculty member or department administrator and an active department.");
+        }
+        // Preserve teaching access when granting department authority.
         boolean hasRole = user.getRoles().stream()
                 .anyMatch(r -> r.getName() == RoleName.ROLE_DEPT_ADMIN);
         if (!hasRole) {
@@ -432,4 +437,33 @@ public class DepartmentServiceImpl implements DepartmentService {
                 .createdAt(createdAt)
                 .build();
     }
+
+    @Override
+    @Transactional
+    public void grantFacultyRole(Long userId, FacultyRoleRequest request, String actor) {
+        var user = userRepository.findById(userId).orElseThrow(() -> new IllegalArgumentException("Account not found."));
+        if (!Boolean.TRUE.equals(user.getIsActive()) || user.getRoles().stream().noneMatch(r -> r.getName() == RoleName.ROLE_DEPT_ADMIN)
+                || user.getRoles().stream().anyMatch(r -> r.getName() != RoleName.ROLE_DEPT_ADMIN)) {
+            throw new IllegalArgumentException("Choose an active department administrator without a faculty role.");
+        }
+        var department = departmentRepository.findById(request.departmentId())
+                .filter(d -> Boolean.TRUE.equals(d.getIsActive()))
+                .orElseThrow(() -> new IllegalArgumentException("Select an active teaching department."));
+        var code = request.employeeCode().trim();
+        var existing = facultyProfileRepository.findByUserId(userId);
+        if (existing.isPresent()) {
+            if (!code.equals(existing.get().getEmployeeCode()) || !department.getName().equals(existing.get().getDepartment()))
+                throw new IllegalStateException("An existing faculty profile has different employee details.");
+        } else {
+            if (facultyProfileRepository.findByEmployeeCode(code).isPresent())
+                throw new IllegalStateException("Employee code already in use.");
+            facultyProfileRepository.save(FacultyProfile.builder().user(user).employeeCode(code)
+                    .department(department.getName()).designation(request.designation().trim()).build());
+        }
+        user.getRoles().add(roleRepository.findByName(RoleName.ROLE_FACULTY)
+                .orElseGet(() -> roleRepository.save(Role.builder().name(RoleName.ROLE_FACULTY).build())));
+        auditLogService.record("FACULTY_ROLE_GRANTED", user.getUsername(), department.getName(),
+                "Enabled faculty access for employee " + code + ". Teaching allocations are managed separately.", "Info", actor);
+    }
+
 }

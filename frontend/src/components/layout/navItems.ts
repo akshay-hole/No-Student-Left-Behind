@@ -9,6 +9,7 @@ import {
   Compass,
   History,
   Users,
+  UserRoundCheck,
   ShieldCheck,
   FileSpreadsheet,
   Terminal,
@@ -46,6 +47,8 @@ export type NavTab =
   | 'admin-overview'
   | 'admin-students'
   | 'admin-faculty'
+  | 'admin-allocations'
+  | 'admin-marks'
   | 'admin-departments'
   | 'admin-curriculum'
   | 'admin-assessments'
@@ -96,7 +99,9 @@ const FACULTY: NavItem[] = [
 const ADMIN: NavItem[] = [
   { id: 'admin-overview', label: 'Institutional Console', icon: ShieldCheck, hint: 'Institution-wide numbers and health', keywords: ['home', 'overview', 'dashboard'] },
   { id: 'admin-students', label: 'Student Management', icon: GraduationCap, hint: 'Add, import, edit and deactivate students', keywords: ['students', 'import', 'csv'] },
-  { id: 'admin-faculty', label: 'Faculty Management', icon: Users, hint: 'Faculty accounts and subject allocation', keywords: ['faculty', 'teachers', 'staff'] },
+  { id: 'admin-faculty', label: 'Faculty Management', icon: Users, hint: 'Manage faculty accounts', keywords: ['faculty', 'teachers', 'staff'] },
+  { id: 'admin-marks', label: 'Department Marks', icon: FileSpreadsheet, hint: 'Enter or edit assessment results in your departments', keywords: ['grade sheet', 'marks', 'exam'] },
+  { id: 'admin-allocations', label: 'Faculty Subject Allocation', icon: UserRoundCheck, hint: 'Assign classes and review teaching workload', keywords: ['faculty', 'subject', 'division', 'workload', 'reassign'] },
   { id: 'admin-departments', label: 'Departments & HODs', icon: Building2, hint: 'Departments, HODs and department admins', keywords: ['department', 'hod'] },
   { id: 'admin-curriculum', label: 'Curriculum & Syllabus', icon: BookOpen, hint: 'Courses, syllabus units and topics', keywords: ['subjects', 'syllabus', 'course'] },
   { id: 'admin-assessments', label: 'Assessment Schemes', icon: Calculator, hint: 'Exam components, weightage and thresholds', keywords: ['scheme', 'weightage'] },
@@ -110,7 +115,7 @@ const ADMIN: NavItem[] = [
 
 /** The navigation a role sees, in sidebar order. */
 export function navItemsFor(role: UserRole | undefined): NavItem[] {
-  if (role === 'ADMIN') return ADMIN;
+  if (role === 'ADMIN') return ADMIN.filter(item => item.id !== 'admin-marks');
   if (role === 'DEPT_ADMIN') return ADMIN.filter((item) => item.id !== 'admin-departments');
   if (role === 'FACULTY') return FACULTY;
   return STUDENT;

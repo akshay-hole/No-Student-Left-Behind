@@ -1,3 +1,5 @@
+import {loginRole, staffWorkspaces} from '../src/services/staffRoles.ts'
+import {classOverlaps, workload} from '../src/services/allocations.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {matchesInsight, matchesAssignment, activeAssessments, hasMarkChange, saveTaskAndRefresh} from '../src/services/academicUpdates.ts'
@@ -47,4 +49,28 @@ test('insights combine risk, topic and student search without hiding unassessed 
   assert.equal(matchesInsight(student, 42, 'High', ''), false)
   assert.equal(matchesInsight(student, 41, '', 'Casey'), false)
   assert.equal(matchesInsight({...student, gaps: [], risk: 'Insufficient data'}, 0, '', ''), true)
+})
+
+test('allocation conflicts include ALL but exclude the edited row and other years', () => {
+  const rows = [
+    {id: 1, subjectId: 9, academicYear: 'Y1', division: 'A', facultyUsername: 'pat'},
+    {id: 2, subjectId: 9, academicYear: 'Y1', division: 'B', facultyUsername: 'pat'},
+    {id: 3, subjectId: 9, academicYear: 'Y2', division: 'ALL', facultyUsername: 'lee'},
+  ]
+  assert.deepEqual(classOverlaps(rows, 9, 'Y1', 'A', 1), [])
+  assert.equal(classOverlaps(rows, 9, 'Y1', 'ALL').length, 2)
+  assert.deepEqual(classOverlaps(rows, 9, 'Y2', 'B'), [rows[2]])
+  assert.deepEqual(workload(rows, 'pat', 'Y1'), {classes: 2, subjects: 1})
+  assert.deepEqual(workload(rows, 'lee', 'Y1'), {classes: 0, subjects: 0})
+})
+
+test('dual role login respects the portal and never adds an ungranted role', () => {
+  const both = ['ROLE_FACULTY', 'ROLE_DEPT_ADMIN']
+  assert.equal(loginRole(both, 'FACULTY'), 'FACULTY')
+  assert.equal(loginRole(both, 'DEPT_ADMIN'), 'DEPT_ADMIN')
+  assert.deepEqual(staffWorkspaces(both), ['DEPT_ADMIN', 'FACULTY'])
+  assert.equal(loginRole(['ROLE_FACULTY'], 'DEPT_ADMIN'), 'FACULTY')
+  assert.equal(loginRole(['ROLE_DEPT_ADMIN'], 'FACULTY'), 'DEPT_ADMIN')
+  assert.equal(loginRole(['ROLE_STUDENT'], 'FACULTY'), 'STUDENT')
+  assert.equal(loginRole(['ROLE_ADMIN'], 'DEPT_ADMIN'), 'ADMIN')
 })

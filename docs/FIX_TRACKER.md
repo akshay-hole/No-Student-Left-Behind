@@ -1,6 +1,27 @@
 # Project review fix tracker
 
-Updated 24 December 2026. This tracks the local changes for the project review, attendance and faculty task review. Deployment and live data changes are outside this verification.
+Updated 28 December 2026. This tracks the local changes for the project review, attendance and faculty task review. Deployment and live data changes are outside this verification.
+
+## Faculty and department admin roles · 28 December
+
+- [x] Allow faculty to enter marks only within active teaching allocations and allow department admins to enter marks across their assigned departments. Reject out-of-scope submissions and audit accepted batches.
+- [x] Enable one staff login to hold both roles. Add a role selector to the profile menu and respect the selected login portal. See [Marks and dual roles](FACULTY_SUBJECT_ALLOCATION.md#marks-and-dual-roles).
+- [x] Let institution administrators grant either role to existing staff, preserving the account, and display both roles in the faculty directory.
+- [x] Test permissions, partial class rejection, admin entry without a faculty profile, adding roles in both directions and dashboard switching.
+- [x] Return HTTP 404 with a clear message when the subject has no published assessment scheme. Keep marks entry disabled until active assessments are available.
+
+## Faculty subject allocation · 24 December
+
+- [x] Add [Faculty Subject Allocation](FACULTY_SUBJECT_ALLOCATION.md) to both administrator dashboards. Populate the form from curriculum, faculty, division and academic year records.
+- [x] Support create, edit, reassign and confirmed removal. Check department scope, reject overlapping assignments, retain inactive records and audit changes.
+- [x] Show workload by academic year and subject department, including instructors with zero assignments. Remove the fixed coverage percentage from the overview.
+- [x] Remove the attendance fallback that granted department-wide access after the last allocation was removed. Match divisions for visiting faculty and transcript instructor selection.
+
+## Career guidance for new students · 24 December
+
+- [x] Reproduced HTTP 500 for a first-year student with no graded credits and no saved CGPA. Keep an unknown CGPA null and preserve an existing CGPA until evaluated credits are available.
+- [x] Show a waiting message and a transcript link when no course results are available. Distinguish this state from a failed request or an unavailable AI provider.
+- [x] Cover career guidance and academic history together with an authenticated regression test.
 
 ## Class insights and remedial practice · 24 December
 
@@ -41,18 +62,20 @@ See [Class insights](TASK_REVIEW.md#class-insights) for usage, evidence and limi
 
 | Check | Result |
 | --- | --- |
-| Gradle test and bootJar with H2 | 235 passed, 0 failed, 0 skipped |
-| Gradle test and bootJar with isolated PostgreSQL 18.6 (prior task review release) | 230 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
-| Frontend Node tests | 6 passed covering class insights, task filters, save failure, refresh ordering, changed marks and active assessment options |
-| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 484.08 kB minified and from 402.16 to 151.30 kB gzipped. |
-| Frontend lint | 0 errors, 39 warnings, down from 57 |
+| Gradle test and bootJar with H2 | 246 passed, 0 failed, 0 skipped |
+| Gradle test and bootJar with isolated PostgreSQL 18.6 (before the missing scheme fix) | 245 passed, 0 failed, 0 skipped. Some JPA slice tests explicitly use H2 in both runs. |
+| Frontend Node tests | 8 passed covering role selection, allocations, class insights, task filters, save failure, refresh ordering, changed marks and active assessment options |
+| TypeScript and Vite production build | Passed. Main JS chunk fell from 1,551.55 to 358.53 kB minified and from 402.16 to 109.33 kB gzipped. |
+| Frontend lint | 0 errors, 38 warnings, down from 57 |
 | Git whitespace check | Passed for tracked changes |
 
-The class insights tests use H2 and a local provider stub. Live AI, PostgreSQL and browser checks for these four features remain open.
+In Chrome against an isolated H2 demo, verified both directions of role assignment, dashboard switching, the faculty restriction before allocation, access after allocation and the missing scheme message. With a published assessment, saved a mark from each dashboard and read both back in Faculty mode.
+
+Provider tests use a local stub. Live AI checks remain open.
 
 ## Remaining checks and rollout
 
-- [ ] Review 35 React effect warnings and four Fast Refresh export warnings. No lint rules were disabled.
-- [ ] Verify the browser workflows with student, allocated faculty, department administrator and administrator accounts. Frontend tests exercise helpers. Hosted CI, live AI responses and production load have not been tested.
+- [ ] Review 34 React effect warnings and four Fast Refresh export warnings. No lint rules were disabled.
+- [ ] Verify the remaining browser workflows, including student views and end-to-end task review. Frontend tests exercise helpers. Hosted CI, live AI responses and production load have not been tested.
 - [ ] Before repairing a legacy database, confirm elective categories contain ELECTIVE and check institution-specific passing and remediation thresholds. Defaults are 40% and 70%. Follow the [one-time backfill instructions](SETUP_AND_RUN_GUIDE.md). No live data was modified.
-- [ ] Include the new and previously untracked source files, tests and fixtures when packaging the working tree. The local build uses them.
+- [x] Include the new allocation and role management source files, regression tests and setup guide in the commit.

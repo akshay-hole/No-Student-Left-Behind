@@ -7,12 +7,12 @@ import apiClient from './apiClient';
  * there are deliberately no mock/demo fallbacks, so the UI never shows fabricated data.
  */
 export const apiService = {
-  getCareerRecommendation: async (studentProfileId?: number, refresh: boolean = false): Promise<CareerPathRecommendation & { aiModelUsed?: string }> => {
+  getCareerRecommendation: async (studentProfileId?: number, refresh: boolean = false): Promise<CareerPathRecommendation> => {
     const params = new URLSearchParams();
     if (studentProfileId) params.append('studentProfileId', studentProfileId.toString());
     if (refresh) params.append('refresh', 'true');
     const queryString = params.toString() ? `?${params.toString()}` : '';
-    const res = await apiClient.get<CareerPathRecommendation & { aiModelUsed?: string }>(`/ai/career-guidance${queryString}`, {
+    const res = await apiClient.get<CareerPathRecommendation>(`/ai/career-guidance${queryString}`, {
       timeout: 60000,
     });
     return res.data;

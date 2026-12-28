@@ -19,5 +19,6 @@ public class AiCareerRecommendationDto {
     private List<String> skillGaps;
     private List<String> recommendedElectives;
     private String aiModelUsed;
+    private boolean insufficientData;
 }
 

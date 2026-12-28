@@ -2,6 +2,7 @@ package com.no_student_left_behind.backend.dto;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -18,9 +19,9 @@ public class AssignSubjectRequest {
     @NotNull(message = "Subject ID is required")
     private Long subjectId;
 
-    @Builder.Default
-    private String division = "Div A";
+    @NotBlank @Size(max = 20)
+    private String division;
 
-    @Builder.Default
-    private String academicYear = "AY 2025-2026";
+    @NotBlank @Size(max = 20)
+    private String academicYear;
 }

@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { isAxiosError } from 'axios';
 import { Compass, CheckCircle2, AlertCircle, Sparkles, ChevronRight, RotateCw, BookOpen, AlertTriangle, ArrowRight, Info } from 'lucide-react';
 import { apiService } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
@@ -6,12 +7,8 @@ import { navigateToTab } from '../../services/facultyInsights';
 import type { CareerPathRecommendation } from '../../types/dashboard';
 import { AI_ADVISORY_NOTE, isAiFallback } from '../../services/aiLabels';
 
-interface ExtendedRecommendation extends CareerPathRecommendation {
-  aiModelUsed?: string;
-}
-
 // Module-level deduplication cache so multiple rapid renders or React StrictMode don't duplicate network calls
-let inFlightCareerPromise: Promise<ExtendedRecommendation> | null = null;
+let inFlightCareerPromise: Promise<CareerPathRecommendation> | null = null;
 let lastFetchedStudentId: number | undefined = undefined;
 
 export const CareerGuidanceView: React.FC = () => {
@@ -21,7 +18,7 @@ export const CareerGuidanceView: React.FC = () => {
 };
 
 function StudentGuidance({ profileId }: { profileId?: number }) {
-  const [rec, setRec] = useState<ExtendedRecommendation | null>(null);
+  const [rec, setRec] = useState<CareerPathRecommendation | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
@@ -46,8 +43,14 @@ function StudentGuidance({ profileId }: { profileId?: number }) {
       const data = await promise;
       setRec(data);
     } catch (err: unknown) {
-      console.error('Error fetching Gemini AI career guidance:', err);
-      setError('Gemini AI is synthesizing your multi-semester transcript. If this takes longer than usual, please click Re-analyze with Gemini.');
+      const status = isAxiosError(err) ? err.response?.status : undefined;
+      setError(status === 403
+        ? 'You can only view guidance for your own student profile.'
+        : status === 401
+          ? 'Please sign in again to view career guidance.'
+          : status
+            ? 'The server could not load your guidance (HTTP ' + status + '). Please try again later.'
+            : 'Could not reach the guidance service. Check your connection and try again.');
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -73,13 +76,13 @@ function StudentGuidance({ profileId }: { profileId?: number }) {
                 <h2 className="text-lg font-bold text-[#1E1F20] font-heading">
                   AI Career Guidance & Skill-Gap Engine
                 </h2>
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 flex items-center gap-1">
+                {rec?.aiModelUsed && <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-100 text-purple-700 border border-purple-200 flex items-center gap-1">
                   <Sparkles className="w-3 h-3 text-purple-600" />
-                  {rec?.aiModelUsed || 'AI model'}
-                </span>
+                  {rec.aiModelUsed}
+                </span>}
               </div>
               <p className="text-xs text-[#737775]">
-                Evidence-based roadmap dynamically synthesized from your actual course marks, exam assessments, and diagnostic progress records.
+                Explore career paths and skill gaps based on your recorded course results.
               </p>
             </div>
           </div>
@@ -92,32 +95,43 @@ function StudentGuidance({ profileId }: { profileId?: number }) {
             title="Re-analyze your recorded marks with the AI model"
           >
             <RotateCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin' : ''}`} />
-            <span>{isRefreshing ? 'Synthesizing Roadmap...' : 'Re-analyze with AI'}</span>
+            <span>{isRefreshing ? 'Checking results…' : rec?.insufficientData ? 'Check for results' : 'Re-analyze with AI'}</span>
           </button>
         </div>
       </div>
 
-      {isLoading ? (
+      {isLoading || (isRefreshing && !rec) ? (
         <div className="bg-white border border-[#E2E2DE] rounded-xl p-12 text-center space-y-3 shadow-2xs">
           <div className="w-12 h-12 mx-auto rounded-full bg-purple-50 flex items-center justify-center">
             <Sparkles className="w-6 h-6 text-purple-600 animate-spin" />
           </div>
           <h3 className="text-sm font-bold text-[#1E1F20]">Analyzing your marks & transcript...</h3>
           <p className="text-xs text-[#737775] max-w-md mx-auto">
-            Extracting all verified course scores, computing subject percentiles, and generating your evidence-based career roadmap.
+            Checking your transcript for recorded course results.
           </p>
         </div>
       ) : error ? (
         <div className="bg-white border border-red-200 rounded-xl p-8 text-center space-y-3 shadow-2xs">
           <AlertTriangle className="w-10 h-10 text-red-500 mx-auto" />
-          <h3 className="text-sm font-bold text-[#1E1F20]">Could Not Complete AI Analysis</h3>
+          <h3 className="text-sm font-bold text-[#1E1F20]">Could not load career guidance</h3>
           <p className="text-xs text-[#737775] max-w-md mx-auto">{error}</p>
           <button
             type="button"
             onClick={() => fetchGuidance(true)}
+            disabled={isRefreshing}
             className="px-4 py-2 bg-jit-red text-white text-xs font-semibold rounded-lg hover:bg-jit-red-hover transition-colors cursor-pointer"
           >
             Retry Analysis
+          </button>
+        </div>
+      ) : rec?.insufficientData ? (
+        <div role="status" className="rounded-xl border border-[#E2E2DE] bg-white p-8 text-center space-y-3">
+          <BookOpen className="w-8 h-8 text-jit-red mx-auto" />
+          <h3 className="font-semibold text-[#1E1F20]">Waiting for your first course result</h3>
+          <p className="mx-auto max-w-md text-sm text-[#656965]">{rec.rationale}</p>
+          <button type="button" className="inline-flex items-center gap-1 text-sm font-semibold text-jit-red hover:underline"
+            onClick={() => navigateToTab('academic-history', '/student/academic-history')}>
+            View transcript <ArrowRight size={15} />
           </button>
         </div>
       ) : rec ? (
@@ -188,7 +202,7 @@ function StudentGuidance({ profileId }: { profileId?: number }) {
                       <div className="text-xs text-emerald-900 flex items-start gap-2">
                         <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 mt-1.5 shrink-0" />
                         <span className="leading-snug font-medium">
-                          No Subject-Level Skill Gaps Detected (All enrolled courses meet or exceed the 70.0% benchmark).
+                          All assessed courses meet their published remediation thresholds.
                         </span>
                       </div>
                     </div>

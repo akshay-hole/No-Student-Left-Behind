@@ -13,6 +13,7 @@ const FacultyInterventionsView = React.lazy(() => import('../components/faculty/
 const FacultyGradesView = React.lazy(() => import('../components/faculty/FacultyGradesView').then(m => ({ default: m.FacultyGradesView })));
 const FacultyLongitudinalView = React.lazy(() => import('../components/faculty/FacultyLongitudinalView').then(m => ({ default: m.FacultyLongitudinalView })));
 const FacultyExamTrackerView = React.lazy(() => import('../components/faculty/FacultyExamTrackerView').then(m => ({ default: m.FacultyExamTrackerView })));
+const FacultyAllocations = React.lazy(() => import('../components/admin/FacultyAllocations'));
 const Escalations = React.lazy(() => import('../components/tasks/Escalations'));
 const TaskBoard = React.lazy(() => import('../components/tasks/TaskBoard').then(m => ({ default: m.TaskBoard })));
 const TasksView = React.lazy(() => import('../components/views/TasksView').then(m => ({ default: m.TasksView })));
@@ -58,6 +59,8 @@ export const TAB_TO_PATH: Record<NavTab, string> = {
   'admin-overview': '/admin/overview',
   'admin-students': '/admin/students',
   'admin-faculty': '/admin/faculty',
+  'admin-allocations': '/admin/allocations',
+  'admin-marks': '/admin/marks',
   'admin-departments': '/admin/departments',
   'admin-curriculum': '/admin/curriculum',
   'admin-assessments': '/admin/assessments',
@@ -255,6 +258,8 @@ const AuthenticatedLayout: React.FC = () => {
 
     // 2. If active role is ADMIN or DEPT_ADMIN
     if (user.role === 'ADMIN' || user.role === 'DEPT_ADMIN') {
+      if (currentTab === 'admin-marks' && user.role === 'DEPT_ADMIN') return <FacultyGradesView departmentMode />;
+      if (currentTab === 'admin-allocations') return <FacultyAllocations />;
       if (currentTab === 'admin-escalations') return <Escalations />;
       return (
         <AdminDashboardPage

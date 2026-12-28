@@ -493,7 +493,7 @@ public class AiServiceImpl implements AiService {
                 ? "AI guidance is temporarily unavailable, so this summary is derived directly from recorded subject marks"
                   + (cgpa != null ? String.format(" (CGPA %.2f)", cgpa) : "")
                   + ". Strengths are subjects at or above 75%; gaps follow the published thresholds. Refresh later for a personalised AI recommendation."
-                : "There are not enough recorded marks yet to recommend a career path. Guidance will appear once faculty record assessment results.";
+                : "Career guidance needs at least one course with a recorded result. Check back once your faculty have entered the required assessment marks.";
 
         return AiCareerRecommendationDto.builder()
                 .roleTitle(hasMarks ? branch + " - general track (pending AI analysis)" : "Insufficient academic data")
@@ -502,7 +502,8 @@ public class AiServiceImpl implements AiService {
                 .verifiedStrengths(strengths)
                 .skillGaps(gaps)
                 .recommendedElectives(List.of())
-                .aiModelUsed(FALLBACK_MODEL_NAME)
+                .insufficientData(!hasMarks)
+                .aiModelUsed(hasMarks ? FALLBACK_MODEL_NAME : null)
                 .build();
     }
 

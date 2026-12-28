@@ -3,13 +3,11 @@ package com.no_student_left_behind.backend.service.impl;
 import com.no_student_left_behind.backend.dto.*;
 import com.no_student_left_behind.backend.entity.*;
 import com.no_student_left_behind.backend.repository.*;
-import com.no_student_left_behind.backend.service.AuditLogService;
-import com.no_student_left_behind.backend.service.StaffScopeService;
+import com.no_student_left_behind.backend.service.AllocationManagement;
 import com.no_student_left_behind.backend.service.TeachingAllocationService;
 import com.no_student_left_behind.backend.service.TeachingScopeService;
 import com.no_student_left_behind.backend.config.InstitutionalPolicyProperties;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.stereotype.Service;
@@ -21,12 +19,12 @@ import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
-@Slf4j
 public class TeachingAllocationServiceImpl implements TeachingAllocationService {
 
-    private final FacultyProfileRepository facultyProfileRepository;
+    private final AllocationManagement allocations;
+    private final com.no_student_left_behind.backend.service.StaffScopeService staff;
+    private final com.no_student_left_behind.backend.service.AuditLogService audit;
     private final FacultySubjectAssignmentRepository assignmentRepository;
-    private final SubjectRepository subjectRepository;
     private final SyllabusTopicRepository syllabusTopicRepository;
     private final StudentProfileRepository studentProfileRepository;
     private final ExamAssessmentScoreRepository examAssessmentScoreRepository;
@@ -38,8 +36,6 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     private final com.no_student_left_behind.backend.service.StudentAcademicService studentAcademicService;
     private final InstitutionalPolicyProperties policyProperties;
     private final TeachingScopeService teachingScopeService;
-    private final StaffScopeService staffScopeService;
-    private final AuditLogService auditLogService;
 
     @Override
     @Transactional(readOnly = true)
@@ -92,53 +88,14 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     @Override
     @Transactional
     public FacultySubjectAssignmentDto assignSubject(AssignSubjectRequest request, UserDetails caller) {
-        StaffScopeService.Actor actor = staffScopeService.actor(caller, "Only administrators can allocate subjects.");
-        if (!actor.staffAdmin()) {
-            throw new AccessDeniedException("Only administrators can allocate subjects to faculty.");
-        }
-
-        FacultyProfile faculty = facultyProfileRepository.findByUserUsername(request.getFacultyUsername())
-                .orElseThrow(() -> new IllegalArgumentException("Faculty not found for username: " + request.getFacultyUsername()));
-
-        Subject subject = subjectRepository.findById(request.getSubjectId())
-                .orElseThrow(() -> new IllegalArgumentException("Subject not found with ID: " + request.getSubjectId()));
-
-        if (!actor.admin() && !staffScopeService.canManageDepartment(actor, subject.getDepartment())) {
-            throw new AccessDeniedException("You can only allocate subjects of the departments you administer.");
-        }
-
-        Optional<FacultySubjectAssignment> existing = assignmentRepository
-                .findByFacultyProfileIdAndSubjectIdAndAcademicYearAndDivision(
-                        faculty.getId(), subject.getId(), request.getAcademicYear(), request.getDivision());
-
-        if (existing.isPresent()) {
-            return mapSubjectToAssignmentDto(existing.get(), faculty, subject);
-        }
-
-        FacultySubjectAssignment assignment = FacultySubjectAssignment.builder()
-                .facultyProfile(faculty)
-                .subject(subject)
-                .academicYear(request.getAcademicYear())
-                .division(request.getDivision())
-                .isPrimaryInstructor(true)
-                .isActive(true)
-                .build();
-
-        FacultySubjectAssignment saved = assignmentRepository.save(assignment);
-        log.info("Assigned subject {} ({}) to faculty {}", subject.getName(), subject.getCode(), faculty.getUser().getUsername());
-        auditLogService.record("SUBJECT_ALLOCATED", "Subject " + subject.getCode() + " -> " + faculty.getUser().getUsername(),
-                subject.getDepartment(), "Allocated " + subject.getCode() + " (" + request.getDivision() + ", "
-                        + request.getAcademicYear() + ") to " + faculty.getUser().getUsername() + ".",
-                "Info", actor.username());
-
-        return mapSubjectToAssignmentDto(saved, faculty, subject);
+        var saved = allocations.save(null, request, caller);
+        return mapSubjectToAssignmentDto(saved, saved.getFacultyProfile(), saved.getSubject());
     }
 
     @Override
     @Transactional
     public Map<String, Object> recordExamMarks(RecordMarksRequest request, UserDetails caller) {
-        // Official marks: only the faculty member allocated to this subject (FR-FAC-08).
-        TeachingScopeService.Scope scope = teachingScopeService.requireAllocated(caller, request.getSubjectId());
+        TeachingScopeService.Scope scope = teachingScopeService.requireMarkEntry(caller, request.getSubjectId());
         Subject subject = scope.subject();
 
         SyllabusTopic topic = syllabusTopicRepository.findById(request.getTopicId())
@@ -316,6 +273,9 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
         result.put("subjectName", subject.getName());
         result.put("topicTitle", topic.getTitle());
         result.put("examType", request.getExamType());
+        audit.record("MARKS_RECORDED", subject.getCode() + " / " + comp.getComponentCode(),
+                subject.getDepartment(), "Saved " + recordedCount + " entries for topic " + topic.getId()
+                        + " in " + scheme.getAcademicYear() + ".", "Info", caller.getUsername());
         result.put("recordedCount", recordedCount);
         result.put("flaggedWeakCount", weakCount);
         result.put("averageScorePercent", avgPercentage);
@@ -325,7 +285,26 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
     }
 
     private FacultySubjectAssignmentDto mapSubjectToAssignmentDto(FacultySubjectAssignment a, FacultyProfile f, Subject s) {
-        List<SyllabusTopicDto> topics = syllabusTopicRepository.findBySubjectId(s.getId()).stream()
+        return mapSubjectToAssignmentDto(a, f, s, syllabusTopicRepository.findBySubjectId(s.getId()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<FacultySubjectAssignmentDto> departmentMarkSubjects(UserDetails caller) {
+        var actor = staff.actor(caller, "Department administrator access required.");
+        if (!actor.deptAdmin() || actor.admin()) throw new AccessDeniedException("Department administrator access required.");
+        var subjects = staff.manageableSubjects(actor).stream().filter(s -> "PUBLISHED".equals(s.getStatus())).toList();
+        if (subjects.isEmpty()) return List.of();
+        var bySubject = syllabusTopicRepository.findBySubjectIdInOrderByUnitNumberAsc(
+                subjects.stream().map(Subject::getId).toList()).stream()
+                .collect(Collectors.groupingBy(t -> t.getSubject().getId()));
+        return subjects.stream().map(s -> mapSubjectToAssignmentDto(null, null, s,
+                bySubject.getOrDefault(s.getId(), List.of()))).toList();
+    }
+
+    private FacultySubjectAssignmentDto mapSubjectToAssignmentDto(FacultySubjectAssignment a, FacultyProfile f,
+                                                                  Subject s, List<SyllabusTopic> syllabus) {
+        List<SyllabusTopicDto> topics = syllabus.stream()
                 .map(t -> SyllabusTopicDto.builder()
                         .id(t.getId())
                         .unitNumber(t.getUnitNumber())
@@ -355,7 +334,7 @@ public class TeachingAllocationServiceImpl implements TeachingAllocationService 
                 .department(s.getDepartment())
                 .semesterNumber(semNum)
                 .yearCode(yearCode)
-                .division(a != null ? a.getDivision() : null)
+                .division(a != null ? a.getDivision() : "All divisions")
                 .academicYear(a != null ? a.getAcademicYear() : null)
                 .isPrimaryInstructor(a != null ? a.getIsPrimaryInstructor() : true)
                 .topics(topics)
