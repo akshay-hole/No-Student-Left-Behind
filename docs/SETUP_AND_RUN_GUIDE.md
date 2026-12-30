@@ -38,6 +38,17 @@ From `frontend`, run `npm ci` and `npm run dev`. Open [the local app](http://loc
 
 To check attendance, sign in as allocated faculty, open the attendance register, select the class, date and lecture slot, and confirm the roster before saving. Verify the student's attendance summary and any correction requests with the corresponding account.
 
+## AWS Amplify preview
+
+The [Amplify Gen 3 configuration](../frontend/amplify.jsonc) builds the Vite frontend from `frontend` and serves `dist`. Direct visits to student, faculty and admin routes load `index.html`. Spring Boot, authentication and PostgreSQL stay on the existing backend.
+
+1. Use Node.js 24 and AWS CLI v2 with `aws amplifygen3`. Sign in with `aws login` or your configured SSO profile. Verify the account with `aws sts get-caller-identity`. Use the same AWS region for all Amplify commands.
+2. From `frontend`, check `aws amplifygen3 app list` and `aws amplifygen3 app get --app no-student-left-behind`. If the app is absent, run `aws amplifygen3 create --name no-student-left-behind` to provision it before setting the preview variable. If the name exists, verify ownership and project identity before deploying.
+3. Set the preview API root with `aws amplifygen3 var set VITE_API_BASE_URL https://no-student-left-behind-backend.onrender.com/api/v1 --env preview`. Substitute the actual HTTPS Spring Boot address if it differs. Verify its `/health` endpoint first. Vite bundles this URL into public JavaScript. Keep database credentials, JWT secrets and AI keys on the backend.
+4. Run `aws amplifygen3 deploy --env preview`. Add the exact HTTPS origin from the returned preview URL to the Spring Boot service's comma-separated `CORS_ALLOWED_ORIGINS`, preserving its other origins. Restart the backend after changing that setting. Verify sign-in and reload a dashboard route.
+
+Changing the API URL requires another preview build. See the [AWS agent setup guide](https://docs.aws.amazon.com/amplify/latest/userguide/deploy-with-ai-agents.md).
+
 ## Checks
 
 - From `frontend`, run `npm test`, `npm run lint` and `npm run build`.

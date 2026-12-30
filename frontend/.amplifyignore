@@ -1,0 +1,7 @@
+.env*
+.secrets/
+.amplify/
+amplify.local.json
+*.pem
+*.key
+*.pfx
